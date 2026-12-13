@@ -213,13 +213,22 @@
 
   window.menuUser = function (id, username, isActive, el, e) {
     const uName = esc(username);
-    bukaMenuAksi(e, el, [
+    const akun = cacheUser.find((x) => x.id === id) || {};
+    const items = [
       { label: 'Edit Akun', act: `bukaUser(${id})`, icon: '<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>' },
-      { label: 'Atur Saldo', act: `bukaSaldo(${id}, '${uName}')`, icon: '<rect x="2" y="4" width="20" height="16" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/>' },
+      { label: 'Atur Saldo', act: `bukaSaldo(${id}, '${uName}')`, icon: '<rect x="2" y="4" width="20" height="16" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/>' }
+    ];
+    // Akun yang belum punya baris verifikasi masih tampil "Belum Verifikasi".
+    // Admin bisa menandainya terverifikasi tanpa menunggu user klik tautan email.
+    if (!akun.email_verified) {
+      items.push({ label: 'Verifikasi Manual', act: `verifikasiUser(${id})`, icon: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/>' });
+    }
+    items.push(
       { label: isActive ? 'Matikan Akun' : 'Aktifkan Akun', act: `toggleAktif(${id}, ${isActive ? 0 : 1})`, icon: '<path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/>' },
       { divider: true },
       { label: 'Hapus User', act: `hapusUser(${id}, '${uName}')`, danger: true, icon: '<polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>' }
-    ]);
+    );
+    bukaMenuAksi(e, el, items);
   };
 
   window.menuBot = function (id, slug, el, e) {
@@ -446,6 +455,20 @@
     });
     if (!d?.ok) return showToast(d?.message || 'Gagal ubah status', 'error');
     showToast(aktif ? 'User diaktifkan' : 'User dimatikan', 'success');
+    muatUser();
+  }
+
+  /** Verifikasi manual: aktifkan akun + tandai terverifikasi tanpa email. */
+  async function verifikasiUser(id) {
+    id = parseInt(id, 10);
+    if (!id) return showToast('ID user tidak valid', 'error');
+    if (!confirm('Verifikasi manual akun ini? Akun langsung aktif dan ditandai terverifikasi.')) return;
+    const d = await api('/api/admin/users/' + id, {
+      method: 'PATCH',
+      body: JSON.stringify({ verifikasi: true })
+    });
+    if (!d?.ok) return showToast(d?.message || 'Gagal verifikasi user', 'error');
+    showToast('User diverifikasi & diaktifkan', 'success');
     muatUser();
   }
 
@@ -1343,6 +1366,7 @@
   window.muatSaldo = muatSaldo;
   window.muatAudit = muatAudit;
   window.toggleAktif = toggleAktif;
+  window.verifikasiUser = verifikasiUser;
   window.bukaUser = bukaUser;
   window.tutupUser = tutupUser;
   window.simpanUser = simpanUser;

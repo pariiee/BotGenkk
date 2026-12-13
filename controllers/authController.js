@@ -640,7 +640,7 @@ async function updateUser(req, res) {
   try {
     const id = parseInt(req.params.id, 10);
     if (!Number.isInteger(id) || id <= 0) return sendError(res, 400, 'ID user tidak valid');
-    const { is_active, role, password, plan, plan_expired_at, plan_slots } = req.body;
+    const { is_active, role, password, plan, plan_expired_at, plan_slots, verifikasi } = req.body;
     const sets = [];
     const vals = [];
 
@@ -674,10 +674,37 @@ async function updateUser(req, res) {
       vals.push(hashed);
     }
 
+    // Verifikasi manual: admin menandai akun sudah terverifikasi tanpa menunggu
+    // klik tautan email. Dua jejak harus sinkron: is_active = 1 (gate login) dan
+    // baris email_verifications ber-used_at (badge "Terverifikasi" di daftar).
+    if (verifikasi) {
+      if (is_active === undefined) { sets.push('is_active = ?'); vals.push(1); }
+    }
+
     if (sets.length === 0) return sendError(res, 400, 'Tidak ada field yang diubah');
 
     vals.push(id);
     await pool.execute(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`, vals);
+
+    if (verifikasi) {
+      const [[sudah]] = await pool.execute(
+        'SELECT COUNT(*) AS n FROM email_verifications WHERE user_id = ? AND used_at IS NOT NULL', [id]);
+      if (!Number(sudah?.n || 0)) {
+        await pool.execute(
+          'INSERT INTO email_verifications (user_id, token, expires_at, used_at) VALUES (?, ?, NOW(), NOW())',
+          [id, 'manual-' + id + '-' + Date.now().toString(36)]);
+      }
+      try {
+        const [[akun]] = await pool.execute('SELECT username FROM users WHERE id = ? LIMIT 1', [id]);
+        require('./sistemController').catatLogSistem({
+          category: 'auth', level: 'success', actor: req.user?.username || 'admin',
+          action: 'VERIFIKASI_MANUAL',
+          message: `Verifikasi manual oleh admin untuk akun: ${akun?.username || id}`,
+          ip: req.ip
+        });
+      } catch (_) { /* log gagal tidak boleh membatalkan verifikasi */ }
+      return res.json({ ok: true, message: 'User diverifikasi & diaktifkan' });
+    }
 
     return res.json({ ok: true, message: 'User diperbarui' });
   } catch (err) {
