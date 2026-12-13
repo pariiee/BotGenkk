@@ -355,7 +355,7 @@ const isWebp = (b) =>
   b.length > 12 && b.subarray(0, 4).toString('ascii') === 'RIFF' && b.subarray(8, 12).toString('ascii') === 'WEBP';
 
 // Audio (atau audio dari video) -> Ogg/Opus murni
-async function keOpus(input, maksDetik) {
+async function keOpus(input) {
   if (input.subarray(0, 4).toString('ascii') === 'OggS') {
     return { buf: input, mimetype: 'audio/ogg; codecs=opus', seconds: null };
   }
@@ -369,7 +369,6 @@ async function keOpus(input, maksDetik) {
     // Video HE-AAC bisa menghasilkan Opus dengan start_pts negatif. WA
     // menolak sound sticker walau audio valid, jadi paksa mulai dari 0.
     '-af', 'aresample=48000:async=1:first_pts=0',
-    ...(maksDetik ? ['-t', String(maksDetik)] : []),
     '-c:a', 'libopus', '-b:a', '64k', '-ar', '48000', '-ac', '1',
     '-application', 'audio', '-compression_level', '10',
     '-avoid_negative_ts', 'make_zero',
@@ -468,27 +467,17 @@ async function frameKeWebp(video) {
 // diulang-ulang (data produksi: 271 percobaan encode untuk 446 perintah `.sa`,
 // CPU terbuang). Video >5 detik langsung mulai di fps12 q60 — satu kali encode,
 // hasil tetap 512px dan <900 KB. Video pendek tetap fps15 q70 (paling halus).
-// Batas keras WA untuk stiker ANIMASI adalah 500 KB; di atas itu klien
-// penerima menolak merender stikernya (persis gejala "teks jadi, stiker tidak
-// muncul"). Stiker 517 KB dari uji 2026-12-13 karena itu dibuat 400 KB.
-const BATAS_ANIMASI = 400 * 1024;
-const MAKS_DETIK_STIKER = 10;
+const BATAS_ANIMASI = 900 * 1024;
 const AMBANG_VIDEO_PANJANG = 5;
-// Durasi animasi yang benar-benar terpakai, dibaca keOpus supaya audio sound
-// sticker dipotong sama panjang dengan animasinya (bukan audio penuh).
-let detikStikerTerakhir = null;
 async function videoKeWebpAnimasi(video) {
   const tahap = [
     { detik: 0, fps: 15, q: 70 },
     { detik: 0, fps: 12, q: 60 },
-    { detik: MAKS_DETIK_STIKER, fps: 12, q: 60 },
-    { detik: 6, fps: 10, q: 50 },
-    { detik: 4, fps: 8, q: 45 },
+    { detik: 8, fps: 12, q: 60 },
+    { detik: 5, fps: 10, q: 50 },
   ];
   const durasi = await durasiDetik(video);
-  // Video panjang langsung dipotong ke 10 dtk (batas stiker WA): encode penuh
-  // di rung pertama pasti tembus 400 KB dan cuma buang CPU.
-  const mulai = durasi > AMBANG_VIDEO_PANJANG ? 2 : 0;
+  const mulai = durasi > AMBANG_VIDEO_PANJANG ? 1 : 0;
   for (const t of tahap.slice(mulai)) {
     const args = ['-v', 'error', '-i', 'pipe:0'];
     if (t.detik) args.push('-t', String(t.detik));
@@ -498,27 +487,15 @@ async function videoKeWebpAnimasi(video) {
       '-an', '-f', 'webp', 'pipe:1',
     );
     const { buf } = await ffmpegPipe(args, video);
-    if (buf.length <= BATAS_ANIMASI) {
-      detikStikerTerakhir = Math.min(durasi, t.detik || durasi);
-      return buf;
-    }
+    if (buf.length <= BATAS_ANIMASI) return buf;
     console.warn(`[ASTICKER] webp animasi ${(buf.length / 1048576).toFixed(1)} MB (fps ${t.fps}, q ${t.q}, durasi ${durasi.toFixed(1)} dtk) — coba setting lebih kecil`);
   }
-  // Masih kegedean: jangan pernah turun ke satu frame kalau ada audio (stiker
-  // statis + audio ditolak klien). Potong 2 dtk di kualitas paling rendah.
-  console.warn('[ASTICKER] webp animasi tetap kegedean — potong jadi 2 dtk');
-  const { buf: kecil } = await ffmpegPipe([
-    '-v', 'error', '-i', 'pipe:0', '-t', '2',
-    '-vf', 'scale=512:512:force_original_aspect_ratio=decrease,fps=8',
-    '-c:v', 'libwebp_anim', '-loop', '0', '-q:v', '40',
-    '-an', '-f', 'webp', 'pipe:1',
-  ], video);
-  detikStikerTerakhir = 2;
-  return kecil;
+  // Masih kegedean (video panjang banget): turun ke satu frame supaya tetap kirim.
+  console.warn('[ASTICKER] webp animasi tetap kegedean — turun ke satu frame');
+  return frameKeWebp(video);
 }
 
 async function keWebp(src) {
-  detikStikerTerakhir = null;
   if (isWebp(src.buffer)) return src.buffer;
   if (src.kind === 'video') return videoKeWebpAnimasi(src.buffer);
 
@@ -558,9 +535,7 @@ async function bikinAudioSticker(ctx, sumberGambar, sumberAudio) {
   const dim = parseWebp(webpBersih); // baca dulu dari WebP bersih, baru sisip EXIF
   const webpBuf = await addStickerExif(webpBersih, mess.packname, mess.author).catch(() => webpBersih);
 
-  const opus = await keOpus(sumberAudio.buffer, detikStikerTerakhir);
-  // Waveform 64 bar: klien WA asli selalu menyertakannya di audio sound sticker.
-  const waveform = await keWaveform(opus.buf);
+  const opus = await keOpus(sumberAudio.buffer);
 
   // Upload lewat adapter engine (engine/zapo/client.js). Plugin TIDAK dapat
   // client zapo mentah — `client.message.upload` nggak ada di adapter, yang ada
@@ -602,12 +577,8 @@ async function bikinAudioSticker(ctx, sumberGambar, sumberAudio) {
     mediaKeyTimestamp: a.mediaKeyTimestamp || sekarang,
     ...(a.streamingSidecar ? { streamingSidecar: a.streamingSidecar } : {}),
     mimetype: opus.mimetype,
-    // `ptt` sengaja TIDAK ditulis: payload sound sticker dari klien WA asli
-    // tidak punya field itu, sedangkan `ptt: false` bikin audionya dianggap
-    // audio biasa sehingga tidak diputar (gejala 2026-12-13).
-    ...(waveform ? { waveform } : {}),
+    ptt: false,
     seconds: Number.isFinite(detik) && detik > 0 ? Math.max(1, Math.round(detik)) : 1,
-    ...(a.contextInfo?.mediaDomainInfo ? { contextInfo: { mediaDomainInfo: a.contextInfo.mediaDomainInfo } } : {}),
   };
 
   const stickerMessage = {
@@ -619,15 +590,9 @@ async function bikinAudioSticker(ctx, sumberGambar, sumberAudio) {
     isAnimated: dim.isAnimated,
     stickerSentTs: Date.now(),
     audioMessage,
-    // Kutipan asli + mediaDomainInfo hasil upload (dimiliki klien WA asli).
-    ...(kutipan || s.contextInfo?.mediaDomainInfo
-      ? {
-        contextInfo: {
-          ...(kutipan || {}),
-          ...(s.contextInfo?.mediaDomainInfo ? { mediaDomainInfo: s.contextInfo.mediaDomainInfo } : {}),
-        },
-      }
-      : {}),
+    // Referensi cuma mengirim contextInfo kutipan; mediaDomainInfo/experienceIds
+    // tambahan tidak dipakai WA asli dan bisa bikin audio ditolak.
+    ...(kutipan ? { contextInfo: kutipan } : {}),
   };
 
   // Sound sticker WA asli dibungkus, bukan stickerMessage polos:
@@ -638,22 +603,25 @@ async function bikinAudioSticker(ctx, sumberGambar, sumberAudio) {
   // stikernya tapi audionya dijawab "Couldn't play sticker sound" — jadi
   // wadah ini yang bikin suaranya mau diputar (sumber: riset lapangan
   // sound sticker, Nov 2026).
-  // Stiker dan suaranya dikirim sebagai DUA pesan terpisah: stiker beranimasi,
-  // lalu voice note. Jalur satu-pesan (wadah `audioStickerMessage`) sudah
-  // dicoba berkali-kali: stanza di-ack server tapi tidak dibagikan ke peserta,
-  // karena sound sticker asli butuh field `mediaDomainInfo` + firstFrame yang
-  // hanya dibuat aplikasi WA di HP — klien web (identitas bot ini) tidak
-  // menghasilkannya.
-  const { audioMessage: _abaikan, ...stikerPolos } = stickerMessage;
-  const hasilStiker = await client.message.send(jid, { stickerMessage: stikerPolos });
-  const hasilAudio = await client.message.send(jid, {
-    audioMessage: { ...audioMessage, ptt: true },
-  });
-  console.log('[ASTICKER] kirim ' + (String(jid).endsWith('@g.us') ? 'grup' : 'dm')
-    + ' stikerId=' + (hasilStiker?.key?.id || hasilStiker?.id || '-')
-    + ' audioId=' + (hasilAudio?.key?.id || hasilAudio?.id || '-')
-    + ' stiker=' + (webpBuf.length / 1024).toFixed(0) + 'KB'
-    + ' audio=' + (opus.buf.length / 1024).toFixed(0) + 'KB/' + (opus.seconds ?? '?') + 's');
+  const messageSecret = randomBytes(32);
+  const bytes = Buffer.from(proto.Message.encode({
+    messageContextInfo: { messageSecret },
+    audioStickerMessage: { message: { stickerMessage } },
+  }).finish());
+
+  if (String(jid).endsWith('@g.us')) {
+    // Di grup kita kirim mentah supaya `mediatype: 'sticker'` ikut terkirim:
+    // zapo menyimpulkan mediatype dari isi pesan, dan wadah `audioStickerMessage`
+    // belum dikenali di tabelnya.
+    await client.message.kirimPesanGrupMentah(jid, bytes, { mediatype: 'sticker' });
+  } else {
+    // DM: jalur mentah belum ada (enkripsi Signal per perangkat), jadi pakai
+    // kiriman biasa. Wadahnya sudah benar, hanya atribut mediatype yang lewat.
+    await client.message.send(jid, {
+      audioStickerMessage: { message: { stickerMessage } },
+      messageContextInfo: { messageSecret },
+    });
+  }
 
   return { size: opus.buf.length, seconds: opus.seconds ?? null };
 }
@@ -668,7 +636,7 @@ const caraPakai = (p) =>
   `Bisa juga lewat \`${p}s -audio\` atau \`${p}saudio\`.`;
 
 const kabarSukses = (res) =>
-  `✅ *Stiker + suara terkirim*\n` +
+  `✅ *Audio sticker terkirim*\n` +
   `🔊 ${(res.size / 1024).toFixed(0)} KB` +
   (res.seconds ? ` · ⏱ ${res.seconds} detik` : '');
 
