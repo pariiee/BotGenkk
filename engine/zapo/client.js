@@ -633,6 +633,83 @@ function createClient({ client, botJid = null, logger = console } = {}) {
         }
       }
     },
+    /**
+     * Kirim payload `proto.Message` MENTAH ke chat pribadi (DM) dengan atribut
+     * `mediatype` yang kita tentukan sendiri.
+     *
+     * Kenapa perlu: wadah sound sticker `audioStickerMessage`
+     * (`FutureProofMessage`) tidak ada di `unwrapMessage` /
+     * `resolveEncMediaTypeFrom` zapo, jadi jalur `send()` biasa mengirimnya
+     * TANPA `mediatype="sticker"` pada node `<enc>`. WA penerima lalu tidak
+     * merender apa pun - yang kelihatan cuma teks balasan bot (laporan
+     * 2026-12-13: `.sa` jalan di grup, di DM cuma teks).
+     *
+     * Jalur ini memakai bagian DALAM zapo yang dipakai pengiriman DM normalnya
+     * sendiri:
+     *   - `dispatch.resolveDirectRecipientLid()` / `resolvePeerRecipientPn()`
+     *   - `dispatch.withResolvedMessageId({})`
+     *   - `dispatch.publishDirectSignalMessageWithFanout()` - bangun sesi Signal
+     *     per perangkat + fanout ke perangkat penerima dan perangkat sendiri
+     * Kalau salah satunya hilang di update zapo, method ini MELEMPAR error yang
+     * jelas - bukan diam-diam mengirim pesan yang tidak dirender.
+     *
+     * @param {string} jid             JID penerima (`...@s.whatsapp.net` / `...@lid`)
+     * @param {Buffer|object} isi      payload `proto.Message` (bytes atau objek)
+     * @param {object} [opts]
+     * @param {string} [opts.mediatype] mis. `sticker`
+     * @param {string} [opts.type]      default `media`
+     */
+    async kirimPesanDMMentah(jid, isi, { mediatype, type = 'media' } = {}) {
+      const dispatch = client.message?.messageDispatch
+        || client.messageDispatch
+        || client.raw?.message?.messageDispatch
+        || client.raw?.messageDispatch;
+
+      if (typeof dispatch?.publishDirectSignalMessageWithFanout !== 'function'
+        || typeof dispatch?.withResolvedMessageId !== 'function'
+        || typeof dispatch?.resolveDirectRecipientLid !== 'function') {
+        throw new Error('zapo ini nggak membuka jalur kirim DM manual '
+          + '(publishDirectSignalMessageWithFanout / withResolvedMessageId / '
+          + 'resolveDirectRecipientLid tidak ada)');
+      }
+
+      const zapo = require('zapo-js');
+      const tujuan = zapo.normalizeRecipientJid(bareJid(jid));
+      if (zapo.isGroupJid(tujuan)) {
+        throw new Error('kirimPesanDMMentah: jid grup - pakai kirimPesanGrupMentah');
+      }
+
+      const pengguna = zapo.toUserJid(tujuan);
+      const directRecipientJid = await dispatch.resolveDirectRecipientLid(pengguna);
+      let peerRecipientPn;
+      if (typeof dispatch.resolvePeerRecipientPn === 'function') {
+        try {
+          peerRecipientPn = await dispatch.resolvePeerRecipientPn(pengguna, directRecipientJid);
+        } catch {
+          peerRecipientPn = undefined;
+        }
+      }
+
+      const pesan = Buffer.isBuffer(isi) ? zapo.proto.Message.decode(isi) : isi;
+      const plaintext = await zapo.writeRandomPadMax16(
+        Buffer.from(zapo.proto.Message.encode(pesan).finish()),
+      );
+      const sendOptions = await dispatch.withResolvedMessageId({});
+      const envelope = { message: pesan, plaintext, type, mediatype, sendOptions };
+
+      const res = await dispatch.publishDirectSignalMessageWithFanout(
+        directRecipientJid, envelope, peerRecipientPn,
+      );
+
+      const wam = {
+        key: { id: res?.id || sendOptions.id, remoteJid: tujuan, fromMe: true },
+        message: pesan,
+        messageTimestamp: Math.floor(Date.now() / 1000),
+      };
+      message.rememberSent(wam);
+      emitSent(wam);
+      return wam;
+    },
   };
 
   // ── Grup ────────────────────────────────────────────────────────────────────

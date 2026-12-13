@@ -615,12 +615,11 @@ async function bikinAudioSticker(ctx, sumberGambar, sumberAudio) {
     // belum dikenali di tabelnya.
     await client.message.kirimPesanGrupMentah(jid, bytes, { mediatype: 'sticker' });
   } else {
-    // DM: jalur mentah belum ada (enkripsi Signal per perangkat), jadi pakai
-    // kiriman biasa. Wadahnya sudah benar, hanya atribut mediatype yang lewat.
-    await client.message.send(jid, {
-      audioStickerMessage: { message: { stickerMessage } },
-      messageContextInfo: { messageSecret },
-    });
+    // DM: wajib lewat jalur mentah adapter. Wadah `audioStickerMessage` tidak
+    // dikenali zapo (unwrapMessage/resolveEncMediaTypeFrom), jadi `send()` biasa
+    // mengirim `<enc>` TANPA mediatype="sticker" dan WA penerima tidak merender
+    // stikernya sama sekali - yang muncul cuma teks balasan bot.
+    await client.message.kirimPesanDMMentah(jid, bytes, { mediatype: 'sticker' });
   }
 
   return { size: opus.buf.length, seconds: opus.seconds ?? null };
