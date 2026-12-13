@@ -796,32 +796,31 @@ module.exports = async function toolsHandler(ctx) {
         }
 
         const activeType = isDirectMedia ? msgType : quotedType;
-        const isAnimated = activeType === 'videoMessage' || mime === 'image/gif';
+        // Stiker gerak bukan cuma video/GIF: sticker WebP animasi juga. Ditandai
+        // chunk `ANIM` di header RIFF. Tanpa cek ini dia jatuh ke jalur sharp →
+        // cuma frame pertama yang dipakai, hasilnya stiker diam (laporan 2026-12-14).
+        const kepalaWebp  = buffer.subarray(12, 128).toString('latin1');
+        const isAnimWebp  = mime === 'image/webp' && kepalaWebp.includes('ANIM');
+        const isAnimated  = activeType === 'videoMessage' || mime === 'image/gif' || isAnimWebp;
         let webpBuffer;
 
-        if (isAnimated) {
-          // Video/GIF → animated WebP
+        if (isAnimWebp) {
+          // Frame-nya sudah benar 512×512: cukup ganti EXIF-nya. Re-encode cuma
+          // nurunin kualitas dan berisiko motong frame.
+          webpBuffer = buffer;
+        } else if (isAnimated) {
+          // Video/GIF → animated WebP lewat helper bersama. Filter di sini WAJIB
+          // canvas 512×512 + pad + format=yuva420p; kalau nggak, WhatsApp
+          // nge-flatten jadi stiker diam (lihat catatan di engine/sticker.js).
           const tmpDir = os.tmpdir();
           const inExt  = mime === 'image/gif' ? 'gif' : 'mp4';
           const tmpIn  = path.join(tmpDir, `wm_in_${Date.now()}.${inExt}`);
           const tmpOut = path.join(tmpDir, `wm_out_${Date.now()}.webp`);
           fs.writeFileSync(tmpIn, buffer);
-          await new Promise((resolve, reject) => {
-            const ff = spawn('ffmpeg', [
-              '-y', '-i', tmpIn,
-              '-vf', 'scale=512:512:force_original_aspect_ratio=decrease,fps=15',
-              '-vcodec', 'libwebp', '-lossless', '0', '-compression_level', '6',
-              '-quality', '70', '-loop', '0', '-preset', 'default', '-an',
-              '-vsync', '0', tmpOut
-            ]);
-            ff.on('error', reject); // ffmpeg tidak ada → reject, jangan crash proses
-            ff.on('close', code => {
-              try { fs.unlinkSync(tmpIn); } catch {}
-              if (code === 0) resolve(); else reject(new Error(`ffmpeg exit ${code}`));
-            });
-          });
-          webpBuffer = fs.readFileSync(tmpOut);
+          const { buf } = await videoKeStickerWebp(tmpIn, tmpOut);
+          try { fs.unlinkSync(tmpIn); } catch {}
           try { fs.unlinkSync(tmpOut); } catch {}
+          webpBuffer = buf;
         } else {
           // Gambar/stiker → WebP via sharp
           webpBuffer = await sharp(buffer)
