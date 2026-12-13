@@ -753,9 +753,22 @@ module.exports = async function toolsHandler(ctx) {
       const quoted     = rawMsg?.extendedTextMessage?.contextInfo?.quotedMessage;
       const quotedType = quoted ? Object.keys(quoted)[0] : null;
 
+      // Sound sticker (hasil `.sa`) datang sebagai wadah `audioStickerMessage`
+      // > message.stickerMessage yang membawa `audioMessage`. Tipe ini tidak ada
+      // di daftar media biasa, jadi dibuka dulu; tanpa itu `.wm` di stiker
+      // bersuara cuma balas "Penggunaan: ..." (laporan 2026-12-14).
+      const bukaStikerAudio = (m) => {
+        const bungkus = m?.audioStickerMessage;
+        const dalam   = bungkus ? (bungkus.message || bungkus) : m;
+        const st      = dalam?.stickerMessage;
+        return st && st.audioMessage ? st : null;
+      };
+      const stikerAudioLangsung = bukaStikerAudio(rawMsg);
+      const stikerAudioKutipan  = bukaStikerAudio(quoted);
+
       const stickerTypes = ['imageMessage', 'videoMessage', 'stickerMessage'];
-      const isDirectMedia = stickerTypes.includes(msgType);
-      const isQuotedMedia = quotedType && stickerTypes.includes(quotedType);
+      const isDirectMedia = stickerTypes.includes(msgType) || !!stikerAudioLangsung;
+      const isQuotedMedia = (quotedType && stickerTypes.includes(quotedType)) || !!stikerAudioKutipan;
 
       if (!isDirectMedia && !isQuotedMedia) {
         await reply(`Penggunaan: ${p}wm Packname | Author\n(Reply atau kirim gambar/video/stiker)`);
@@ -776,22 +789,19 @@ module.exports = async function toolsHandler(ctx) {
         const os     = require('os');
 
         let buffer, mime;
+        // Sumber bisa stiker bersuara: medianya ada di `stickerMessage` di dalam
+        // wadah `audioStickerMessage`, jadi objek itu yang diunduh/dibaca.
+        const stikerAudio = stikerAudioLangsung || stikerAudioKutipan || null;
+        const tipeSumber  = stikerAudio ? 'stickerMessage' : (isDirectMedia ? msgType : quotedType);
+        const isiSumber   = stikerAudio || (isDirectMedia ? rawMsg[msgType] : quoted[quotedType]);
 
-        if (isDirectMedia) {
-          const content = rawMsg[msgType];
+        {
+          const content = isiSumber;
           const fixed   = Object.assign({}, content);
           for (const f of ['mediaKey','fileSha256','fileEncSha256']) {
             if (typeof fixed[f] === 'string') fixed[f] = Buffer.from(fixed[f], 'base64');
           }
-          buffer = Buffer.from(await client.message.downloadBytes({ [msgType]: fixed }));
-          mime   = content.mimetype || 'image/webp';
-        } else {
-          const content = quoted[quotedType];
-          const fixed   = Object.assign({}, content);
-          for (const f of ['mediaKey','fileSha256','fileEncSha256']) {
-            if (typeof fixed[f] === 'string') fixed[f] = Buffer.from(fixed[f], 'base64');
-          }
-          buffer = Buffer.from(await client.message.downloadBytes({ [quotedType]: fixed }));
+          buffer = Buffer.from(await client.message.downloadBytes({ [tipeSumber]: fixed }));
           mime   = content.mimetype || 'image/webp';
         }
 
@@ -831,6 +841,68 @@ module.exports = async function toolsHandler(ctx) {
 
         // Inject EXIF metadata baru
         const withExif = await addStickerExif(webpBuffer, packname, author);
+
+        if (stikerAudio) {
+          // Stiker bersuara: audionya harus ikut, kalau tidak hasilnya diam total.
+          // Bentuk pesannya sama dengan `.sa`: `audioStickerMessage` > stickerMessage
+          // + audioMessage. Audionya diunduh ulang lalu diunggah lagi supaya semua
+          // kunci medianya milik kita (bukan numpang referensi pengirim asal).
+          const { proto } = require('zapo-js');
+          const { randomBytes } = require('node:crypto');
+
+          const asalAudio = Object.assign({}, stikerAudio.audioMessage);
+          for (const f of ['mediaKey','fileSha256','fileEncSha256']) {
+            if (typeof asalAudio[f] === 'string') asalAudio[f] = Buffer.from(asalAudio[f], 'base64');
+          }
+          const mimetypeAudio = asalAudio.mimetype || 'audio/ogg; codecs=opus';
+          const audioBuf = Buffer.from(await client.message.downloadBytes({ audioMessage: asalAudio }));
+
+          const [upAudio, upStiker] = await Promise.all([
+            client.message.prepareMedia(audioBuf, { type: 'audio', mimetype: mimetypeAudio }),
+            client.message.prepareMedia(withExif, { type: 'sticker', mimetype: 'image/webp' }),
+          ]);
+          const a = upAudio?.audioMessage;
+          const s = upStiker?.stickerMessage;
+          if (!a?.directPath || !s?.directPath) throw new Error('upload media sound sticker gagal (directPath kosong)');
+
+          const sekarang = Math.floor(Date.now() / 1000);
+          const detik    = Number(asalAudio.seconds);
+
+          const stickerMessage = {
+            ...s,
+            mimetype: 'image/webp',
+            height: Number(stikerAudio.height) || 512,
+            width:  Number(stikerAudio.width)  || 512,
+            mediaKeyTimestamp: s.mediaKeyTimestamp || sekarang,
+            isAnimated: true,
+            stickerSentTs: Date.now(),
+            audioMessage: {
+              url: a.url,
+              directPath: a.directPath,
+              mediaKey: a.mediaKey,
+              fileEncSha256: a.fileEncSha256,
+              fileSha256: a.fileSha256,
+              fileLength: a.fileLength,
+              mediaKeyTimestamp: a.mediaKeyTimestamp || sekarang,
+              ...(a.streamingSidecar ? { streamingSidecar: a.streamingSidecar } : {}),
+              mimetype: mimetypeAudio,
+              ptt: false,
+              seconds: Number.isFinite(detik) && detik > 0 ? Math.max(1, Math.round(detik)) : 1,
+            },
+          };
+
+          const bytes = Buffer.from(proto.Message.encode({
+            messageContextInfo: { messageSecret: randomBytes(32) },
+            audioStickerMessage: { message: { stickerMessage } },
+          }).finish());
+
+          if (String(jid).endsWith('@g.us')) {
+            await client.message.kirimPesanGrupMentah(jid, bytes, { mediatype: 'sticker' });
+          } else {
+            await client.message.kirimPesanDMMentah(jid, bytes, { mediatype: 'sticker' });
+          }
+          return true;
+        }
 
         await client.message.send(jid, {
           type: 'sticker',
