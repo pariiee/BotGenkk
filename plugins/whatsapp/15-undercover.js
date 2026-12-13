@@ -5,7 +5,7 @@
  *
  * Command:
  *   .uc                            cara main
- *   .uc buka                       buka lobi (grup)
+ *   .uc buka / .uc create          buka lobi (grup)
  *   .uc join / keluar              ikut / batal ikut (grup)
  *   .uc mulai                      mulai game (host atau admin grup)
  *   .uc vote <nomor>               pilih tersangka saat voting (grup)
@@ -136,7 +136,9 @@ module.exports = async function undercover(ctx) {
   if (cmd !== 'uc' && cmd !== 'undercover') return false;
   if (ctx.isGroup) pasangListener(getClient(botId));
 
-  const sub = String(ctx.args?.[0] || '').toLowerCase();
+  const subMentah = String(ctx.args?.[0] || '').toLowerCase();
+  // Alias Inggris lewat peta tersentral: create->buat, leave->keluar, help->bantuan.
+  const sub = typeof ctx.aliasArg === 'function' ? ctx.aliasArg(subMentah) : subMentah;
   const sender = ctx.sender;
   const jid = ctx.jid;
   const nama = String(ctx.pushName || digit(sender) || 'Pemain').slice(0, 24);
@@ -156,11 +158,14 @@ module.exports = async function undercover(ctx) {
     case '':
     case 'info':
     case 'help':
+    case 'bantuan':
     case 'cara':
       return balas(ctx, { pesan: uc.info() });
 
     case 'buka':
+    case 'buat':
     case 'open':
+    case 'create':
       if (!ctx.isGroup) return balas(ctx, { pesan: 'Lobi cuma bisa dibuka di grup.' });
       return balas(ctx, await uc.bukaLobi(jid, sender, nama));
 

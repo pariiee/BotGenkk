@@ -23,6 +23,7 @@ const { bolehBalas, setMode } = require('./modeAkses');
 const aliasEn = require('../config/aliasEn');
 const userLang = require('../config/userLang');
 const i18n = require('./i18n');
+const pesanI18n = require('./pesanI18n');
 
 // Track grup yang sudah dikirimi pesan "tidak terdaftar" agar tidak spam
 // Key: `${botId}:${groupJid}` — hapus otomatis setelah 10 menit
@@ -318,6 +319,9 @@ function buildContext(client, event, botData) {
   const rawMentioned = message?.extendedTextMessage?.contextInfo?.mentionedJid || [];
   const mentioned = rawMentioned.map(m => resolveLid(m));
 
+  // Bahasa pengguna, dibaca sekali — dipakai ctx.lang, ctx.t, dan ctx.reply.
+  const langCtx = userLang.cepat(botData?.id ?? 'default', sender);
+
   return {
     // zapo-js client instance (replaces sock)
     sock:     client,
@@ -334,9 +338,9 @@ function buildContext(client, event, botData) {
     commandAsli,
     // Bahasa pilihan pengguna (tabel user_lang). Dibaca dari cache supaya
     // buildContext tetap sinkron; pesan pertama pakai default 'id'.
-    lang: userLang.cepat(botData?.id ?? 'default', sender),
+    lang: langCtx,
     // T(kunci, vars) -> teks sesuai bahasa pengguna.
-    t: i18n.tr(userLang.cepat(botData?.id ?? 'default', sender)),
+    t: i18n.tr(langCtx),
     // Terjemahkan sub-perintah Inggris: ctx.aliasArg('create') -> 'buat'
     aliasArg: aliasEn.sub,
     args,
@@ -357,7 +361,10 @@ function buildContext(client, event, botData) {
     // `0@s.whatsapp.net`) yang isinya tulisan `botgenk.biz.id`. URL tidak lagi
     // ditaruh di badan pesan (biar tidak dobel).
     reply: async (text) => {
-      const full = `${text}\n\n${botData.footer_text || ''}`.trim();
+      // Pesan-konstan (mess.ownerOnly dkk) diterjemahkan di satu titik ini,
+      // jadi ±200 pemakaian di plugin ikut tanpa perlu diubah satu-satu.
+      const isi = pesanI18n.normalisasi(text, langCtx);
+      const full = `${isi}\n\n${botData.footer_text || ''}`.trim();
       try {
         return await client.message.send(jid, {
           extendedTextMessage: {
@@ -1179,9 +1186,7 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
         const limRows = await db.rpg.limit(botId, ctx.sender);
         const curLim = limRows?.lim ?? 0;
         if (curLim <= 0) {
-          await client.message.send(ctx.jid,
-            `❌ *Limit habis!*\n\nLimit kamu sudah habis hari ini.\n💎 Sisa limit: *0*\n\nTunggu reset harian jam *00:00* atau hubungi owner untuk tambah limit.`
-          );
+          await client.message.send(ctx.jid, ctx.t('bot.limit_habis'));
           return;
         }
         // Potong 1 limit
