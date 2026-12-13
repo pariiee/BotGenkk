@@ -373,3 +373,17 @@ CREATE TABLE IF NOT EXISTS wallet_ledger (
   -- Urutan riwayat per user; DESC pakai index ini, tidak perlu sort.
   INDEX idx_user (user_id, id)
 ) ENGINE=InnoDB;
+
+
+-- Table: wa_identitas  (identitas user WA: nomor asli <-> LID <-> username)
+-- Nomor asli & username disimpan supaya profil tetap bisa dicari walau user
+-- ganti nama tampilan, ganti username, atau berhenti pakai akun bisnis.
+CREATE TABLE IF NOT EXISTS wa_identitas (
+  bot_id     INT NOT NULL,
+  jid        VARCHAR(64) NOT NULL,
+  lid        VARCHAR(64) NULL,
+  username   VARCHAR(64) NULL,
+  nama       VARCHAR(191) NULL,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (bot_id, jid)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

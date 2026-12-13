@@ -109,7 +109,8 @@ const ownerGreetCooldown = new Map();
 const devGreetCooldown   = new Map(); // key: groupJid → timestamp
 // Logika LID↔PN dipusatkan di engine/jid.js supaya cache-nya SATU (dulu tiap
 // file punya Map sendiri → user bisa tampil beda jid di log yang beda).
-const { cacheLidFromMeta, cacheLidFromKey, isPn, bare, lidToPn: resolveLid, lidToPnAsync: resolveLidAsync } = require('./jid');
+const { cacheLidFromMeta, cacheLidFromKey, isLid, isPn, bare, lidToPn: resolveLid, lidToPnAsync: resolveLidAsync } = require('./jid');
+const { catatIdentitas, nomorAsli } = require('./identitas');
 // Adapter kontrak `client.*` — plugins dari `main` nggak perlu diubah,
 // semua beda antar-library mati di file itu.
 const { createClient: buatAdapter } = require('./zapo/client');
@@ -785,7 +786,32 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
     } catch { /* fallback ke JID pendek */ }
 
     // Update ctx.sender dengan phone JID setelah LID cache ter-populate
+    const lidDariKey = isLid(ctx.sender) ? ctx.sender : null;
     ctx.sender = await resolveLidAsync(client, ctx.sender);
+    // Simpan identitas yang dikirim WhatsApp di stanza (nomor alternatif +
+    // username) biar bisa dicari lagi walau nama/username user berubah.
+    if (!isLid(ctx.sender) || key?.senderUsername) {
+      const namaWa = ctx.pushName || event?.pushName || null;
+      catatIdentitas(botId, {
+        jid: ctx.sender,
+        lid: lidDariKey,
+        username: key?.senderUsername || null,
+        nama: namaWa,
+      });
+    }
+    // Masih LID? Cek store kontak zapo — di situ ada pasangan nomor asli
+    // untuk kontak yang pernah tersinkron (meta grup sering tidak membawanya).
+    // Nomor asli dipakai sebagai identitas tetap: nama & username bisa berubah,
+    // nomor tidak.
+    if (isLid(ctx.sender)) {
+      const pnKontak = nomorAsli(botId, ctx.sender);
+      if (pnKontak) {
+        // Baris member lama yang dibuat pakai LID dipindah ke nomor asli biar
+        // progres nggak kepisah dua baris.
+        try { await db.rpg.gabungLid(botId, ctx.sender, pnKontak); } catch { /* bukan fatal */ }
+        ctx.sender = pnKontak;
+      }
+    }
     // DM dari LID: jid chat juga di-resolve ke PN biar reply/kirim konsisten
     if (!ctx.isGroup && String(ctx.jid).endsWith('@lid')) {
       const pn = await resolveLidAsync(client, ctx.jid);

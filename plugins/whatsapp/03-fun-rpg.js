@@ -12,6 +12,7 @@ const crypto = require('crypto');
 const { db }   = require('../../engine/store');
 const mess = require('../../config/mess');
 const { isJlidUser, isUserJid, isLid, toPn, lidToPn, lidToPnAsync, participantJids } = require('../../engine/jid');
+const { identitas, identitasDb, catatIdentitas, nomorAsli, usernameServer } = require('../../engine/identitas');
 
 // ─── In-memory stores ────────────────────────────────────────────────────────
 const tembakStore    = new Map(); // sender -> target jid
@@ -1216,15 +1217,25 @@ module.exports = async function funRpgHandler(ctx) {
         // nomornya jadi palsu (mis. 659668-8927-9735). Peta dulu ke nomor asli;
         // kalau WhatsApp belum kasih pasangannya, LID tetap dipakai sebagai
         // identitas (data member kebaca), tapi nomornya disembunyikan.
+        const lidAsli = isLid(target) ? target : null;
         let targetPn = target;
         if (isLid(targetPn)) targetPn = lidToPn(targetPn);
         if (isLid(targetPn)) targetPn = await lidToPnAsync(client, targetPn);
+        // Masih LID? Cek store kontak zapo — nomor asli hasil sinkron kontak.
+        if (isLid(targetPn)) {
+          const pnKontak = nomorAsli(botData.id, targetPn);
+          if (pnKontak) targetPn = pnKontak;
+        }
         if (!isUserJid(targetPn)) {
           await reply('❌ User tidak valid.');
           return true;
         }
         target = targetPn;
         const adaNomor = !isLid(target);
+        // Nomor baru ketahuan? Rapikan baris member LID lama.
+        if (lidAsli && adaNomor) {
+          try { await db.rpg.gabungLid(botData.id, lidAsli, target); } catch { /* bukan fatal */ }
+        }
 
         // Kalau yang di-reply/di-tag adalah bot-nya sendiri → bukan member
         const botPhone = (botData.bot_number || '').replace(/\D/g, '');
@@ -1262,6 +1273,18 @@ module.exports = async function funRpgHandler(ctx) {
         }
         const phone   = target.split('@')[0].split(':')[0];
         const numFmt  = adaNomor ? formatNomor(phone) : 'tersembunyi (WhatsApp)';
+        // Username resmi: pakai yang dikirim WhatsApp di pesan ini, lalu tabel
+        // identitas, lalu store kontak, terakhir tanya server (maks 3 detik).
+        const jidCari  = adaNomor ? target : (lidAsli || target);
+        const infoId   = identitas(botData.id, jidCari);
+        const tersimpan = await identitasDb(botData.id, jidCari);
+        const username = (target === sender ? ctx.senderUsername : null)
+          || tersimpan?.username
+          || infoId?.username
+          || (target === sender ? await usernameServer(client, target) : null);
+        if (username || infoId?.nama) {
+          catatIdentitas(botData.id, { jid: target, lid: lidAsli, username, nama: infoId?.nama });
+        }
         const xpNeeded = xpForLevel(Number(m.level));
         const rank    = getRankByLevel(Number(m.level));
 
@@ -1276,7 +1299,8 @@ module.exports = async function funRpgHandler(ctx) {
           `┌─⊷ PROFILE${isSelf ? '' : ` — ${m.name || 'member'}`}\n` +
           `┃👤 • Name: ${m.name || (isSelf ? pushName : 'member')}\n` +
           `┃📞 • Number: ${numFmt}\n` +
-          (adaNomor ? `┃🔗 • Link: https://wa.me/${phone}\n` : '') +
+          (username ? `┃🏷️ • Username: @${username}\n` : '') +
+          (adaNomor ? `┃🔗 • Link: https://wa.me/${phone}\n` : `┃🆔 • ID WA: ${phone}\n`) +
           `└──────────────\n\n` +
           `┌─⊷ RPG INFO\n` +
           `┃📊 • Level: ${m.level}\n` +

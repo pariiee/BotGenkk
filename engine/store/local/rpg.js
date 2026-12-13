@@ -51,6 +51,73 @@ function potonganSet(tambah, absolut, tambahanAwal = []) {
 }
 
 const rpg = {
+  /** Tabel identitas: simpan nomor/LID/username walau profil user berubah. */
+  async siapkanIdentitas() {
+    await pool.execute(
+      'CREATE TABLE IF NOT EXISTS wa_identitas ('
+      + ' bot_id INT NOT NULL, jid VARCHAR(64) NOT NULL, lid VARCHAR(64) NULL,'
+      + ' username VARCHAR(64) NULL, nama VARCHAR(191) NULL,'
+      + ' updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,'
+      + ' PRIMARY KEY (bot_id, jid)'
+      + ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'
+    );
+  },
+
+  /** Simpan/refresh identitas user (null tidak menimpa nilai lama). */
+  async simpanIdentitas(botId, jid, lid, username, nama) {
+    if (!botId || !jid) return false;
+    if (!rpg.siapkanIdentitas._siap) {
+      await this.siapkanIdentitas();
+      rpg.siapkanIdentitas._siap = true;
+    }
+    await pool.execute(
+      'INSERT INTO wa_identitas (bot_id, jid, lid, username, nama) VALUES (?, ?, ?, ?, ?)'
+      + ' ON DUPLICATE KEY UPDATE'
+      + ' lid = COALESCE(VALUES(lid), lid),'
+      + ' username = COALESCE(VALUES(username), username),'
+      + ' nama = COALESCE(VALUES(nama), nama)',
+      [botId, jid, lid || null, username || null, nama || null]
+    );
+    return true;
+  },
+
+  /** Cari identitas dari nomor atau LID. */
+  async ambilIdentitas(botId, jid) {
+    if (!botId || !jid) return null;
+    const [rows] = await pool.execute(
+      'SELECT * FROM wa_identitas WHERE bot_id = ? AND (jid = ? OR lid = ?) LIMIT 1',
+      [botId, jid, jid]
+    );
+    return rows[0] || null;
+  },
+
+  /** Daftar jid baris member berbasis LID (buat migrasi ke nomor asli). */
+  async barisLid(botId) {
+    const [rows] = await pool.execute(
+      "SELECT jid FROM rpg_members WHERE bot_id = ? AND jid LIKE '%@lid'",
+      [botId]
+    );
+    return rows;
+  },
+
+  /**
+   * Pindahkan baris member dari LID ke nomor asli begitu pasangannya ketahuan,
+   * supaya progres nggak kepisah dua baris. Baris nomor yang sudah ada menang.
+   */
+  async gabungLid(botId, lid, pn) {
+    if (!lid || !pn || lid === pn) return false;
+    const [adaPn] = await pool.execute(
+      'SELECT id FROM rpg_members WHERE bot_id = ? AND jid = ? LIMIT 1',
+      [botId, pn]
+    );
+    if (adaPn.length) return false;
+    const [hasil] = await pool.execute(
+      'UPDATE rpg_members SET jid = ?, serial = ? WHERE bot_id = ? AND jid = ?',
+      [pn, serialDari(botId, pn), botId, lid]
+    );
+    return hasil.affectedRows > 0;
+  },
+
   /** Baris penuh, tanpa auto-create. */
   async find(botId, jid) {
     const [rows] = await pool.execute(
