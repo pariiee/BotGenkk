@@ -78,6 +78,15 @@ const STORE_ITEMS = [
   { id: 26, name: 'Jubah Naga Suci',     price: 1500000, type: 'armor',  lv: 7, effect: '+34 DEF' },
 ];
 
+// Harga jual balik ke toko: 60% harga beli, jadi selalu lebih rendah.
+// Item boleh punya field `jual` sendiri kalau nanti butuh harga khusus.
+const PERSEN_JUAL = 0.6;
+const hargaJual = (item) => {
+  const jual = Number(item.jual);
+  if (jual > 0) return Math.round(jual);
+  return Math.max(1, Math.round((Number(item.price) || 0) * PERSEN_JUAL));
+};
+
 // ─── Bahan mentah, craft, skill, penjara ─────────────────────────────────────
 // Semua state baru (bahan, cooldown, skill, penjara) nempel di hewan_json yang
 // UDAH ADA — jadi nol kolom DB baru. Kuncinya di bawah ini.
@@ -1352,7 +1361,7 @@ module.exports = async function funRpgHandler(ctx) {
 
     case 'store': {
       const barisItem = item =>
-        `${item.id}. *${item.name}* — ${formatNum(item.price)} 🪙\n   ${item.effect}` +
+        `${item.id}. *${item.name}* 🛒 ${formatNum(item.price)} 🪙 · 💵 ${formatNum(hargaJual(item))} 🪙\n   ${item.effect}` +
         `${item.lv ? ` _(gear Lv.${item.lv})_` : ''}` +
         `${item.kelas ? ` _(kelas: ${item.kelas})_` : ''}`;
       const grup = [
@@ -1371,14 +1380,16 @@ module.exports = async function funRpgHandler(ctx) {
         .join('\n\n');
       await reply(
         `🏪 *Toko RPG*\n\n${list}\n\n` +
-        `Beli  : ${p}beli <nomor>\n` +
+        `🛒 Beli : ${p}buy <nomor>  _(harga beli)_\n` +
+        `💵 Jual : ${p}sell <nomor>  _(harga jual, selalu lebih rendah)_\n` +
         `Pakai : ${p}pakai <nomor>  _(potion / minuman)_\n` +
         `Gear rusak diperbaiki dengan ${p}repair`
       );
       return true;
     }
 
-    case 'beli': {
+    case 'beli':
+    case 'buy': {
       try {
         const id = parseInt((args[0] || '').trim(), 10);
         const item = STORE_ITEMS.find(i => i.id === id);
@@ -1427,6 +1438,62 @@ module.exports = async function funRpgHandler(ctx) {
           `💰 Money : *${formatNum(fields.money)}*` + info
         );
       } catch (e) { await reply(`Gagal beli: ${rapikanError(e)}`); }
+      return true;
+    }
+
+    // ── sell — jual item balik ke toko (harga jual < harga beli) ───────────
+    case 'sell': {
+      try {
+        const botId = Number(botData.id);
+        const id = parseInt((args[0] || '').trim(), 10);
+        const item = STORE_ITEMS.find(i => i.id === id);
+        if (!item) { await reply(`❌ Item nomor *${args[0] || '-'}* tidak ada di toko.\n\nLiat daftar: ${p}store`); return true; }
+
+        // Satu transaksi: cek inventory + tambah money + tulis ulang JSON.
+        // Cek di dalam transaksi biar dua `.sell` barengan nggak dobel jual.
+        const hasil = await db.rpg.transaksi(botId, sender, 'money, hewan_json', async (kini, tx) => {
+          if (!kini) return { gagal: 'member' };
+          const data  = bacaJson(kini);
+          const inv   = bacaItem(kini);
+          const kunci = String(item.id);
+          const punya = Number(inv[kunci]) || 0;
+          if (punya < 1) return { gagal: 'kosong' };
+
+          // Gear yang lagi kepasang nggak boleh dijual kalau cuma sisa satu.
+          const gearNow = (item.type === 'weapon' || item.type === 'armor') ? gearItem(kini, item.type) : null;
+          if (gearNow && gearNow.id === item.id && punya <= 1) return { gagal: 'dipakai' };
+
+          const dapat = hargaJual(item);
+          if (punya <= 1) delete inv[kunci]; else inv[kunci] = punya - 1;
+          data[KEY_ITEM] = inv;
+
+          await tx.tambah({ money: dapat });
+          await tx.set({ hewan_json: JSON.stringify(data) });
+          return { dapat, sisa: Number(inv[kunci]) || 0, moneyAwal: Number(kini.money) || 0 };
+        });
+
+        const info = (hasil && hasil.ok) ? hasil.hasil : null;
+        if (!info || info.gagal) {
+          if (info && info.gagal === 'kosong') {
+            await reply(`❌ Kamu nggak punya *${item.name}*.\n\nCek isi tas: ${p}inventory`);
+            return true;
+          }
+          if (info && info.gagal === 'dipakai') {
+            await reply(`❌ *${item.name}* itu gear yang lagi kamu pakai.\n\nBeli cadangan dulu kalau mau dijual.`);
+            return true;
+          }
+          await reply(`❌ Gagal jual: data RPG kamu belum ada. Daftar dulu: ${p}unreg`);
+          return true;
+        }
+
+        await reply(
+          `✅ *${item.name}* terjual!\n\n` +
+          `💵 Dapat : *+${formatNum(info.dapat)}* 🪙\n` +
+          `💰 Money : *${formatNum(info.moneyAwal + info.dapat)}* 🪙\n` +
+          `📦 Sisa  : ${info.sisa} di inventory\n\n` +
+          `Harga jual lebih rendah dari harga beli (${p}store).`
+        );
+      } catch (e) { await reply(`Gagal jual: ${rapikanError(e)}`); }
       return true;
     }
 
