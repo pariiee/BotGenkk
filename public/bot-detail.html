@@ -27,6 +27,33 @@
 <div class="layout">
   <div class="stats-wrap">
 
+    <section class="panel fleet" id="fleet-panel" aria-label="Fleet telemetry">
+      <div class="fleet-head">
+        <div class="fleet-brand">
+          <span class="fleet-ca" id="fl-mark">WA</span>
+          <div class="fleet-title">
+            <h2>Fleet Telemetry</h2>
+            <small>Connection Engine · <b id="fl-engine">—</b></small>
+          </div>
+        </div>
+        <span class="fleet-live"><span class="dot" id="fl-dot"></span><span>Live Status</span></span>
+      </div>
+      <dl class="fleet-list">
+        <div class="fl-row"><dt>Total Active Jadibots</dt><dd id="fl-bots">—</dd></div>
+        <div class="fl-row"><dt>Total Groups Managed</dt><dd id="fl-groups">—</dd></div>
+        <div class="fl-row"><dt>Total Registered Users</dt><dd id="fl-users">—</dd></div>
+        <div class="fl-row"><dt>Messages Received</dt><dd id="fl-in">—</dd></div>
+        <div class="fl-row"><dt>Messages Sent</dt><dd id="fl-out">—</dd></div>
+        <div class="fl-row"><dt>Total Donations</dt><dd id="fl-donasi">—</dd></div>
+        <div class="fl-row"><dt>Server Remaining Slots</dt><dd id="fl-slot-server">—</dd></div>
+        <div class="fl-row"><dt>Your Remaining Slots</dt><dd id="fl-slot-saya">—</dd></div>
+        <div class="fl-row"><dt>Account Plan</dt><dd id="fl-plan">—</dd></div>
+        <div class="fl-row"><dt>Uptime</dt><dd id="fl-uptime">—</dd></div>
+        <div class="fl-row"><dt>Status</dt><dd id="fl-status">—</dd></div>
+      </dl>
+      <div class="fleet-foot"><span id="fl-platform">WhatsApp</span><span id="fl-inst">— Instances</span></div>
+    </section>
+
     <div class="stats" id="stats-cards">
       <div class="stat"><span class="k">Command dipakai</span><b id="st-cmd">—</b><small>total sejak bot dibuat</small></div>
       <div class="stat"><span class="k">User aktif</span><b id="st-usr">—</b><small>total nomor unik aktif</small></div>
@@ -68,7 +95,7 @@
   </div>
 </div>
 
-<script src="/js/bot-stats.js?v=ruang1" defer></script>
+<script src="/js/bot-stats.js?v=ruang2" defer></script>
 </div>
 </body>
 </html>

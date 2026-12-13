@@ -34,9 +34,56 @@
     tbody.innerHTML = baris.join('');
   }
 
+  const rupiah = (v) => 'Rp ' + Number(v || 0).toLocaleString('id-ID');
+  const durasi = (detik) => {
+    const s = Math.max(0, Math.floor(Number(detik) || 0));
+    const j = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const k = s % 60;
+    if (j) return j + 'j ' + m + 'm';
+    if (m) return m + 'm ' + k + 's';
+    return k + 's';
+  };
+
+  // Panel FLEET TELEMETRY — semua angka dari /api/bots/:id/stats (bagian `fleet`).
+  function renderFleet(f) {
+    const panel = document.getElementById('fleet-panel');
+    if (!panel || !f) return;
+    const set = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = val;
+    };
+    const plat = String(f.platform || 'whatsapp');
+    const nama = { whatsapp: 'WhatsApp', telegram: 'Telegram', discord: 'Discord' }[plat] || 'WhatsApp';
+    const mark = { whatsapp: 'WA', telegram: 'TG', discord: 'DC' }[plat] || 'CA';
+
+    set('fl-mark', mark);
+    set('fl-engine', f.engine || '—');
+    set('fl-platform', nama);
+    set('fl-bots', n(f.instances) + ' Instances');
+    set('fl-groups', n(f.groups) + ' Groups');
+    set('fl-users', n(f.users) + ' Users');
+    set('fl-in', n(f.masuk) + ' Messages');
+    set('fl-out', n(f.keluar) + ' Messages');
+    set('fl-donasi', rupiah(f.donasi));
+
+    const ss = f.slot_server || {};
+    const sy = f.slot_saya || {};
+    set('fl-slot-server', ss.sisa == null ? '—' : (n(ss.sisa) + ' / ' + n(ss.maks) + ' Available'));
+    set('fl-slot-saya', Number(sy.maks) >= 999 ? 'Tanpa batas' : (n(sy.sisa) + ' / ' + n(sy.maks) + ' Available'));
+    set('fl-plan', f.paket || '—');
+    set('fl-uptime', durasi(f.uptime));
+    set('fl-status', f.status || '—');
+    set('fl-inst', n(f.instances) + ' Instances');
+
+    panel.classList.toggle('is-off', String(f.status) !== 'OPERATIONAL');
+  }
+
   async function load() {
     const d = await api('/api/bots/' + botId + '/stats');
     if (!d?.ok) return;
+
+    renderFleet(d.fleet);
 
     const r = d.ringkas;
     document.getElementById('st-cmd').textContent = n(r.cmd_total);

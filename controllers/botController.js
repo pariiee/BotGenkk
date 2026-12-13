@@ -4,7 +4,7 @@ const path   = require('path');
 const fs     = require('fs');
 const { v4: uuidv4 } = require('uuid');
 const { pool } = require('../config/database');
-const { ADMIN_ROLE, SUBADMIN_ROLE, TRIAL, slotsOf, ownerMax, receiveLimit, aktif } = require('../config/plan');
+const { ADMIN_ROLE, SUBADMIN_ROLE, TRIAL, slotsOf, paketOf, ownerMax, receiveLimit, aktif } = require('../config/plan');
 const { resolveBotId, pastikanSlug } = require('../config/botSlug');
 const pricingStore = require('../config/pricingStore');
 
@@ -681,6 +681,90 @@ const WAKTU = `CAST(REGEXP_SUBSTR(message, '[0-9]+ms') AS UNSIGNED)`;
 const BARIS_USER = `(${ADA_KOLOM} OR ${ADA_AT})`;
 const CMD_OK = `cmd LIKE '.%' AND TRIM(BOTH '.' FROM cmd) <> ''`;
 
+// ---------- FLEET TELEMETRY ----------
+// Ringkas pesan masuk/keluar, grup, dan kontak langsung dari store zapo (sqlite per bot).
+// Di-cache 60 detik supaya halaman statistik tidak memicu full scan tiap request.
+const CACHE_FLEET = new Map();
+function pesanDariStore(bot) {
+  const kunci = String(bot.id);
+  const simpan = CACHE_FLEET.get(kunci);
+  if (simpan && Date.now() - simpan.t < 60000) return simpan.v;
+
+  const v = { masuk: 0, keluar: 0, grup: 0, kontak: 0 };
+  try {
+    const Database = require('better-sqlite3');
+    const berkas = bot.sqlite_db_path
+      ? path.resolve(bot.sqlite_db_path)
+      : path.join(SESSIONS_DIR, 'bot_' + bot.id, 'session.db');
+    if (fs.existsSync(berkas)) {
+      const db = new Database(berkas, { readonly: true, fileMustExist: true });
+      try {
+        const m = db.prepare("SELECT COALESCE(SUM(from_me = 0), 0) AS masuk, COALESCE(SUM(from_me = 1), 0) AS keluar FROM mailbox_messages").get() || {};
+        v.masuk = Number(m.masuk || 0);
+        v.keluar = Number(m.keluar || 0);
+        const g = db.prepare("SELECT COUNT(DISTINCT thread_jid) AS n FROM mailbox_messages WHERE thread_jid LIKE '%@g.us'").get() || {};
+        v.grup = Number(g.n || 0);
+        const c = db.prepare('SELECT COUNT(*) AS n FROM mailbox_contacts').get() || {};
+        v.kontak = Number(c.n || 0);
+      } finally { db.close(); }
+    }
+  } catch (_) { /* store belum ada / belum siap: biarkan 0 */ }
+
+  CACHE_FLEET.set(kunci, { t: Date.now(), v });
+  return v;
+}
+
+// Angka fleet untuk panel telemetri: aktif, slot, donasi, paket, uptime.
+async function ringkasFleet(bot) {
+  // assertOwnership cuma mengambil kolom milik halaman ini; status & path store
+  // diambil ulang di sini supaya angka fleet tidak bergantung daftar kolom itu.
+  try {
+    const [[rt]] = await pool.execute('SELECT is_running, status, sqlite_db_path FROM bots WHERE id = ? LIMIT 1', [bot.id]);
+    if (rt) Object.assign(bot, rt);
+  } catch (_) { /* biarkan nilai lama */ }
+
+  const pesan = pesanDariStore(bot);
+
+  let slot = { siap: false, terpakai: null, sisa: null, maks: null };
+  try {
+    const info = require('../engine/slotInfo').angka(require('../engine/kapasitasRuntime').snap);
+    slot = { siap: info.siap, terpakai: info.terpakai, sisa: info.sisa, maks: info.maks };
+  } catch (_) { /* snapshot kapasitas belum siap */ }
+  if (!slot.siap) {
+    const [[ada]] = await pool.execute('SELECT COUNT(*) AS n FROM bots WHERE is_running = 1');
+    slot.terpakai = Number((ada && ada.n) || 0);
+  }
+
+  const [[akun]] = await pool.execute(
+    'SELECT plan, plan_slots, role, plan_expired_at, trial_used_at FROM users WHERE id = ? LIMIT 1',
+    [bot.user_id]
+  );
+  const [[punya]] = await pool.execute('SELECT COUNT(*) AS n FROM bots WHERE user_id = ?', [bot.user_id]);
+  const plans = pricingStore.plans();
+  const maksSaya = akun ? slotsOf(akun, plans) : 0;
+  const paket = akun ? paketOf(akun.plan, plans) : null;
+
+  const [[global]] = await pool.execute(
+    "SELECT (SELECT COALESCE(SUM(amount), 0) FROM orders WHERE status = 'paid') AS donasi"
+  );
+
+  return {
+    engine: bot.platform === 'whatsapp' ? 'zapo-js' : (bot.platform || '-'),
+    platform: bot.platform || 'whatsapp',
+    instances: Number(slot.terpakai || 0),
+    groups: pesan.grup,
+    users: pesan.kontak,
+    masuk: pesan.masuk,
+    keluar: pesan.keluar,
+    donasi: Number((global && global.donasi) || 0),
+    slot_server: { siap: !!slot.siap, sisa: slot.sisa, maks: slot.maks },
+    slot_saya: { sisa: Math.max(0, maksSaya - Number((punya && punya.n) || 0)), maks: maksSaya },
+    paket: paket ? paket.name : (akun && akun.plan ? akun.plan.charAt(0).toUpperCase() + akun.plan.slice(1) : '-'),
+    uptime: Math.floor(process.uptime()),
+    status: (Number(bot.is_running) === 1 && bot.status === 'connected') ? 'OPERATIONAL' : 'STANDBY',
+  };
+}
+
 async function getBotStats(req, res) {
   try {
     const bot = await assertOwnership(req, res, req.params.id);
@@ -772,6 +856,7 @@ async function getBotStats(req, res) {
       user: usr.map(u => ({ ...u, ncmd: Number(u.ncmd || 0), n: Number(u.n || 0) })),
       error: error.map(e => ({ ...e, n: Number(e.n) })),
       harian,
+      fleet: await ringkasFleet(bot),
     });
   } catch (err) {
     console.error('[Bot] getBotStats error:', err);

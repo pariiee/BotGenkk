@@ -5877,3 +5877,127 @@ html[data-theme="dark"] body.page-pricing .overlay .modal.pricing-modal .pricing
   background: #FFFFFF !important;
   border-color: #151515 !important;
 }
+
+/* ===== FLEET TELEMETRY — panel statistik bot ===== */
+body.page-bot-stats .fleet {
+  padding: 0 !important;
+  overflow: hidden !important;
+}
+body.page-bot-stats .fleet-head {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  padding: 18px 20px !important;
+  background: #151515 !important;
+}
+body.page-bot-stats .fleet-brand {
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+  min-width: 0 !important;
+}
+body.page-bot-stats .fleet-ca {
+  flex: 0 0 44px !important;
+  width: 44px !important;
+  height: 44px !important;
+  border-radius: 14px !important;
+  background: #D8FF7A !important;
+  color: #151515 !important;
+  border: 2px solid #FFFFFF !important;
+  display: grid !important;
+  place-items: center !important;
+  font-size: 13px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.06em !important;
+}
+body.page-bot-stats .fleet-title { min-width: 0 !important; }
+body.page-bot-stats .fleet-title h2 {
+  margin: 0 !important;
+  font-size: 14px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.16em !important;
+  text-transform: uppercase !important;
+  color: #FFFFFF !important;
+}
+body.page-bot-stats .fleet-title small {
+  display: block !important;
+  margin-top: 2px !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  color: #A7A7B4 !important;
+}
+body.page-bot-stats .fleet-title small b {
+  color: #D8FF7A !important;
+  font-weight: 800 !important;
+}
+body.page-bot-stats .fleet-live {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  font-size: 10.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.12em !important;
+  text-transform: uppercase !important;
+  color: #D8FF7A !important;
+  white-space: nowrap !important;
+}
+body.page-bot-stats .fleet-live .dot {
+  width: 8px !important;
+  height: 8px !important;
+  border-radius: 50% !important;
+  background: #D8FF7A !important;
+  box-shadow: 0 0 0 3px rgba(216, 255, 122, 0.18) !important;
+  animation: fleetPulse 1.6s ease-in-out infinite !important;
+}
+@keyframes fleetPulse { 50% { opacity: 0.35; } }
+body.page-bot-stats .fleet.is-off .fleet-live { color: #FF9B9B !important; }
+body.page-bot-stats .fleet.is-off .fleet-live .dot {
+  background: #FF9B9B !important;
+  box-shadow: none !important;
+  animation: none !important;
+}
+body.page-bot-stats .fleet-list {
+  margin: 0 !important;
+  padding: 6px 20px !important;
+}
+body.page-bot-stats .fl-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 14px !important;
+  padding: 11px 0 !important;
+  border-bottom: 1px dashed #E4E4DF !important;
+}
+body.page-bot-stats .fl-row:last-child { border-bottom: 0 !important; }
+body.page-bot-stats .fl-row dt {
+  margin: 0 !important;
+  font-size: 12.5px !important;
+  font-weight: 700 !important;
+  color: #5E5C70 !important;
+}
+body.page-bot-stats .fl-row dd {
+  margin: 0 !important;
+  font-size: 14px !important;
+  font-weight: 800 !important;
+  color: #151515 !important;
+  text-align: right !important;
+  font-variant-numeric: tabular-nums !important;
+  white-space: nowrap !important;
+}
+body.page-bot-stats #fl-status { color: #2F7D32 !important; letter-spacing: 0.06em !important; }
+body.page-bot-stats .fleet.is-off #fl-status { color: #B3261E !important; }
+body.page-bot-stats .fleet-foot {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+  padding: 12px 20px !important;
+  background: #F4F4EF !important;
+  border-top: 2.5px solid #151515 !important;
+  font-size: 10.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.12em !important;
+  text-transform: uppercase !important;
+  color: #5E5C70 !important;
+}
