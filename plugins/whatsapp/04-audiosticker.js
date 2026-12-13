@@ -607,7 +607,10 @@ async function bikinAudioSticker(ctx, sumberGambar, sumberAudio) {
     // audio biasa sehingga tidak diputar (gejala 2026-12-13).
     ...(waveform ? { waveform } : {}),
     seconds: Number.isFinite(detik) && detik > 0 ? Math.max(1, Math.round(detik)) : 1,
-    ...(a.contextInfo?.mediaDomainInfo ? { contextInfo: { mediaDomainInfo: a.contextInfo.mediaDomainInfo } } : {}),
+    // Bukti dari sound sticker asli (WA HP, 2026-12-13 08:27Z):
+    // mediaDomainInfo = { mediaKeyDomain: 1, e2EeMediaKey: <mediaKey yang sama> }.
+    // Tanpa ini penerima tidak tahu cara mengambil/mendekripsi medianya.
+    contextInfo: { mediaDomainInfo: { mediaKeyDomain: 1, e2EeMediaKey: a.mediaKey } },
   };
 
   const stickerMessage = {
@@ -620,14 +623,10 @@ async function bikinAudioSticker(ctx, sumberGambar, sumberAudio) {
     stickerSentTs: Date.now(),
     audioMessage,
     // Kutipan asli + mediaDomainInfo hasil upload (dimiliki klien WA asli).
-    ...(kutipan || s.contextInfo?.mediaDomainInfo
-      ? {
-        contextInfo: {
-          ...(kutipan || {}),
-          ...(s.contextInfo?.mediaDomainInfo ? { mediaDomainInfo: s.contextInfo.mediaDomainInfo } : {}),
-        },
-      }
-      : {}),
+    contextInfo: {
+      ...(kutipan || {}),
+      mediaDomainInfo: { mediaKeyDomain: 1, e2EeMediaKey: s.mediaKey },
+    },
   };
 
   // Sound sticker WA asli dibungkus, bukan stickerMessage polos:
@@ -638,20 +637,17 @@ async function bikinAudioSticker(ctx, sumberGambar, sumberAudio) {
   // stikernya tapi audionya dijawab "Couldn't play sticker sound" — jadi
   // wadah ini yang bikin suaranya mau diputar (sumber: riset lapangan
   // sound sticker, Nov 2026).
-  // Stiker dan suaranya dikirim sebagai DUA pesan terpisah: stiker beranimasi,
-  // lalu voice note. Jalur satu-pesan (wadah `audioStickerMessage`) sudah
-  // dicoba berkali-kali: stanza di-ack server tapi tidak dibagikan ke peserta,
-  // karena sound sticker asli butuh field `mediaDomainInfo` + firstFrame yang
-  // hanya dibuat aplikasi WA di HP — klien web (identitas bot ini) tidak
-  // menghasilkannya.
-  const { audioMessage: _abaikan, ...stikerPolos } = stickerMessage;
-  const hasilStiker = await client.message.send(jid, { stickerMessage: stikerPolos });
-  const hasilAudio = await client.message.send(jid, {
-    audioMessage: { ...audioMessage, ptt: true },
+  // Wadah sound sticker WA asli (Message.audioStickerMessage > FutureProofMessage
+  // > stickerMessage) dikirim lewat jalur pesan biasa. Kunci yang bikin klien
+  // penerima mau mengambil & memutar audionya: contextInfo.mediaDomainInfo
+  // (mediaKeyDomain 1 + e2EeMediaKey = mediaKey) di stiker DAN di audionya.
+  const messageSecret = randomBytes(32);
+  const hasil = await client.message.send(jid, {
+    messageContextInfo: { messageSecret },
+    audioStickerMessage: { message: { stickerMessage } },
   });
   console.log('[ASTICKER] kirim ' + (String(jid).endsWith('@g.us') ? 'grup' : 'dm')
-    + ' stikerId=' + (hasilStiker?.key?.id || hasilStiker?.id || '-')
-    + ' audioId=' + (hasilAudio?.key?.id || hasilAudio?.id || '-')
+    + ' id=' + (hasil?.key?.id || hasil?.id || '-')
     + ' stiker=' + (webpBuf.length / 1024).toFixed(0) + 'KB'
     + ' audio=' + (opus.buf.length / 1024).toFixed(0) + 'KB/' + (opus.seconds ?? '?') + 's');
 
