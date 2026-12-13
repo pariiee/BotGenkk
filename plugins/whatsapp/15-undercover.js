@@ -124,6 +124,9 @@ module.exports = async function undercover(ctx) {
 
   const uc = mesin(botId);
   const cmd = String(ctx.command || '').toLowerCase();
+  const T = typeof ctx.t === 'function' ? ctx.t : (k) => k;
+  // Semua teks lobi/permainan ikut bahasa orang yang memicu perintah.
+  if (typeof uc.setBahasa === 'function') uc.setBahasa(ctx.lang);
 
   // Teks bebas di grup = calon petunjuk pemain yang sedang dipanggil bot.
   if (ctx.isGroup && !ctx.isCmd && String(ctx.body || '').trim()) {
@@ -145,12 +148,12 @@ module.exports = async function undercover(ctx) {
 
   // Fase rahasia (kartu peran, tebakan Mr. White) hanya lewat DM.
   if (sub === 'kartu') {
-    if (ctx.isGroup) return balas(ctx, { pesan: '🤫 Kartu peran lewat DM ke bot ini ya.' });
+    if (ctx.isGroup) return balas(ctx, { pesan: T('ucp.kartu_dm') });
     return balas(ctx, await uc.kartu(sender));
   }
 
   if (sub === 'tebak') {
-    if (ctx.isGroup) return balas(ctx, { pesan: '🤫 Tebakan lewat DM ke bot ini ya.' });
+    if (ctx.isGroup) return balas(ctx, { pesan: T('ucp.tebak_dm') });
     return balas(ctx, await uc.tebak(sender, ctx.args.slice(1).join(' ')));
   }
 
@@ -166,69 +169,69 @@ module.exports = async function undercover(ctx) {
     case 'buat':
     case 'open':
     case 'create':
-      if (!ctx.isGroup) return balas(ctx, { pesan: 'Lobi cuma bisa dibuka di grup.' });
+      if (!ctx.isGroup) return balas(ctx, { pesan: T('ucp.buka_grup') });
       return balas(ctx, await uc.bukaLobi(jid, sender, nama));
 
     case 'join':
     case 'gabung':
-      if (!ctx.isGroup) return balas(ctx, { pesan: 'Join cuma bisa di grup.' });
+      if (!ctx.isGroup) return balas(ctx, { pesan: T('ucp.join_grup') });
       return balas(ctx, await uc.gabung(jid, sender, nama));
 
     case 'keluar':
     case 'out':
-      if (!ctx.isGroup) return balas(ctx, { pesan: 'Keluar cuma bisa di grup.' });
+      if (!ctx.isGroup) return balas(ctx, { pesan: T('ucp.keluar_grup') });
       return balas(ctx, await uc.keluar(jid, sender));
 
     case 'mulai':
     case 'start': {
-      if (!ctx.isGroup) return balas(ctx, { pesan: 'Mulai cuma bisa di grup.' });
+      if (!ctx.isGroup) return balas(ctx, { pesan: T('ucp.mulai_grup') });
       return balas(ctx, await uc.mulai(jid, sender, await bolehAdmin(ctx, sender)));
     }
 
     case 'vote': {
-      if (!ctx.isGroup) return balas(ctx, { pesan: 'Vote cuma bisa di grup.' });
+      if (!ctx.isGroup) return balas(ctx, { pesan: T('ucp.vote_grup') });
       const nomor = angka(ctx.args?.[1]);
-      if (!nomor) return balas(ctx, { pesan: 'Format: .uc vote <nomor pemain>' });
+      if (!nomor) return balas(ctx, { pesan: T('ucp.vote_format', { p: ctx.prefix || '.' }) });
       return balas(ctx, await uc.vote(jid, sender, nomor));
     }
 
     case 'status':
       if (!ctx.isGroup) {
         const g = await uc.gameDariPemain(sender);
-        if (!g) return balas(ctx, { pesan: 'Kamu tidak sedang ikut game Undercover.' });
+        if (!g) return balas(ctx, { pesan: T('ucp.status_tidak') });
         return balas(ctx, await uc.status(g.group_jid));
       }
       return balas(ctx, await uc.status(jid));
 
     case 'white': {
-      if (!ctx.isGroup) return balas(ctx, { pesan: 'Setting Mr. White diatur dari grup.' });
+      if (!ctx.isGroup) return balas(ctx, { pesan: T('ucp.white_grup') });
       if (!(await bolehAdmin(ctx, sender))) {
-        return balas(ctx, { pesan: 'Hanya admin grup yang bisa mengatur Mr. White.' });
+        return balas(ctx, { pesan: T('ucp.white_admin') });
       }
       const nilai = String(ctx.args?.[1] || '').toLowerCase();
       if (!['on', 'off', 'aktif', 'nonaktif'].includes(nilai)) {
-        return balas(ctx, { pesan: 'Format: .uc white on | .uc white off' });
+        return balas(ctx, { pesan: T('ucp.white_format', { p: ctx.prefix || '.' }) });
       }
       const aktif = nilai === 'on' || nilai === 'aktif';
       await uc.uc.setting.setWhite(botId, jid, aktif);
       return balas(ctx, {
-        pesan: `🤍 Mr. White ${aktif ? 'aktif' : 'nonaktif'} untuk grup ini (masuk kalau pemain ≥ 6).`,
+        pesan: T('ucp.white_set', { status: aktif ? T('ucp.aktif') : T('ucp.nonaktif') }),
       });
     }
 
     case 'batal':
-      if (!ctx.isGroup) return balas(ctx, { pesan: 'Batal cuma bisa di grup.' });
+      if (!ctx.isGroup) return balas(ctx, { pesan: T('ucp.batal_grup') });
       return balas(ctx, await uc.batal(jid, sender, await bolehAdmin(ctx, sender)));
 
     // Stop paksa: lewati syarat host, tapi tetap terbatas owner bot / admin grup.
     case 'stop': {
-      if (!ctx.isGroup) return balas(ctx, { pesan: 'Stop cuma bisa di grup.' });
+      if (!ctx.isGroup) return balas(ctx, { pesan: T('ucp.stop_grup') });
       if (!(await bolehAdmin(ctx, sender))) {
         return balas(ctx, {
-          pesan: '⛔ Stop paksa cuma untuk owner bot atau admin grup. Kalau kamu host, pakai *.uc batal*.',
+          pesan: T('ucp.stop_admin', { p: ctx.prefix || '.' }),
         });
       }
-      return balas(ctx, await uc.batal(jid, sender, true, 'dihentikan paksa', true));
+      return balas(ctx, await uc.batal(jid, sender, true, T('ucp.alasan_paksa'), true));
     }
 
     default:

@@ -24,6 +24,18 @@
 const crypto = require('crypto');
 const kunci = require('./gameStore');
 const { bagiHadiah, teksHadiah } = require('./hadiah');
+const { tr, normal } = require('./i18n');
+
+/**
+ * Bahasa bawaan modul, dipakai instance yang belum pernah disetel. Plugin
+ * menyetel bahasa per pengguna lewat `setBahasa(kode)` pada instance (tepat
+ * setelah `mesin(botId)`); nilainya disimpan per instance, bukan di sini.
+ */
+let bahasa = 'id';
+
+/** Kunci kamus nama peran; PERAN di bawah tetap menyimpan data mentah. */
+const KUNCI_PERAN = { sipil: 'uc.peran_sipil', uc: 'uc.peran_undercover', white: 'uc.peran_mr_white' };
+const namaPeran = (kode, lang) => (KUNCI_PERAN[kode] ? tr(lang || bahasa)(KUNCI_PERAN[kode]) : '?');
 
 const MIN_PEMAIN = 4;
 const MAX_PEMAIN = 12;
@@ -269,6 +281,26 @@ class Undercover {
     this.botId = Number(botId);
     this.log = log || (() => {});
     this._klien = client || null;
+    this.bahasa = bahasa; // instance baru mewarisi bahasa terakhir yang diset
+  }
+
+  /**
+   * Setel bahasa semua pesan WhatsApp instance ini. Kode tak dikenal jatuh ke 'id'.
+   * Plugin memanggilnya tepat setelah `mesin(botId)`; bahasa disimpan per
+   * instance supaya dua pengguna berbeda bahasa tidak saling menimpa saat ada
+   * `await` di tengah jalan.
+   * @param {string} k 'id' | 'en'
+   * @returns {string} kode bahasa yang akhirnya dipakai
+   */
+  setBahasa(k) {
+    this.bahasa = normal(k);
+    bahasa = this.bahasa; // instance berikutnya mewarisi setelan terakhir
+    return this.bahasa;
+  }
+
+  /** Teks kamus untuk bahasa instance ini; placeholder {nama} diisi `vars`. */
+  T(k, v) {
+    return tr(this.bahasa)(k, v);
   }
 
   /**
@@ -386,9 +418,9 @@ class Undercover {
     for (const t of lama) {
       const l = normalKata(t);
       if (!l) continue;
-      if (l === n) return 'sudah dipakai pemain lain';
+      if (l === n) return this.T('uc.alasan_sudah_dipakai');
       if (n.length >= 4 && Math.abs(l.length - n.length) <= 1 && jarakEdit(l, n) <= 1) {
-        return 'terlalu mirip *' + t + '* yang sudah dipakai';
+        return this.T('uc.alasan_terlalu_mirip', { kata: t });
       }
     }
     return null;
@@ -459,27 +491,12 @@ class Undercover {
 
   // ── info & daftar ──────────────────────────────────────────────────────────
   info() {
-    return (
-      '🕵️ *UNDERCOVER*\n\n' +
-      '*Peran:*\n' +
-      '👤 Sipil — dapat satu kata, cari penyusup\n' +
-      '🕵️ Undercover — kata beda tipis, harus nyamar\n' +
-      '🤍 Mr. White — tidak dapat kata, harus ngarang & nebak\n\n' +
-      '*Cara main:*\n' +
-      '• .uc buka — buka lobi di grup\n' +
-      '• .uc join — ikut masuk lobi\n' +
-      '• .uc keluar — batal ikut\n' +
-      '• .uc mulai — mulai game (host / admin)\n' +
-      '• .uc vote <nomor> — cadangan kalau poll tidak bisa dipakai\n' +
-      '• .uc kartu — kirim ulang kartu peranmu (lewat DM)\n' +
-      '• .uc tebak <kata> — tebakan Mr. White (lewat DM)\n' +
-      '• .uc white on/off — nyalakan/matikan Mr. White di grup ini\n' +
-      '• .uc status — lihat fase, giliran & pemain\n' +
-      '• .uc batal — batalkan game (host / admin)\n' +
-      '• .uc stop — hentikan paksa (owner / admin grup)\n\n' +
-      `Pemain ${MIN_PEMAIN}–${MAX_PEMAIN} orang. ` +
-      `Tiap giliran bicara ${MS_GILIRAN / 1000}s, voting ${MS_VOTING / 1000}s.`
-    );
+    return this.T('uc.info_kartu', {
+      min: MIN_PEMAIN,
+      max: MAX_PEMAIN,
+      detik_giliran: MS_GILIRAN / 1000,
+      detik_voting: MS_VOTING / 1000,
+    });
   }
 
   daftarNama(pemain) {
@@ -488,11 +505,11 @@ class Undercover {
 
   async bukaLobi(groupJid, sender, nama) {
     const ada = await this.game(groupJid);
-    if (ada) return { pesan: '⚠️ Masih ada game berjalan di grup ini. Selesaikan dulu.' };
+    if (ada) return { pesan: this.T('uc.game_berjalan') };
 
     const lain = this.gameLain(groupJid);
     if (lain) {
-      return { pesan: `⚠️ Masih ada game *${lain}* aktif di grup ini. Selesaikan dulu sebelum buka game baru.` };
+      return { pesan: this.T('uc.game_lain_aktif', { game: lain }) };
     }
 
     const whiteAktif = await this.uc.setting.white(this.botId, groupJid);
@@ -502,48 +519,48 @@ class Undercover {
     await this.uc.game.ubah(id, { deadline: new Date(Date.now() + MS_LOBI) });
 
     return {
-      pesan:
-        '🕵️ *LOBI UNDERCOVER DIBUKA*\n\n' +
-        `1. ${nama} (host)\n\n` +
-        `Ketik *.uc join* buat ikut. Minimal ${MIN_PEMAIN} orang.\n` +
-        'Host ketik *.uc mulai* kalau sudah cukup.\n' +
-        `Mr. White: ${whiteAktif ? 'aktif (mulai 6 pemain)' : 'nonaktif'}`,
+      pesan: this.T('uc.lobi_dibuka', {
+        nama,
+        min: MIN_PEMAIN,
+        white: whiteAktif ? this.T('uc.white_status_aktif') : this.T('uc.white_status_nonaktif'),
+      }),
     };
   }
 
   async gabung(groupJid, sender, nama) {
     const g = await this.game(groupJid);
-    if (!g) return { pesan: 'Belum ada lobi. Ketik .uc buka dulu.' };
-    if (g.status !== 'lobby') return { pesan: '⚠️ Game sudah jalan, tidak bisa join lagi.' };
+    if (!g) return { pesan: this.T('uc.belum_ada_lobi') };
+    if (g.status !== 'lobby') return { pesan: this.T('uc.sudah_jalan_tidak_bisa_join') };
 
     const ada = await this.uc.pemain.satu(g.id, sender);
-    if (ada) return { pesan: `Kamu sudah ikut sebagai *${ada.nomor}. ${ada.nama}*.` };
+    if (ada) return { pesan: this.T('uc.sudah_ikut', { nomor: ada.nomor, nama: ada.nama }) };
 
     const n = await this.uc.pemain.jumlah(g.id);
-    if (n >= MAX_PEMAIN) return { pesan: `⚠️ Lobi penuh (maks ${MAX_PEMAIN} pemain).` };
+    if (n >= MAX_PEMAIN) return { pesan: this.T('uc.lobi_penuh', { maks: MAX_PEMAIN }) };
 
     await this.uc.pemain.tambah(g.id, sender, nama, this.pnDari(sender), n + 1);
     await this.uc.game.ubah(g.id, { deadline: new Date(Date.now() + MS_LOBI) });   // aktivitas → umur lobi diperpanjang
     const pemain = await this.pemain(g.id);
     return {
-      pesan:
-        `✅ *${nama}* ikut (${pemain.length} orang).\n\n` +
-        this.daftarNama(pemain) +
-        `\n\nSiap? Host ketik *.uc mulai*.`,
+      pesan: this.T('uc.join_berhasil', {
+        nama,
+        jumlah: pemain.length,
+        daftar: this.daftarNama(pemain),
+      }),
     };
   }
 
   async keluar(groupJid, sender) {
     const g = await this.game(groupJid);
-    if (!g || g.status !== 'lobby') return { pesan: 'Tidak ada lobi yang bisa ditinggal.' };
+    if (!g || g.status !== 'lobby') return { pesan: this.T('uc.tidak_ada_lobi_ditinggal') };
     const p = await this.uc.pemain.satu(g.id, sender);
-    if (!p) return { pesan: 'Kamu tidak ikut lobi ini.' };
+    if (!p) return { pesan: this.T('uc.tidak_ikut_lobi') };
 
     await this.uc.pemain.hapus(g.id, sender);
     if (String(p.jid) === String(g.host_jid)) {
       await this.uc.game.tutup(g.id, null);
       kunci.bukaDb(groupJid, 'Undercover', this.botId);
-      return { pesan: '🚪 Host keluar, lobi dibatalkan. Buka lagi dengan .uc buka.' };
+      return { pesan: this.T('uc.host_keluar') };
     }
 
     // Rapikan nomor urut supaya tidak bolong.
@@ -551,21 +568,21 @@ class Undercover {
     for (let i = 0; i < sisa.length; i++) {
       if (Number(sisa[i].nomor) !== i + 1) await this.uc.pemain.ubah(g.id, sisa[i].jid, { nomor: i + 1 });
     }
-    return { pesan: `🚪 *${p.nama}* keluar.\n\n` + this.daftarNama(await this.pemain(g.id)) };
+    return { pesan: this.T('uc.keluar_lobi', { nama: p.nama, daftar: this.daftarNama(await this.pemain(g.id)) }) };
   }
 
   // ── mulai & pembagian peran ───────────────────────────────────────────────
   async mulai(groupJid, sender, isAdmin) {
     const g = await this.game(groupJid);
-    if (!g) return { pesan: 'Belum ada lobi. Ketik .uc buka dulu.' };
-    if (g.status !== 'lobby') return { pesan: '⚠️ Game sudah jalan.' };
+    if (!g) return { pesan: this.T('uc.belum_ada_lobi') };
+    if (g.status !== 'lobby') return { pesan: this.T('uc.game_sudah_jalan') };
     if (String(g.host_jid) !== String(sender) && !isAdmin) {
-      return { pesan: 'Hanya host atau admin grup yang bisa memulai.' };
+      return { pesan: this.T('uc.hanya_host_mulai') };
     }
 
     const pemain = await this.pemain(g.id);
     if (pemain.length < MIN_PEMAIN) {
-      return { pesan: `⚠️ Kurang pemain: ${pemain.length}/${MIN_PEMAIN} minimal.` };
+      return { pesan: this.T('uc.kurang_pemain', { jumlah: pemain.length, min: MIN_PEMAIN }) };
     }
 
     const whiteAktif = !!g.white_aktif;
@@ -594,13 +611,11 @@ class Undercover {
     }
 
     await this.kirim(g.group_jid,
-      `🕵️ *UNDERCOVER — BABAK 1*\n\n` +
-      `Pemain (${pemain.length}):\n${this.daftarNama(pemain)}\n\n` +
-      'Peran & kata sudah dikirim lewat *DM bot*. Jangan sebut katamu di grup.\n' +
-      (gagalDm.length
-        ? `\n⚠️ DM gagal ke: ${gagalDm.join(', ')}. ` +
-          'Buka chat pribadi ke bot ini lalu ketik *.uc kartu*.\n'
-        : '')
+      this.T('uc.babak1_mulai', {
+        jumlah: pemain.length,
+        daftar: this.daftarNama(pemain),
+        dm_gagal: gagalDm.length ? this.T('uc.dm_gagal_grup', { daftar: gagalDm.join(', ') }) : '',
+      })
     );
 
     // Giliran bicara babak 1 dibuka di sini supaya urutannya sudah diacak.
@@ -610,39 +625,22 @@ class Undercover {
 
   kartuPeran(peran, kataSipil, kataUc, babak) {
     if (peran === 'white') {
-      return (
-        `🕵️ *UNDERCOVER — Babak ${babak}*\n\n` +
-        'Peran kamu: *Mr. White* 🤍\n\n' +
-        'Kamu *tidak dapat kata*. Dengar petunjuk orang lain di grup, ' +
-        'tebak kata mereka, dan jangan sampai kelihatan ngarang.\n\n' +
-        'Kalau nanti kamu tereliminasi, kamu dapat satu kesempatan menebak ' +
-        'kata sipil: balas *.uc tebak <kata>* di chat ini.'
-      );
+      return this.T('uc.kartu_white', { babak });
     }
     if (peran === 'uc') {
-      return (
-        `🕵️ *UNDERCOVER — Babak ${babak}*\n\n` +
-        'Peran kamu: *Undercover* 🕵️\n' +
-        `Kata kamu: *${kataUc}*\n\n` +
-        'Kata kamu beda tipis dari kata mayoritas. Nyamar, jangan mencolok.'
-      );
+      return this.T('uc.kartu_uc', { babak, kata: kataUc });
     }
-    return (
-      `🕵️ *UNDERCOVER — Babak ${babak}*\n\n` +
-      'Peran kamu: *Sipil* 👤\n' +
-      `Kata kamu: *${kataSipil}*\n\n` +
-      'Cari siapa yang katanya beda dari kamu.'
-    );
+    return this.T('uc.kartu_sipil', { babak, kata: kataSipil });
   }
 
   /** Kirim ulang kartu peran ke pemain yang minta (lewat DM). */
   async kartu(jid) {
     const g = await this.gameDariPemain(jid);
-    if (!g) return { pesan: 'Kamu tidak sedang ikut game Undercover.' };
-    if (!g.kata_sipil) return { pesan: 'Game belum mulai, belum ada kartu peran.' };
+    if (!g) return { pesan: this.T('uc.tidak_ikut_game') };
+    if (!g.kata_sipil) return { pesan: this.T('uc.game_belum_mulai') };
 
     const p = await this.cariPemain(g.id, jid);
-    if (!p) return { pesan: 'Kamu tidak sedang ikut game Undercover.' };
+    if (!p) return { pesan: this.T('uc.tidak_ikut_game') };
     return { pesan: this.kartuPeran(p.peran, g.kata_sipil, g.kata_uc, g.babak) };
   }
 
@@ -670,7 +668,7 @@ class Undercover {
     try {
       hasil = await this.kirim(g.group_jid, {
         type: 'poll',
-        name: `Voting Undercover — Babak ${g.babak}`,
+        name: this.T('uc.poll_nama', { babak: g.babak }),
         options: opsi,
         selectableCount: 1,
       });
@@ -690,12 +688,12 @@ class Undercover {
 
     const petunjuk = await this.daftarPetunjuk(await this.uc.game.satu(gameId));
     await this.kirim(g.group_jid,
-      `🔻 *Voting babak ${g.babak}*\n\n` +
-      (petunjuk ? `📋 *Petunjuk:*\n${petunjuk}\n\n` : '') +
-      '*Pilih siapa penyusupnya lewat poll di atas.*\n' +
-      'Kalau poll-nya tidak muncul, ketik *.uc vote <nomor>* di grup sebagai gantinya.\n\n' +
-      `*Pemain hidup:*\n${this.daftarNama(hidup)}\n\n` +
-      `⏳ Maks ${MS_VOTING / 1000} detik — selesai lebih cepat kalau semua sudah memilih.`
+      this.T('uc.voting_dibuka', {
+        babak: g.babak,
+        petunjuk: petunjuk ? this.T('uc.petunjuk_blok', { daftar: petunjuk }) : '',
+        daftar: this.daftarNama(hidup),
+        detik: MS_VOTING / 1000,
+      })
     );
   }
 
@@ -705,28 +703,33 @@ class Undercover {
    */
   async vote(groupJid, jid, nomor) {
     const g = await this.game(groupJid);
-    if (!g || g.status !== 'voting') return { pesan: 'Sekarang bukan fase voting.' };
+    if (!g || g.status !== 'voting') return { pesan: this.T('uc.bukan_fase_voting') };
     const p = await this.cariPemain(g.id, jid);
-    if (!p || !p.hidup) return { pesan: 'Hanya pemain yang masih hidup yang bisa vote.' };
+    if (!p || !p.hidup) return { pesan: this.T('uc.hanya_hidup_vote') };
 
     const target = Number(nomor);
     const hidup = (await this.pemain(g.id)).filter((x) => x.hidup);
     const korban = hidup.find((x) => Number(x.nomor) === target);
-    if (!korban) return { pesan: 'Nomor itu tidak ada di daftar pemain hidup.' };
-    if (String(korban.jid) === String(p.jid)) return { pesan: 'Tidak bisa vote diri sendiri.' };
+    if (!korban) return { pesan: this.T('uc.nomor_tidak_valid') };
+    if (String(korban.jid) === String(p.jid)) return { pesan: this.T('uc.tidak_vote_diri') };
 
     await this.uc.aksi.simpan(g.id, g.babak, 'voting', p.jid, String(target));
 
     if (await this.selesaiBilaLengkap(await this.uc.game.satu(g.id))) {
-      return { pesan: `✅ Suara *${p.nama}* → *${korban.nama}*. Semua sudah memilih — hasilnya dibacakan di grup.` };
+      return { pesan: this.T('uc.vote_terakhir', { pemilih: p.nama, target: korban.nama }) };
     }
 
     const aksi = await this.uc.aksi.daftar(g.id, g.babak, 'voting');
     const sudah = new Set(aksi.map((a) => String(a.pelaku)));
     const belum = hidup.filter((x) => !sudah.has(String(x.jid)));
     return {
-      pesan: `✅ Suara *${p.nama}* → *${korban.nama}* (${sudah.size}/${hidup.length}). ` +
-        `Belum memilih: ${belum.map((x) => x.nama).join(', ')}.`,
+      pesan: this.T('uc.vote_masuk', {
+        pemilih: p.nama,
+        target: korban.nama,
+        sudah: sudah.size,
+        total: hidup.length,
+        belum: belum.map((x) => x.nama).join(', '),
+      }),
     };
   }
 
@@ -839,10 +842,10 @@ class Undercover {
 
     if (!keluar) {
       await this.kirim(g.group_jid,
-        `🗳️ *Hasil voting babak ${g.babak}*\n\n` +
-        (catatan ? catatan + '\n\n' : '') +
-        (hasil.seri ? '🤔 Suara seri — tidak ada yang keluar.' : '🤔 Tidak ada suara — tidak ada yang keluar.') +
-        '\n\nLanjut babak berikutnya.'
+        this.T(hasil.seri ? 'uc.hasil_seri' : 'uc.hasil_kosong', {
+          babak: g.babak,
+          catatan: catatan ? catatan + '\n\n' : '',
+        })
       );
       return this.mulaiBicara(g.id, g.babak + 1);
     }
@@ -851,9 +854,13 @@ class Undercover {
     const info = PERAN[keluar.peran] || { emoji: '', nama: '?' };
 
     await this.kirim(g.group_jid,
-      `🗳️ *Hasil voting babak ${g.babak}*\n\n` +
-      (catatan ? catatan + '\n\n' : '') +
-      `⚖️ *${keluar.nama}* keluar. Perannya: *${info.nama}* ${info.emoji}`
+      this.T('uc.hasil_keluar', {
+        babak: g.babak,
+        catatan: catatan ? catatan + '\n\n' : '',
+        nama: keluar.nama,
+        peran: namaPeran(keluar.peran, this.bahasa),
+        emoji: info.emoji,
+      })
     );
 
     if (keluar.peran === 'white') {
@@ -878,30 +885,29 @@ class Undercover {
     });
 
     const terkirim = await this.kirimDm(white,
-      `🤍 *Mr. White tereliminasi!*\n\n` +
-      'Kamu dapat satu kesempatan menebak *kata sipil*.\n' +
-      'Balas di chat ini: *.uc tebak <kata>*\n\n' +
-      `⏳ ${MS_TEBAK / 1000} detik.`
+      this.T('uc.white_dm_tebak', { detik: MS_TEBAK / 1000 })
     );
 
     await this.kirim(g.group_jid,
-      `🤍 *${white.nama}* Mr. White! Dia dapat satu kesempatan menebak kata sipil.\n` +
-      `⏳ ${MS_TEBAK / 1000} detik.` +
-      (terkirim ? '' : `\n⚠️ DM gagal — ${white.nama} buka chat pribadi ke bot lalu kirim .uc tebak <kata>.`)
+      this.T('uc.white_eliminasi_grup', {
+        nama: white.nama,
+        detik: MS_TEBAK / 1000,
+        dm_gagal: terkirim ? '' : this.T('uc.white_dm_gagal', { nama: white.nama }),
+      })
     );
   }
 
   /** Tebakan Mr. White (lewat DM). */
   async tebak(jid, teks) {
     const g = await this.gameDariPemain(jid);
-    if (!g || g.status !== 'tebakan') return { pesan: 'Sekarang tidak ada kesempatan menebak.' };
+    if (!g || g.status !== 'tebakan') return { pesan: this.T('uc.bukan_waktu_tebak') };
 
     const p = await this.cariPemain(g.id, jid);
     if (!p || String(p.jid) !== String(g.tersangka_jid)) {
-      return { pesan: 'Hanya Mr. White yang sedang tereliminasi yang bisa menebak.' };
+      return { pesan: this.T('uc.hanya_white_tebak') };
     }
     const kata = String(teks || '').trim();
-    if (!kata) return { pesan: 'Format: .uc tebak <kata>' };
+    if (!kata) return { pesan: this.T('uc.format_tebak') };
 
     await this.uc.aksi.simpan(g.id, g.babak, 'tebak', p.jid, kata);
     return this.selesaikanTebakan(await this.uc.game.satu(g.id));
@@ -919,17 +925,20 @@ class Undercover {
 
     if (benar) {
       await this.kirim(g.group_jid,
-        `🤍 *${white.nama}* menebak: *${tebakan.target}*\n` +
-        `✅ Benar! Kata sipilnya memang *${g.kata_sipil}*.`
+        this.T('uc.tebak_benar', {
+          nama: white.nama,
+          tebakan: tebakan.target,
+          kata: g.kata_sipil,
+        })
       );
       await this.selesai(g.id, 'penyusup');
       return { pesan: '' };
     }
 
     await this.kirim(g.group_jid,
-      `🤍 *${white.nama}* ` +
-      (tebakan ? `menebak *${tebakan.target}* — salah.` : 'tidak menebak.') +
-      '\nDia keluar permanen.'
+      tebakan
+        ? this.T('uc.tebak_salah', { nama: white.nama, tebakan: tebakan.target })
+        : this.T('uc.tidak_menebak', { nama: white.nama })
     );
 
     const sisa = (await this.pemain(g.id)).filter((p) => p.hidup);
@@ -962,11 +971,12 @@ class Undercover {
     });
 
     await this.kirim(g.group_jid,
-      `🗣️ *Babak ${babak} — giliran petunjuk*\n\n` +
-      `Sisa ${hidup.length} pemain: ${hidup.map((p) => p.nama).join(', ')}\n` +
-      'Bot memanggil acak satu per satu. Yang dipanggil kirim *1 kata/frasa pendek* ' +
-      'di grup sebagai petunjuk — jangan sebut kata aslinya.\n' +
-      `Kata yang sama atau terlalu mirip ditolak. ⏳ ${MS_GILIRAN / 1000} detik per orang.`
+      this.T('uc.babak_giliran', {
+        babak,
+        jumlah: hidup.length,
+        daftar: hidup.map((p) => p.nama).join(', '),
+        detik: MS_GILIRAN / 1000,
+      })
     );
     return this.tagGiliran(gameId);
   }
@@ -988,8 +998,12 @@ class Undercover {
     }
 
     return this.kirim(g.group_jid,
-      `🎤 Giliran ${giliran + 1}/${antrian.length}: ${this.tag(p.jid)} (${p.nama})\n` +
-      'Tulis petunjukmu di grup sekarang.',
+      this.T('uc.giliran_tag', {
+        nomor: giliran + 1,
+        total: antrian.length,
+        tag: this.tag(p.jid),
+        nama: p.nama,
+      }),
       { mentions: [p.jid] }
     );
   }
@@ -1012,14 +1026,13 @@ class Undercover {
     const kata = this.rapikanPetunjuk(teksMentah);
     if (!kata) {
       return {
-        pesan: `⚠️ *${p.nama}*, petunjuknya belum kebaca. Tulis 1 kata/frasa pendek ` +
-          `(maks ${BATAS_PETUNJUK} huruf).`,
+        pesan: this.T('uc.petunjuk_kosong', { nama: p.nama, maks: BATAS_PETUNJUK }),
       };
     }
 
     const lama = await this.uc.aksi.daftar(g.id, g.babak, 'bicara');
     const bentrok = this.petunjukBentrok(kata, lama.map((a) => a.target));
-    if (bentrok) return { pesan: `❌ *${kata}* ${bentrok}. Pakai kata lain, ${p.nama}.` };
+    if (bentrok) return { pesan: this.T('uc.petunjuk_bentrok', { kata, alasan: bentrok, nama: p.nama }) };
 
     await this.uc.aksi.simpan(g.id, g.babak, 'bicara', p.jid, kata);
     await this.uc.game.ubah(g.id, {
@@ -1029,12 +1042,12 @@ class Undercover {
 
     const daftar = await this.daftarPetunjuk(g);
     if (giliran + 1 >= antrian.length) {
-      await this.kirim(g.group_jid, `📋 *Petunjuk babak ${g.babak}*\n\n${daftar}\n\n✅ Semua sudah bicara.`);
+      await this.kirim(g.group_jid, this.T('uc.semua_bicara', { babak: g.babak, daftar }));
       await this.mulaiVoting(g.id);
       return {};
     }
 
-    await this.kirim(g.group_jid, `➕ *${p.nama}*: ${kata}\n\n📋 *Petunjuk babak ${g.babak}*\n${daftar}`);
+    await this.kirim(g.group_jid, this.T('uc.petunjuk_masuk', { nama: p.nama, kata, babak: g.babak, daftar }));
     await this.tagGiliran(g.id);
     return {};
   }
@@ -1054,7 +1067,7 @@ class Undercover {
       giliran: giliran + 1,
       deadline: new Date(Date.now() + MS_GILIRAN),
     });
-    await this.kirim(g.group_jid, `⏭️ *${p ? p.nama : 'Pemain'}* tidak menjawab, giliran dilewati.`);
+    await this.kirim(g.group_jid, this.T('uc.giliran_dilewati', { nama: p ? p.nama : this.T('uc.pemain_default') }));
     return this.tagGiliran(gameId);
   }
 
@@ -1082,7 +1095,7 @@ class Undercover {
 
     const pemain = await this.pemain(gameId);
     const baris = pemain
-      .map((p) => `${p.nomor}. ${p.nama} — ${PERAN[p.peran]?.nama || '?'} ${PERAN[p.peran]?.emoji || ''}${p.hidup ? '' : ' ☠️'}`)
+      .map((p) => `${p.nomor}. ${p.nama} — ${namaPeran(p.peran, this.bahasa)} ${PERAN[p.peran]?.emoji || ''}${p.hidup ? '' : ' ☠️'}`)
       .join('\n');
 
     await this.uc.game.tutup(gameId, pemenang);
@@ -1097,17 +1110,19 @@ class Undercover {
     const barisHadiah = teksHadiah(hadiah, petaNama);
 
     const judul = pemenang === 'sipil'
-      ? '🎉 *SIPIL MENANG!* Semua penyusup tumbang.'
+      ? this.T('uc.judul_sipil_menang')
       : pemenang === 'penyusup'
-        ? '🕵️ *PENYUSUP MENANG!* Mereka menguasai grup.'
-        : '🛑 *Game dibatalkan.*';
+        ? this.T('uc.judul_penyusup_menang')
+        : this.T('uc.judul_dibatalkan');
 
     await this.kirim(g.group_jid,
-      `${judul}\n\n` +
-      `Kata sipil: *${g.kata_sipil || '?'}*\nKata undercover: *${g.kata_uc || '?'}*\n\n` +
-      `*Peran semua pemain:*\n${baris}\n\n` +
-      (barisHadiah ? `${barisHadiah}\n\n` : '') +
-      'Main lagi: .uc buka',
+      this.T('uc.selesai_body', {
+        judul,
+        kata_sipil: g.kata_sipil || '?',
+        kata_uc: g.kata_uc || '?',
+        baris,
+        hadiah: barisHadiah ? `${barisHadiah}\n\n` : '',
+      }),
       barisHadiah ? { mentions: hadiah.map((h) => h.jid) } : undefined
     );
   }
@@ -1124,29 +1139,28 @@ class Undercover {
    */
   async batal(groupJid, sender, isAdmin, alasan, paksa) {
     const g = await this.game(groupJid);
-    if (!g) return { pesan: 'Tidak ada game Undercover di grup ini.' };
+    if (!g) return { pesan: this.T('uc.tidak_ada_game') };
     if (!paksa && String(g.host_jid) !== String(sender) && !isAdmin) {
-      return { pesan: 'Hanya host atau admin grup yang bisa membatalkan.' };
+      return { pesan: this.T('uc.hanya_host_batal') };
     }
     await this.uc.game.tutup(g.id, null);
     await this.uc.aksi.hapusGame(g.id);
     kunci.bukaDb(groupJid, 'Undercover', this.botId);
     return {
-      pesan: `🛑 Game Undercover dihentikan${alasan ? ` (${alasan})` : ''}.\n` +
-        'Buka lagi dengan *.uc buka*.',
+      pesan: this.T('uc.game_dihentikan', { sufiks: alasan ? ` (${alasan})` : '' }),
     };
   }
 
   async status(groupJid) {
     const g = await this.game(groupJid);
-    if (!g) return { pesan: 'Tidak ada game Undercover di grup ini. Buka dengan .uc buka.' };
+    if (!g) return { pesan: this.T('uc.status_tidak_ada') };
 
     const pemain = await this.pemain(g.id);
     const fase = {
-      lobby: 'lobby (nunggu pemain)',
-      bicara: `bicara babak ${g.babak}`,
-      voting: `voting babak ${g.babak}`,
-      tebakan: `Mr. White menebak (babak ${g.babak})`,
+      lobby: this.T('uc.fase_lobby'),
+      bicara: this.T('uc.fase_bicara', { babak: g.babak }),
+      voting: this.T('uc.fase_voting', { babak: g.babak }),
+      tebakan: this.T('uc.fase_tebakan', { babak: g.babak }),
     }[g.status] || g.status;
 
     const giliranNama = g.status === 'bicara' ? await this.namaGiliran(g) : null;
@@ -1156,13 +1170,15 @@ class Undercover {
       : null;
 
     return {
-      pesan:
-        `🕵️ *UNDERCOVER — ${fase}*\n\n` +
-        `Pemain (${pemain.length}):\n${this.daftarNama(pemain)}` +
-        (g.status === 'lobby' ? '' : `\n\nSisa hidup: ${pemain.filter((p) => p.hidup).length}`) +
-        (giliranNama ? `\n🎤 Giliran: ${giliranNama}` : '') +
-        (sisaDetik !== null ? `\n⏳ ${sisaDetik} detik lagi` : '') +
-        (g.status === 'lobby' ? '\n\nHost: ketik .uc mulai kalau sudah cukup.' : ''),
+      pesan: this.T('uc.status_body', {
+        fase,
+        jumlah: pemain.length,
+        daftar: this.daftarNama(pemain),
+        hidup: g.status === 'lobby' ? '' : this.T('uc.status_hidup', { jumlah: pemain.filter((p) => p.hidup).length }),
+        giliran: giliranNama ? this.T('uc.status_giliran', { nama: giliranNama }) : '',
+        waktu: sisaDetik !== null ? this.T('uc.status_waktu', { detik: sisaDetik }) : '',
+        host: g.status === 'lobby' ? this.T('uc.status_host') : '',
+      }),
     };
   }
 
@@ -1188,7 +1204,7 @@ class Undercover {
     await this.uc.game.tutup(g.id, null);
     await this.uc.aksi.hapusGame(g.id);
     kunci.bukaDb(g.group_jid, 'Undercover', this.botId);
-    await this.kirim(g.group_jid, '⏳ *Lobi Undercover kedaluwarsa* (tidak ada aktivitas). Buka lagi: *.uc buka*');
+    await this.kirim(g.group_jid, this.T('uc.lobi_kedaluwarsa'));
   }
 
   async prosesTempo() {

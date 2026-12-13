@@ -9,6 +9,10 @@
 
 const { DEV_NUMBERS, DEV_IDS, hanyaDigit } = require('./modeAkses');
 const { daftarOwnerId } = require('./owner');
+const i18n = require('./i18n');
+const pesanI18n = require('./pesanI18n');
+const userLang = require('../config/userLang');
+const aliasEn = require('../config/aliasEn');
 
 function extractTextFromPayload(content) {
   if (!content) return '';
@@ -135,28 +139,42 @@ function buildUniversalContext({ platform, bot, chatId, senderId, pushName, text
 
   // Deteksi command: terima prefix bot (.), atau '/' untuk Telegram/Discord
   let isCmd = false;
-  let command = '';
+  let commandAsli = '';
   let args = [];
 
   if (body.startsWith(prefix) && prefix !== '') {
     isCmd = true;
     const parts = body.slice(prefix.length).trim().split(/\s+/);
-    command = (parts[0] || '').toLowerCase().replace(/@\w+$/i, '');
+    commandAsli = (parts[0] || '').toLowerCase().replace(/@\w+$/i, '');
     args = parts.slice(1);
   } else if (body.startsWith('/')) {
     isCmd = true;
     const parts = body.slice(1).trim().split(/\s+/);
-    command = (parts[0] || '').toLowerCase().replace(/@\w+$/i, '');
+    commandAsli = (parts[0] || '').toLowerCase().replace(/@\w+$/i, '');
     args = parts.slice(1);
   } else if (body.startsWith('.')) {
     isCmd = true;
     const parts = body.slice(1).trim().split(/\s+/);
-    command = (parts[0] || '').toLowerCase().replace(/@\w+$/i, '');
+    commandAsli = (parts[0] || '').toLowerCase().replace(/@\w+$/i, '');
     args = parts.slice(1);
   }
 
+  // Alias Inggris -> perintah Indonesia (tidak menimpa perintah asli).
+  const command = aliasEn.perintah(commandAsli);
+
   const jid = String(chatId);
   const sender = String(senderId || chatId);
+
+  // Bahasa per user (tabel user_lang dipakai bersama WhatsApp/Telegram/Discord).
+  const bahasa = userLang.cepat(botData?.id ?? 'default', sender);
+
+  // Satu titik terjemahan pesan konstan (mess.*) untuk semua kiriman plugin,
+  // baik lewat ctx.reply maupun client.message.send langsung.
+  const kirimAsli = universalClient.message.send.bind(universalClient.message);
+  universalClient.message.send = (tujuan, isi) => {
+    if (typeof isi === 'string') isi = pesanI18n.normalisasi(isi, bahasa);
+    return kirimAsli(tujuan, isi);
+  };
 
   // ── Role pengirim — sama urutannya dengan WhatsApp: dev > owner > premium > user.
   // Premium Telegram/Discord belum punya tabel sendiri, jadi jatuh ke user dulu.
@@ -181,6 +199,10 @@ function buildUniversalContext({ platform, bot, chatId, senderId, pushName, text
     prefix,
     isCmd,
     command,
+    commandAsli,
+    lang: bahasa,
+    t: i18n.tr(bahasa),
+    aliasArg: aliasEn.sub,
     args,
     mentioned: [],
     pushName: pushName || 'User',

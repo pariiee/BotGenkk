@@ -289,6 +289,11 @@ module.exports = async function infoHandler(ctx) {
   if (!ctx.isCmd) return false;
   const { command, args, reply, react, botData, client, sock, jid, sender, isGroup, msg } = ctx;
   const p = botData.prefix;
+  // Bahasa user: ctx.t sudah terikat ke bahasa user (id/en). Fallback aman kalau
+  // plugin dipanggil dari jalur lama yang belum punya ctx.t.
+  const T = typeof ctx.t === 'function' ? ctx.t : (k) => k;
+  const EN = ctx.lang === 'en';
+  const catLabelT = (k) => T(`menu.cat.${k}`);
 
   switch (command) {
     // ── memory — RAM usage bot ──────────────────────────────────────────────
@@ -297,12 +302,7 @@ module.exports = async function infoHandler(ctx) {
       const used  = Math.round(mem.heapUsed / 1024 / 1024);
       const total = Math.round(mem.heapTotal / 1024 / 1024);
       const rss   = Math.round(mem.rss / 1024 / 1024);
-      await reply(
-        `🧠 *Memory Bot*\n\n` +
-        `Heap Used  : *${used} MB*\n` +
-        `Heap Total : *${total} MB*\n` +
-        `RSS        : *${rss} MB*`
-      );
+      await reply(T('menu.memori', { used, total, rss }));
       return true;
     }
 
@@ -311,7 +311,7 @@ module.exports = async function infoHandler(ctx) {
     // satu proses; kalau nanti ada worker terpisah, sumbernya harus
     // dipisah juga.
     case 'runtime': {
-      await reply(`⏱️ *Runtime Aplikasi*\n${formatUptime(process.uptime() * 1000)}\n_semua proses Node — bot & web_`);
+      await reply(T('menu.runtime', { up: formatUptime(process.uptime() * 1000) }));
       return true;
     }
 
@@ -319,7 +319,7 @@ module.exports = async function infoHandler(ctx) {
       const start = Date.now();
       await react('⏱️');
       const latency = Date.now() - start;
-      await reply(`🏓 *Pong!*\n⚡ Latensi: ${latency}ms\n✅ Bot aktif`);
+      await reply(T('menu.ping', { ms: latency }));
       return true;
     }
 
@@ -346,11 +346,11 @@ module.exports = async function infoHandler(ctx) {
       const subHeader = (t) => `╭── *[ ${t} ]* ──`;
       const subLines = (k) => pakaiCat(k).sort().map(c => `│ ◦ ${p}${c}`);
       if (showCat === 'all') {
-        subBody = subHeader('MENU ALL') + '\n' +
-          catKeysTampil.map(k => [`│ 〔 ${catLabel(k)} 〕`, ...subLines(k)].join('\n')).join('\n│\n') +
+        subBody = subHeader(T('menu.all_judul')) + '\n' +
+          catKeysTampil.map(k => [`│ 〔 ${catLabelT(k)} 〕`, ...subLines(k)].join('\n')).join('\n│\n') +
           '\n╰────────────────────────';
       } else if (showCat) {
-        subBody = subHeader(`MENU ${catLabel(showCat)}`) + '\n' +
+        subBody = subHeader(T('menu.sub_judul', { label: catLabelT(showCat) })) + '\n' +
           subLines(showCat).join('\n') +
           '\n╰────────────────────────';
       }
@@ -379,48 +379,50 @@ module.exports = async function infoHandler(ctx) {
       const HARI = { Sunday: 'Minggu', Monday: 'Senin', Tuesday: 'Selasa', Wednesday: 'Rabu',
                      Thursday: 'Kamis', Friday: 'Jumat', Saturday: 'Sabtu' };
       const jamWib = parseInt(wp('hour'), 10);
-      const sapaan = jamWib < 4 ? 'SELAMAT MALAM'
-        : jamWib < 11 ? 'SELAMAT PAGI'
-        : jamWib < 15 ? 'SELAMAT SIANG'
-        : jamWib < 18 ? 'SELAMAT SORE' : 'SELAMAT MALAM';
+      const sapaan = jamWib < 4 ? T('menu.salam_malam')
+        : jamWib < 11 ? T('menu.salam_pagi')
+        : jamWib < 15 ? T('menu.salam_siang')
+        : jamWib < 18 ? T('menu.salam_sore') : T('menu.salam_malam');
+      // Nama hari: ikut bahasa user (en-GB sudah Inggris; map HARI untuk Indonesia).
+      const namaHari = EN ? wp('weekday') : (HARI[wp('weekday')] || wp('weekday'));
 
       // Teks menu = gaya `.test3` (box `╭── *[ … ]* ──` + kategori per baris).
       // Satu builder di sini; `.test3` di 05-owner.js cuma alias ke case ini.
       const catList = catKeysTampil
-        .map(k => `│ ◦ ${catLabel(k)} (${pakaiCat(k).length} Fitur)`)
+        .map(k => T('menu.kategori_baris', { label: catLabelT(k), n: pakaiCat(k).length }))
         .join('\n');
 
       // Sapaan + info user/bot dipakai SEMUA teks menu (utama & sub-menu)
       // — Pak: "setiap teks menu tetep ada INFO USER DAN BOT".
       const headSapa =
         `╭── *[ 🧾 ${sapaan} ]* ──\n` +
-        `│ 🗓️ Hari : ${HARI[wp('weekday')] || wp('weekday')}\n` +
-        `│ 📅 Tanggal : ${wp('day')}/${wp('month')}/${wp('year')}\n` +
-        `│ ⏰ Waktu : ${wp('hour')}:${wp('minute')}:${wp('second')} WIB\n` +
+        `│ 🗓️ ${T('menu.hari')} : ${namaHari}\n` +
+        `│ 📅 ${T('menu.tanggal')} : ${wp('day')}/${wp('month')}/${wp('year')}\n` +
+        `│ ⏰ ${T('menu.waktu')} : ${wp('hour')}:${wp('minute')}:${wp('second')} WIB\n` +
         `╰────────────────────────\n\n` +
-        `Hi *${namaUser}*,\n` +
+        T('menu.hai', { nama: namaUser }) + '\n' +
         `_"${botData.description || process.env.DESC_DEFAULT || `My name is ${botData.bot_name} and I'm here to help you. Feel free to choose a menu or type a command you need.`}"_\n\n`;
 
       const headInfo =
-        `╭── *[ 📌 INFO USER & BOT ]* ──\n` +
-        `│ 🤖 Nama Bot : ${botData.bot_name}\n` +
-        `│ 👤 Nama User : ${namaUser}\n` +
-        `│ 👑 Role : ${role}\n` +
-        `│ ⚡ Limit : ${limitTxt}\n` +
-        `│ 📦 Total Fitur : ${ALL_COMMANDS.length}\n` +
-        `│ 🔓 Mode : Public\n` +
+        `╭── *[ ${T('menu.info_judul')} ]* ──\n` +
+        `│ 🤖 ${T('menu.info_bot')} : ${botData.bot_name}\n` +
+        `│ 👤 ${T('menu.info_user')} : ${namaUser}\n` +
+        `│ 👑 ${T('menu.info_role')} : ${role}\n` +
+        `│ ⚡ ${T('menu.info_limit')} : ${limitTxt}\n` +
+        `│ 📦 ${T('menu.info_total')} : ${ALL_COMMANDS.length}\n` +
+        `│ 🔓 ${T('menu.info_mode')} : Public\n` +
         `╰────────────────────────\n`;
 
       const head = headSapa + headInfo;
 
       const tail =
-        `╭── *[ 📋 MENU CATEGORY ]* ──\n` +
+        `╭── *[ ${T('menu.kategori_judul')} ]* ──\n` +
         `${catList}\n` +
         `╰────────────────────────\n\n` +
-        `📌 *Catatan:* \n` +
-        `• Ketuk tombol *Menu* untuk daftar kategori.\n` +
-        `• Ketik *${p}menu <kategori>* untuk melihat isinya.\n` +
-        `• Semua command: *${p}menu all*`;
+        `${T('menu.catatan')}\n` +
+        `${T('menu.catatan_1')}\n` +
+        `${T('menu.catatan_2', { p })}\n` +
+        `${T('menu.catatan_3', { p })}`;
 
       // Pesan TEKS: filler readmore 4001 char (`RM`) — lipatan "Baca selengkapnya"
       // jatuh persis di bawah baris `Limit`; sisa menu ke bawah cuma kesembunyi.
@@ -455,21 +457,21 @@ module.exports = async function infoHandler(ctx) {
       // cuma nggak bawa tombol Owner (Pak: "buttom owner hanya di .menu aja").
       const btnMenu = {
         buttonId: 'btn_cat',
-        buttonText: { displayText: 'Menu' },
+        buttonText: { displayText: T('menu.btn_menu') },
         type: 1,
         nativeFlowInfo: {
           name: 'single_select',
           paramsJson: JSON.stringify({
-            title: 'Menu Category',
+            title: T('menu.pilih_judul'),
             sections: [{
-              title: 'INI SEMUA MENU CATEGORY BOT GWEH',
+              title: T('menu.pilih_seksi'),
               highlight_label: 'recommended',
               rows: [
-                { header: '', title: 'ALL', description: `Semua Menu (${ALL_COMMANDS.length} fitur)`, id: '.menu all' },
+                { header: '', title: 'ALL', description: T('menu.pilih_all_desc', { n: ALL_COMMANDS.length }), id: '.menu all' },
                 ...CAT_KEYS.map(k => ({
                   header: '',
-                  title: catLabel(k),
-                  description: `Menu ${k}`,
+                  title: catLabelT(k),
+                  description: T('menu.pilih_desc', { key: k }),
                   id: `.menu ${k}`,
                 })),
               ],
@@ -477,7 +479,7 @@ module.exports = async function infoHandler(ctx) {
           }),
         },
       };
-      const btnOwner = { buttonId: 'btn_owner', buttonText: { displayText: 'Owner' }, type: 1 };
+      const btnOwner = { buttonId: 'btn_owner', buttonText: { displayText: T('menu.btn_owner') }, type: 1 };
 
       try {
         await client.message.send(jid, {
@@ -560,15 +562,15 @@ module.exports = async function infoHandler(ctx) {
       const used = Math.round(mem.heapUsed / 1024 / 1024);
       const total= Math.round(mem.heapTotal / 1024 / 1024);
       await reply(
-        `╭━━━ *INFO BOT* ━━━╮\n` +
-        `│ Nama    : ${botData.bot_name}\n` +
-        `│ Prefix  : ${p}\n` +
-        `│ Uptime  : ${formatUptime(botUptimeMs(ctx))} *_(umur bot ini)_*\n` +
-        `│ Runtime : ${formatUptime(process.uptime() * 1000)} *_(umur aplikasi)_*\n` +
-        `│ RAM     : ${used}/${total} MB\n` +
-        `│ Node    : ${process.version}\n` +
-        `│ OS      : ${os.type()} ${os.release()}\n` +
-        `│ Engine  : ${infoEngine()}\n` +
+        `${T('menu.info_bot_judul')}\n` +
+        `${T('menu.in_nama', { v: botData.bot_name })}\n` +
+        `${T('menu.in_prefix', { v: p })}\n` +
+        `${T('menu.in_uptime', { v: formatUptime(botUptimeMs(ctx)) })}\n` +
+        `${T('menu.in_runtime', { v: formatUptime(process.uptime() * 1000) })}\n` +
+        `${T('menu.in_ram', { v: `${used}/${total} MB` })}\n` +
+        `${T('menu.in_node', { v: process.version })}\n` +
+        `${T('menu.in_os', { v: `${os.type()} ${os.release()}` })}\n` +
+        `${T('menu.in_engine', { v: infoEngine() })}\n` +
         `╰━━━━━━━━━━━━━━━━━╯`
       );
       return true;
@@ -577,7 +579,7 @@ module.exports = async function infoHandler(ctx) {
     case 'owner': {
       const num = ownerUtama(botData);
       if (!num) {
-        await reply('👑 *Owner Bot*\n\nNomor owner belum diset di konfigurasi.');
+        await reply(T('menu.owner_kosong'));
         return true;
       }
       const name = botData.owner_name?.trim() || `Owner ${botData.bot_name}`;
@@ -598,26 +600,26 @@ module.exports = async function infoHandler(ctx) {
     }
 
     case 'uptime': {
-      await reply(`⏰ *Uptime Bot*\n${formatUptime(botUptimeMs(ctx))}\n_sejak bot ini terhubung ke WA_`);
+      await reply(T('menu.uptime', { v: formatUptime(botUptimeMs(ctx)) }));
       return true;
     }
 
     case 'carifitur': {
       const q = args.join(' ').toLowerCase().replace(/^[.\/#!$]/, '').trim();
-      if (!q) { await reply(`Penggunaan: ${p}carifitur <kata kunci>\nContoh: ${p}carifitur play`); return true; }
+      if (!q) { await reply(T('menu.cari_usage', { p })); return true; }
       const pool = [...new Set([...ALL_COMMANDS, ...Object.keys(CMD_CATS)])];
       const found = [...new Set(pool.filter(c => c.includes(q)))].sort();
       if (found.length === 0) {
-        await reply(`❌ Tidak ada fitur yang cocok dengan *${q}*`);
+        await reply(T('menu.cari_kosong', { q }));
         return true;
       }
       // Dikelompokkan per kategori (urut a-z) biar kelihatan fiturnya masuk "gitunya" mana.
       const byCat = {};
       for (const c of found) for (const cat of (CMD_CATS[c] || ['lainnya'])) (byCat[cat] = byCat[cat] || []).push(c);
-      let text = `🔍 *Cari Fitur: "${q}"*\n` +
-        `📊 Ditemukan *${found.length}* command di *${Object.keys(byCat).length}* kategori\n`;
+      let text = T('menu.cari_judul', { q }) + '\n' +
+        T('menu.cari_ringkas', { n: found.length, c: Object.keys(byCat).length }) + '\n';
       for (const cat of Object.keys(byCat).sort()) {
-        text += `\n📂 *${cat.toUpperCase()}* (${byCat[cat].length})\n`;
+        text += '\n' + T('menu.cari_kat', { cat: T(`menu.cat.${cat}`), n: byCat[cat].length }) + '\n';
         text += byCat[cat].sort().map(c => `▢ ${p}${c}`).join('\n') + '\n';
       }
       await reply(text.trimEnd());
@@ -625,7 +627,7 @@ module.exports = async function infoHandler(ctx) {
     }
 
     case 'totalfitur': {
-      await reply(`📊 *Total Fitur Bot*\n\nJumlah command tersedia: *${ALL_COMMANDS.length}*`);
+      await reply(T('menu.total', { n: ALL_COMMANDS.length }));
       return true;
     }
 
@@ -633,7 +635,7 @@ module.exports = async function infoHandler(ctx) {
         const { db } = require('../../engine/store');
         try {
         const rows = [await db.rpg.profil(botData.id, sender)];
-        if (!rows[0]) { await reply(`❌ Kamu belum punya profil RPG.\nKetik *${p}uptname <nama>* untuk mulai (profil dibuat otomatis).`); return true; }
+        if (!rows[0]) { await reply(T('menu.limit_noprofil', { p })); return true; }
         const { name, lim } = rows[0];
         const defLimit = parseInt(process.env.DEFAULT_LIMIT || '20', 10);
 
@@ -643,15 +645,15 @@ module.exports = async function infoHandler(ctx) {
         const label    = mess.roleLabel[ctx.role] || mess.roleLabel.user;
         const skipLim  = ctx.role !== 'user';   // dev/owner/premium/admin: limit nggak kepotong
         const txt =
-          `💎 *CEK LIMIT*\n\n` +
-          `👤 Nama   : ${name || sender.split('@')[0]}\n` +
-          `💎 Limit  : ${skipLim ? '♾️' : `*${lim}* tersisa`}\n` +
-          `⭐ Status : ${skipLim ? `*${label}*` : label}\n` +
-          `🔄 Reset  : Setiap hari jam *00:00 WIB* → ${defLimit} limit`;
+          `${T('menu.limit_judul')}\n\n` +
+          `${T('menu.limit_nama', { v: name || sender.split('@')[0] })}\n` +
+          `${T('menu.limit_limit', { v: skipLim ? '♾️' : T('menu.limit_tersisa', { n: lim }) })}\n` +
+          `${T('menu.limit_status', { v: skipLim ? `*${label}*` : label })}\n` +
+          `${T('menu.limit_reset', { n: defLimit })}`;
 
         await reply(txt);
       } catch (e) {
-        await reply(`Gagal cek limit: ${rapikanError(e)}`);
+        await reply(T('menu.limit_gagal', { e: rapikanError(e) }));
       }
       return true;
     }
