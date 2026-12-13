@@ -644,24 +644,28 @@ async function bikinAudioSticker(ctx, sumberGambar, sumberAudio) {
     audioStickerMessage: { message: { stickerMessage } },
   }).finish());
 
-  if (String(jid).endsWith('@g.us')) {
-    // Di grup kita kirim mentah supaya `mediatype: 'sticker'` ikut terkirim:
-    // zapo menyimpulkan mediatype dari isi pesan, dan wadah `audioStickerMessage`
-    // belum dikenali di tabelnya.
-    const hasil = await client.message.kirimPesanGrupMentah(jid, bytes, { mediatype: 'sticker' });
-    console.log('[ASTICKER] kirim grup id=' + (hasil?.id || hasil?.key?.id || '-')
-      + ' ack=' + JSON.stringify(hasil?.ack ?? null)
-      + ' stiker=' + (webpBuf.length / 1024).toFixed(0) + 'KB'
-      + ' audio=' + (opus.buf.length / 1024).toFixed(0) + 'KB/' + (opus.seconds ?? '?') + 's'
-      + ' waveform=' + (waveform ? waveform.length + 'bar' : 'tidak ada'));
-  } else {
-    // DM: jalur mentah belum ada (enkripsi Signal per perangkat), jadi pakai
-    // kiriman biasa. Wadahnya sudah benar, hanya atribut mediatype yang lewat.
-    await client.message.send(jid, {
-      audioStickerMessage: { message: { stickerMessage } },
-      messageContextInfo: { messageSecret },
-    });
+  // Wadah sound sticker dikirim lewat jalur pesan BIASA, grup maupun DM.
+  // Jalur mentah `kirimPesanGrupMentah` (publishGroupSenderKeyMessage buatan
+  // sendiri) menghasilkan stanza yang di-ack server TAPI tidak dibagikan ke
+  // peserta grup — Bukti 2026-12-13: id 3EB024BCA006DB538C4122 ack t=... ada,
+  // tapi tidak pernah masuk kotak masuk bot lain yang jadi anggota grup yang
+  // sama, sementara teks & stiker polos dari bot yang sama sampai normal.
+  const wadah = {
+    audioStickerMessage: { message: { stickerMessage } },
+    messageContextInfo: { messageSecret },
+  };
+  let hasil;
+  try {
+    hasil = await client.message.send(jid, wadah);
+  } catch (err) {
+    console.warn('[ASTICKER] jalur biasa gagal (' + (err?.message || err) + ') — coba jalur mentah');
+    hasil = await client.message.kirimPesanGrupMentah(jid, bytes, { mediatype: 'sticker' });
   }
+  console.log('[ASTICKER] kirim ' + (String(jid).endsWith('@g.us') ? 'grup' : 'dm')
+    + ' id=' + (hasil?.key?.id || hasil?.id || '-')
+    + ' stiker=' + (webpBuf.length / 1024).toFixed(0) + 'KB'
+    + ' audio=' + (opus.buf.length / 1024).toFixed(0) + 'KB/' + (opus.seconds ?? '?') + 's'
+    + ' waveform=' + (waveform ? waveform.length + 'bar' : 'tidak ada'));
 
   return { size: opus.buf.length, seconds: opus.seconds ?? null };
 }
