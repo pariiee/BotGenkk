@@ -638,34 +638,22 @@ async function bikinAudioSticker(ctx, sumberGambar, sumberAudio) {
   // stikernya tapi audionya dijawab "Couldn't play sticker sound" — jadi
   // wadah ini yang bikin suaranya mau diputar (sumber: riset lapangan
   // sound sticker, Nov 2026).
-  const messageSecret = randomBytes(32);
-  const bytes = Buffer.from(proto.Message.encode({
-    messageContextInfo: { messageSecret },
-    audioStickerMessage: { message: { stickerMessage } },
-  }).finish());
-
-  // Wadah sound sticker dikirim lewat jalur pesan BIASA, grup maupun DM.
-  // Jalur mentah `kirimPesanGrupMentah` (publishGroupSenderKeyMessage buatan
-  // sendiri) menghasilkan stanza yang di-ack server TAPI tidak dibagikan ke
-  // peserta grup — Bukti 2026-12-13: id 3EB024BCA006DB538C4122 ack t=... ada,
-  // tapi tidak pernah masuk kotak masuk bot lain yang jadi anggota grup yang
-  // sama, sementara teks & stiker polos dari bot yang sama sampai normal.
-  const wadah = {
-    audioStickerMessage: { message: { stickerMessage } },
-    messageContextInfo: { messageSecret },
-  };
-  let hasil;
-  try {
-    hasil = await client.message.send(jid, wadah);
-  } catch (err) {
-    console.warn('[ASTICKER] jalur biasa gagal (' + (err?.message || err) + ') — coba jalur mentah');
-    hasil = await client.message.kirimPesanGrupMentah(jid, bytes, { mediatype: 'sticker' });
-  }
+  // Stiker dan suaranya dikirim sebagai DUA pesan terpisah: stiker beranimasi,
+  // lalu voice note. Jalur satu-pesan (wadah `audioStickerMessage`) sudah
+  // dicoba berkali-kali: stanza di-ack server tapi tidak dibagikan ke peserta,
+  // karena sound sticker asli butuh field `mediaDomainInfo` + firstFrame yang
+  // hanya dibuat aplikasi WA di HP — klien web (identitas bot ini) tidak
+  // menghasilkannya.
+  const { audioMessage: _abaikan, ...stikerPolos } = stickerMessage;
+  const hasilStiker = await client.message.send(jid, { stickerMessage: stikerPolos });
+  const hasilAudio = await client.message.send(jid, {
+    audioMessage: { ...audioMessage, ptt: true },
+  });
   console.log('[ASTICKER] kirim ' + (String(jid).endsWith('@g.us') ? 'grup' : 'dm')
-    + ' id=' + (hasil?.key?.id || hasil?.id || '-')
+    + ' stikerId=' + (hasilStiker?.key?.id || hasilStiker?.id || '-')
+    + ' audioId=' + (hasilAudio?.key?.id || hasilAudio?.id || '-')
     + ' stiker=' + (webpBuf.length / 1024).toFixed(0) + 'KB'
-    + ' audio=' + (opus.buf.length / 1024).toFixed(0) + 'KB/' + (opus.seconds ?? '?') + 's'
-    + ' waveform=' + (waveform ? waveform.length + 'bar' : 'tidak ada'));
+    + ' audio=' + (opus.buf.length / 1024).toFixed(0) + 'KB/' + (opus.seconds ?? '?') + 's');
 
   return { size: opus.buf.length, seconds: opus.seconds ?? null };
 }
@@ -680,7 +668,7 @@ const caraPakai = (p) =>
   `Bisa juga lewat \`${p}s -audio\` atau \`${p}saudio\`.`;
 
 const kabarSukses = (res) =>
-  `✅ *Audio sticker terkirim*\n` +
+  `✅ *Stiker + suara terkirim*\n` +
   `🔊 ${(res.size / 1024).toFixed(0)} KB` +
   (res.seconds ? ` · ⏱ ${res.seconds} detik` : '');
 
