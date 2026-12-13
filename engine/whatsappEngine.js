@@ -20,6 +20,9 @@ const { isPendingSewa } = require('./pendingSewa');
 const sekaliLihat = require('./sekaliLihat');
 const antrianPrompt = require('./antrianPrompt');
 const { bolehBalas, setMode } = require('./modeAkses');
+const aliasEn = require('../config/aliasEn');
+const userLang = require('../config/userLang');
+const i18n = require('./i18n');
 
 // Track grup yang sudah dikirimi pesan "tidak terdaftar" agar tidak spam
 // Key: `${botId}:${groupJid}` — hapus otomatis setelah 10 menit
@@ -306,7 +309,10 @@ function buildContext(client, event, botData) {
   const prefix = botData.prefix ?? '.';
   const isCmd  = prefix === '' ? body.length > 0 : body.startsWith(prefix);
   const [rawCmd, ...args] = body.slice(isCmd && prefix ? prefix.length : 0).trim().split(/\s+/);
-  const command = rawCmd?.toLowerCase() || '';
+  // Nama perintah apa adanya, lalu versi Indonesia (alias Inggris).
+  // Alias TIDAK menimpa perintah asli: `open`/`close` tetap perintah grup.
+  const commandAsli = rawCmd?.toLowerCase() || '';
+  const command = aliasEn.perintah(commandAsli);
 
   // Resolve mentionedJids dari LID ke phone JID
   const rawMentioned = message?.extendedTextMessage?.contextInfo?.mentionedJid || [];
@@ -325,6 +331,14 @@ function buildContext(client, event, botData) {
     prefix,
     isCmd,
     command,
+    commandAsli,
+    // Bahasa pilihan pengguna (tabel user_lang). Dibaca dari cache supaya
+    // buildContext tetap sinkron; pesan pertama pakai default 'id'.
+    lang: userLang.cepat(botData?.id ?? 'default', sender),
+    // T(kunci, vars) -> teks sesuai bahasa pengguna.
+    t: i18n.tr(userLang.cepat(botData?.id ?? 'default', sender)),
+    // Terjemahkan sub-perintah Inggris: ctx.aliasArg('create') -> 'buat'
+    aliasArg: aliasEn.sub,
     args,
     mentioned,
     // Potongan paket fitur dari worker — `.menu` pakai ini biar user paket kecil

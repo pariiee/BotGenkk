@@ -83,7 +83,7 @@ function formatUptime(ms) {
 
 const ALL_COMMANDS = [...new Set([
   // Info
-  'ping','menu','info','owner','uptime','profile','me','carifitur','totalfitur','limit','uptname','memory','runtime',
+  'ping','menu','info','lang','bahasa','owner','uptime','profile','me','carifitur','totalfitur','limit','uptname','memory','runtime',
   // Grup
   'tagall','tagadmin','tagme','hidetag','h','kickall','promote','demote',
   'open','close','mute','unmute','listmute','setname','setdesc','link','swgc','upswgc',
@@ -215,7 +215,7 @@ const ALL_COMMANDS = [...new Set([
 const RM = String.fromCharCode(8206).repeat(4001); // readmore: konten bawah terlipat "Read more"
 
 const CATS = {
-  info:   ['ping','menu','info','owner','uptime','profile','me','carifitur','totalfitur','limit','uptname','memory','runtime'],
+  info:   ['ping','menu','info','lang','bahasa','owner','uptime','profile','me','carifitur','totalfitur','limit','uptname','memory','runtime'],
   // Command admin grup (`.add`/`.kick`/`.banmember`/…) numpuk di sini biar cukup
   // satu menu buat urusan grup. MURNI TAMPILAN: gate `isAdmin()` di handler
   // 02-group.js nggak diubah — yang bukan admin tetap ditolak.

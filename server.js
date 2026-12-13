@@ -433,6 +433,20 @@ app.post('/api/bots/:id/groups/:jid/sewa', apiLimiter, auth.requireAuth, grup.pe
 app.post('/api/bots/:id/groups/:jid/premium', apiLimiter, auth.requireAuth, grup.setPremiumMember);
 
 app.get('/api/health', sistem.publicHealth);
+
+// Kamus bahasa untuk web (public/js/i18n.js). Publik, tanpa auth — isinya cuma
+// teks UI. Sumber tunggal: config/lang/*.js, sama dengan yang dipakai bot.
+app.get('/api/i18n/:lang', (req, res) => {
+  try {
+    const { kamus, DAFTAR } = require('./engine/i18n');
+    const kode = String(req.params.lang || '').toLowerCase().slice(0, 2);
+    if (!DAFTAR.includes(kode)) return res.status(404).json({ ok: false, error: 'bahasa tidak dikenal' });
+    res.set('Cache-Control', 'public, max-age=300');
+    res.json({ ok: true, bahasa: kode, entri: kamus(kode).entri });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: e.message });
+  }
+});
 app.get('/health', (req, res, next) => {
   if (req.accepts('html') && !req.xhr && !req.query.json) {
     return halaman('health.html')(req, res);
