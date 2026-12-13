@@ -11,7 +11,7 @@ const { rapikanError } = require('../../engine/pesanError');
 const crypto = require('crypto');
 const { db }   = require('../../engine/store');
 const mess = require('../../config/mess');
-const { isJlidUser, isLid, toPn, lidToPn, participantJids } = require('../../engine/jid');
+const { isJlidUser, isLid, toPn, lidToPn, lidToPnAsync, participantJids } = require('../../engine/jid');
 
 // ─── In-memory stores ────────────────────────────────────────────────────────
 const tembakStore    = new Map(); // sender -> target jid
@@ -756,6 +756,19 @@ function resolveMentionNum(jid) {
   return jid.split('@')[0];
 }
 
+/**
+ * formatNomor('60123456789') -> '+60 12-345-6789'
+ * Nomor yang bentuknya nggak dikenal dibiarkan apa adanya (+angka), bukan
+ * dipotong-potong jadi nomor palsu.
+ */
+function formatNomor(digits) {
+  const n = String(digits || '').replace(/\D/g, '');
+  if (/^62\d{9,12}$/.test(n)) return n.replace(/^62/, '+62 ').replace(/(\d{3})(\d{4})(\d{4})$/, '$1-$2-$3');
+  if (/^60\d{8,10}$/.test(n)) return n.replace(/^60/, '+60 ').replace(/(\d{2})(\d{3})(\d{4})$/, '$1-$2-$3');
+  if (/^65\d{8}$/.test(n))    return n.replace(/^65/, '+65 ').replace(/(\d{4})(\d{4})$/, '$1-$2');
+  return n ? `+${n}` : '-';
+}
+
 module.exports = async function funRpgHandler(ctx) {
   const { command, args, reply, client, jid, sender, pushName, botData, isGroup, isCmd, body, msg, mentioned } = ctx;
   const p = botData.prefix;
@@ -1191,15 +1204,31 @@ module.exports = async function funRpgHandler(ctx) {
       try {
         // Target: reply pesan → sender pesan itu; mention → yang di-tag; default → diri sendiri
         let target = sender;
+        let mentionJid = target;   // bentuk asli (LID/nomor) buat mention di grup
         const quotedP = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
         const quotedSenderP = msg.message?.extendedTextMessage?.contextInfo?.participant;
-        if (quotedSenderP) target = quotedSenderP;
-        else if (mentioned?.[0]) target = mentioned[0];
+        if (quotedSenderP) { target = quotedSenderP; mentionJid = quotedSenderP; }
+        else if (mentioned?.[0]) { target = mentioned[0]; mentionJid = mentioned[0]; }
 
         const isSelf = target === sender;
+
+        // LID itu bukan nomor telepon (14 digit acak). Kalau dipaksa tampil,
+        // nomornya jadi palsu (mis. 659668-8927-9735). Peta dulu ke nomor asli;
+        // kalau nggak ketemu, tolak — jangan tampilkan profil nomor palsu.
+        let targetPn = target;
+        if (isLid(targetPn)) targetPn = lidToPn(targetPn);
+        if (isLid(targetPn)) targetPn = await lidToPnAsync(client, targetPn);
+        if (isLid(targetPn) || !isJlidUser(targetPn)) {
+          await reply(isSelf
+            ? 'Nomor lu belum kebaca dari WhatsApp 🙈\n\nCoba kirim command lain dulu, terus ulang *.me*.'
+            : 'Nomor orang itu belum kebaca dari WhatsApp 🙈\n\nSuruh dia chat bot dulu, atau reply pesan yang lebih baru.');
+          return true;
+        }
+        target = targetPn;
+
         // Kalau yang di-reply/di-tag adalah bot-nya sendiri → bukan member
         const botPhone = (botData.bot_number || '').replace(/\D/g, '');
-        if (!isSelf && target.split('@')[0] === botPhone) {
+        if (!isSelf && target.split('@')[0].split(':')[0] === botPhone) {
           await reply('Itu akun bot-nya sendiri 😄 bukan member.\nReply/tag *orang* buat liat profil mereka.');
           return true;
         }
@@ -1231,8 +1260,8 @@ module.exports = async function funRpgHandler(ctx) {
           await updateMember(botData.id, target, { xp, level });
           m.xp = xp; m.level = level;
         }
-        const phone   = target.split('@')[0];
-        const numFmt  = phone.replace(/^62/, '+62 ').replace(/(\d{3})(\d{4})(\d{4})$/, '$1-$2-$3');
+        const phone   = target.split('@')[0].split(':')[0];
+        const numFmt  = formatNomor(phone);
         const xpNeeded = xpForLevel(Number(m.level));
         const rank    = getRankByLevel(Number(m.level));
 
@@ -1278,7 +1307,7 @@ module.exports = async function funRpgHandler(ctx) {
         if (isSelf) {
           await reply(txt);
         } else {
-          await client.message.send(jid, txt, { mentions: [target] });
+          await client.message.send(jid, txt, { mentions: [mentionJid] });
         }
       } catch (e) {
         await reply(`Gagal load profil: ${rapikanError(e)}`);
