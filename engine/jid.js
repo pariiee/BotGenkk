@@ -23,6 +23,12 @@ const bare = (jid) => String(jid || '').split('@')[0].split(':')[0];
 const isLid = (jid) => String(jid || '').endsWith('@lid');
 const isPn  = (jid) => String(jid || '').endsWith('@s.whatsapp.net');
 const isJlidUser = (jid) => isPn(jid) && /\d{6,}/.test(String(jid).split('@')[0].split(':')[0]);
+/**
+ * Boleh punya baris RPG: nomor asli (@s.whatsapp.net) atau LID (@lid).
+ * Sejak WhatsApp pakai LID, sender kadang cuma @lid tanpa nomor — dulu
+ * orang begini ditolak ("User tidak valid"), padahal dia user sah.
+ */
+const isUserJid = (jid) => isJlidUser(jid) || (isLid(jid) && /\d{6,}/.test(String(jid).split('@')[0].split(':')[0]));
 
 /** '62812-3456' -> '628123456@s.whatsapp.net' */
 const toPn  = (num) => `${String(num || '').replace(/\D/g, '')}@s.whatsapp.net`;
@@ -197,7 +203,7 @@ function needsLidResolve({ sender, quotedSender, mentioned } = {}) {
 }
 
 module.exports = {
-  bare, isLid, isPn, isJlidUser, toPn, toLid,
+  bare, isLid, isPn, isJlidUser, isUserJid, toPn, toLid,
   needsLidResolve,
   participantJids, participantPhones, cacheLidFromMeta, cacheLidFromKey,
   lidToPn, lidToPnAsync,

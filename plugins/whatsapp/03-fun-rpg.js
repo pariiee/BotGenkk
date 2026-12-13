@@ -11,7 +11,7 @@ const { rapikanError } = require('../../engine/pesanError');
 const crypto = require('crypto');
 const { db }   = require('../../engine/store');
 const mess = require('../../config/mess');
-const { isJlidUser, isLid, toPn, lidToPn, lidToPnAsync, participantJids } = require('../../engine/jid');
+const { isJlidUser, isUserJid, isLid, toPn, lidToPn, lidToPnAsync, participantJids } = require('../../engine/jid');
 
 // ─── In-memory stores ────────────────────────────────────────────────────────
 const tembakStore    = new Map(); // sender -> target jid
@@ -530,7 +530,7 @@ async function klaimBerEnergi(botId, jid, opsi) {
 
 /** Ambil atau buat row RPG member di DB */
 async function getOrCreateMember(botId, jid, name) {
-  if (!isJlidUser(jid)) return undefined;   // grup/newsletter/LID: nggak punya baris RPG
+  if (!isUserJid(jid)) return undefined;    // grup/newsletter: nggak punya baris RPG (LID tetap boleh)
   await db.rpg.pastikan(botId, jid, name);
   return db.rpg.find(botId, jid);
 }
@@ -1214,17 +1214,17 @@ module.exports = async function funRpgHandler(ctx) {
 
         // LID itu bukan nomor telepon (14 digit acak). Kalau dipaksa tampil,
         // nomornya jadi palsu (mis. 659668-8927-9735). Peta dulu ke nomor asli;
-        // kalau nggak ketemu, tolak — jangan tampilkan profil nomor palsu.
+        // kalau WhatsApp belum kasih pasangannya, LID tetap dipakai sebagai
+        // identitas (data member kebaca), tapi nomornya disembunyikan.
         let targetPn = target;
         if (isLid(targetPn)) targetPn = lidToPn(targetPn);
         if (isLid(targetPn)) targetPn = await lidToPnAsync(client, targetPn);
-        if (isLid(targetPn) || !isJlidUser(targetPn)) {
-          await reply(isSelf
-            ? 'Nomor lu belum kebaca dari WhatsApp 🙈\n\nCoba kirim command lain dulu, terus ulang *.me*.'
-            : 'Nomor orang itu belum kebaca dari WhatsApp 🙈\n\nSuruh dia chat bot dulu, atau reply pesan yang lebih baru.');
+        if (!isUserJid(targetPn)) {
+          await reply('❌ User tidak valid.');
           return true;
         }
         target = targetPn;
+        const adaNomor = !isLid(target);
 
         // Kalau yang di-reply/di-tag adalah bot-nya sendiri → bukan member
         const botPhone = (botData.bot_number || '').replace(/\D/g, '');
@@ -1243,7 +1243,7 @@ module.exports = async function funRpgHandler(ctx) {
         if (!m) {
           await reply(isSelf
             ? 'Profil lu belum kebaca nih — coba ketik command lain dulu, terus ulang *.me*.'
-            : `User @${resolveMentionNum(target)} belum terdaftar.\n_Orangnya belum pernah chat bot — suruh dia ketik command apa aja dulu._`);
+            : `User ${adaNomor ? '@' + resolveMentionNum(target) : 'itu'} belum terdaftar.\n_Orangnya belum pernah chat bot — suruh dia ketik command apa aja dulu._`);
           return true;
         }
         // Auto-repair: kalau XP numpuk > threshold (bug lama gacha), langsung
@@ -1261,7 +1261,7 @@ module.exports = async function funRpgHandler(ctx) {
           m.xp = xp; m.level = level;
         }
         const phone   = target.split('@')[0].split(':')[0];
-        const numFmt  = formatNomor(phone);
+        const numFmt  = adaNomor ? formatNomor(phone) : 'tersembunyi (WhatsApp)';
         const xpNeeded = xpForLevel(Number(m.level));
         const rank    = getRankByLevel(Number(m.level));
 
@@ -1273,10 +1273,10 @@ module.exports = async function funRpgHandler(ctx) {
         };
 
         const txt =
-          `┌─⊷ PROFILE${isSelf ? '' : ` — @${resolveMentionNum(target)}`}\n` +
-          `┃👤 • Name: ${m.name || (isSelf ? pushName : resolveMentionNum(target))}\n` +
+          `┌─⊷ PROFILE${isSelf ? '' : ` — ${m.name || 'member'}`}\n` +
+          `┃👤 • Name: ${m.name || (isSelf ? pushName : 'member')}\n` +
           `┃📞 • Number: ${numFmt}\n` +
-          `┃🔗 • Link: https://wa.me/${phone}\n` +
+          (adaNomor ? `┃🔗 • Link: https://wa.me/${phone}\n` : '') +
           `└──────────────\n\n` +
           `┌─⊷ RPG INFO\n` +
           `┃📊 • Level: ${m.level}\n` +
