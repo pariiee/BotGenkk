@@ -330,7 +330,7 @@ function buildContext(client, event, botData) {
   setBahasa(langCtx);
   try { pesanError.setBahasa(langCtx); } catch (_) { /* opsional */ }
   try { require('./kuota').setBahasa(langCtx); } catch (_) { /* opsional */ }
-  try { require('./groupDirectory').setBahasa(langCtx); } catch (_) { /* opsional */ }  try { require('./ruangService').setBahasa(langCtx); } catch (_) { /* opsional */ }  try { require('./template').setBahasa(langCtx); } catch (_) { /* opsional */ }  try { require('./bridge').setBahasa(langCtx); } catch (_) { /* opsional */ }  try { require('./health').setBahasa(langCtx); } catch (_) { /* opsional */ }
+  try { require('./groupDirectory').setBahasa(langCtx); } catch (_) { /* opsional */ }  try { require('./ruangService').setBahasa(langCtx); } catch (_) { /* opsional */ }  try { require('./template').setBahasa(langCtx); } catch (_) { /* opsional */ }  try { require('./bridge').setBahasa(langCtx); } catch (_) { /* opsional */ }  try { require('./health').setBahasa(langCtx); } catch (_) { /* opsional */ }  try { require('../config/mess').setBahasa(langCtx); } catch (_) { /* opsional */ }
 
   return {
     // zapo-js client instance (replaces sock)

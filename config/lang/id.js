@@ -1,8 +1,7 @@
 'use strict';
 
 /**
- * id.js — kamus Indonesia (acuan) (dibuat dari penggabungan otomatis)
- * Kunci memakai titik: 'area.nama'. Jangan ubah kunci lama, cukup tambah.
+ * id.js — kamus hasil merge (kunci bertitik).
  */
 
 module.exports = {
@@ -847,17 +846,27 @@ module.exports = {
   "menu.uptime": "⏰ *Uptime Bot*\n{v}\n_sejak bot ini terhubung ke WA_",
   "menu.waktu": "Waktu",
   "mess.botAdmin": "Jadikan bot sebagai Admin grup terlebih dahulu!",
+  "mess.bot_admin": "Jadikan bot sebagai Admin grup terlebih dahulu!",
   "mess.call": "Dilarang menelepon bot!",
   "mess.devOnly": "Fitur ini khusus untuk Owner & Developer bot!",
   "mess.error": "Terjadi kesalahan, coba lagi nanti!",
   "mess.grupAdmin": "Fitur ini khusus untuk Admin grup!",
   "mess.invLink": "Link yang kamu masukkan tidak valid!",
+  "mess.inv_link": "Link yang kamu masukkan tidak valid!",
   "mess.limitExceeded": "Limit penggunaan kamu sudah habis!",
+  "mess.limit_exceeded": "Limit penggunaan kamu sudah habis!",
   "mess.loading": "⏳ Tunggu sebentar...",
   "mess.onlyGroup": "Fitur ini hanya dapat digunakan di dalam grup!",
   "mess.onlyPm": "Fitur ini hanya dapat digunakan di chat pribadi!",
   "mess.onlyPremium": "Fitur ini khusus untuk Member Premium!",
   "mess.onlySewa": "Grup ini belum menyewa bot!",
+  "mess.only_admin": "Fitur ini khusus untuk Admin grup!",
+  "mess.only_dev": "Fitur ini khusus untuk Owner & Developer bot!",
+  "mess.only_group": "Fitur ini hanya dapat digunakan di dalam grup!",
+  "mess.only_owner": "Fitur ini khusus untuk Owner bot!",
+  "mess.only_pm": "Fitur ini hanya dapat digunakan di chat pribadi!",
+  "mess.only_premium": "Fitur ini khusus untuk Member Premium!",
+  "mess.only_sewa": "Grup ini belum menyewa bot!",
   "mess.ownerOnly": "Fitur ini khusus untuk Owner bot!",
   "mess.timeout": "Waktu permintaan telah habis (timeout).",
   "nav.akun": "Akun",
@@ -1898,6 +1907,19 @@ module.exports = {
   "ss.g97": "Babak: *{v}*\nSisa waktu: *{sisa} detik*{misi}\n\n",
   "ss.g98": "Hanya host atau admin grup yang bisa membatalkan.",
   "ss.g99": "⌛ Lobi batal karena tidak ada yang memulai (5 menit).",
+  "ssp.batal_grup": "Batal cuma bisa di grup.",
+  "ssp.belum_rpg": "❌ Kamu belum terdaftar di RPG.\n\nKetik *{p}daftar* dulu, lalu cari Money untuk beli karakter.",
+  "ssp.buka_grup": "Lobi cuma bisa dibuka di grup.",
+  "ssp.join_grup": "Join cuma bisa di grup.",
+  "ssp.keluar_grup": "Keluar cuma bisa di grup.",
+  "ssp.mulai_grup": "Mulai cuma bisa di grup.",
+  "ssp.pemain": "Pemain",
+  "ssp.punya_karakter": "Kamu sudah punya *{nama}*.",
+  "ssp.skip_grup": "Skip cuma bisa di grup.",
+  "ssp.stop_grup": "Stop cuma bisa di grup.",
+  "ssp.stop_paksa": "⛔ Stop paksa cuma untuk owner bot atau admin grup. Kalau kamu host, pakai *{p}sus batal*.",
+  "ssp.tidak_ikut": "Kamu tidak sedang ikut game SuperSus.",
+  "ssp.vote_grup": "Vote cuma bisa di grup.",
   "sus.aksi_malam_grup": "🤫 Aksi malam dikirim lewat chat pribadi bot ya, biar peranmu tidak ketahuan.",
   "sus.aktif": "⭐ Karakter aktif: *{emoji} {nama}*\n{desc}\n\nEfek ini kepakai di game *.sus* berikutnya.",
   "sus.alasan_paksa": "dihentikan paksa",
@@ -2779,9 +2801,11 @@ module.exports = {
   "uno.kartu_draw2": "{emoji} tarik 2 ({kode})",
   "uno.kartu_kosong": "(kosong)",
   "uno.kartu_lobi": "⏳ Lobi belum dimulai. Kartu dibagikan setelah host ketik *.uno mulai*.",
+  "uno.kartu_nggak_di_tangan": "❌ Kartu *{kode}* nggak ada di tanganmu.\nLihat kartu: *.uno kartu*",
   "uno.kartu_rev": "{emoji} putar balik ({kode})",
   "uno.kartu_stop": "{emoji} block ({kode})",
   "uno.kartu_tidak_ada": "❌ Kartu *{kode}* nggak ada di tanganmu.\nLihat kartu: *.uno kartu*",
+  "uno.kode_nggak_dikenal": "❌ Kode kartu nggak dikenal.\nContoh: *m5*, *k0*, *hr* (putar), *ms* (block), *b+* (tarik 2).",
   "uno.kode_salah": "❌ Kode kartu nggak dikenal.\nContoh: *m5*, *k0*, *hr* (putar), *ms* (block), *b+* (tarik 2).",
   "uno.kurang_pemain": "❌ Butuh minimal {min} pemain. Sekarang {jumlah}.",
   "uno.lewati": "⏭️ *{nama}* lewati giliran.\n\nGiliran: *{giliran}* — sisa kartu: {sisa}",
@@ -2962,4 +2986,5 @@ module.exports = {
   "ww2.g7": "• .ww batal — batalin lobi\n",
   "ww2.g8": "• .ww status — lihat pemain & fase\n\n",
   "ww2.g9": "Minimal {MIN_PEMAIN}, maksimal {MAX_PEMAIN} pemain.\n",
+  "ww2.keluar_lobi": "🚪 Keluar dari lobi.\n\n"
 };

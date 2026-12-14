@@ -365,11 +365,11 @@ class Uno {
 
     const u = urai(kodeMentah);
     if (!u) {
-      return { pesan: '❌ Kode kartu nggak dikenal.\nContoh: *m5*, *k0*, *hr* (putar), *ms* (block), *b+* (tarik 2).' };
+      return { pesan: T('uno.kode_nggak_dikenal') };
     }
     const kodePasang = p.kartu.find((k) => k.toLowerCase() === kodeMentah.trim().toLowerCase());
     if (!kodePasang) {
-      return { pesan: `❌ Kartu *${kodeMentah}* nggak ada di tanganmu.\nLihat kartu: *.uno kartu*` };
+      return { pesan: T('uno.kartu_nggak_di_tangan', { kode: kodeMentah }) };
     }
     if (!this.cocok(kodePasang, g.buang)) {
       return {

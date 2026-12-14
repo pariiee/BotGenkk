@@ -22,6 +22,11 @@ const { getClient } = require('../../engine/runtime');
 const PENGAWAS_MS = 10000;
 const log = (...a) => console.log('[supersus]', ...a);
 
+const i18n = require('../../engine/i18n');
+let bahasa = 'id';
+const T = (k, v) => i18n.tr(bahasa)(k, v);
+
+
 const mesinPerBot = new Map();
 function mesin(botId) {
   const id = Number(botId);
@@ -111,7 +116,7 @@ async function handlerKarakter(ctx, p) {
   const member = await ambilMember(botId, ctx.sender);
 
   if (!member) {
-    return balas(ctx, { pesan: `❌ Kamu belum terdaftar di RPG.\n\nKetik *${p}daftar* dulu, lalu cari Money untuk beli karakter.` });
+    return balas(ctx, { pesan: T('ssp.belum_rpg', { p }) });
   }
 
   if (!sub || sub === 'toko' || sub === 'list' || sub === 'store') {
@@ -123,7 +128,7 @@ async function handlerKarakter(ctx, p) {
     if (!k) return balas(ctx, { pesan: '❌ Karakter tidak ditemukan.\n\nLiat daftar: *.karakter*' });
 
     const { beli } = bacaKarakter(member);
-    if (beli.includes(k.id)) return balas(ctx, { pesan: `Kamu sudah punya *${k.nama}*.` });
+    if (beli.includes(k.id)) return balas(ctx, { pesan: T('ssp.punya_karakter', { nama: k.nama }) });
 
     const ok = await db.rpg.beliPaket(botId, member.jid || ctx.sender, { harga: k.harga });
     if (!ok) {
@@ -178,6 +183,7 @@ async function handlerKarakter(ctx, p) {
 /* ── handler utama ───────────────────────────────────────────────────────── */
 module.exports = async function supersusHandler(ctx) {
   if (!ctx.isCmd) return false;
+  bahasa = String(ctx.lang || 'id');
 
   const botId = Number(ctx.botData?.id || 0);
   if (!botId) return false;
@@ -198,7 +204,7 @@ module.exports = async function supersusHandler(ctx) {
   const sub = String(ctx.args?.[0] || '').toLowerCase();
   const sender = ctx.sender;
   const jid = ctx.jid;
-  const nama = String(ctx.pushName || digit(sender) || 'Pemain').slice(0, 24);
+  const nama = String(ctx.pushName || digit(sender) || T('ssp.pemain')).slice(0, 24);
 
   switch (sub) {
     case '':
@@ -209,22 +215,22 @@ module.exports = async function supersusHandler(ctx) {
 
     case 'buka':
     case 'open':
-      if (!ctx.isGroup) return balas(ctx, { pesan: 'Lobi cuma bisa dibuka di grup.' });
+      if (!ctx.isGroup) return balas(ctx, { pesan: T('ssp.buka_grup') });
       return balas(ctx, await ss.bukaLobi(jid, sender, nama));
 
     case 'join':
     case 'gabung':
-      if (!ctx.isGroup) return balas(ctx, { pesan: 'Join cuma bisa di grup.' });
+      if (!ctx.isGroup) return balas(ctx, { pesan: T('ssp.join_grup') });
       return balas(ctx, await ss.gabung(jid, sender, nama));
 
     case 'keluar':
     case 'out':
-      if (!ctx.isGroup) return balas(ctx, { pesan: 'Keluar cuma bisa di grup.' });
+      if (!ctx.isGroup) return balas(ctx, { pesan: T('ssp.keluar_grup') });
       return balas(ctx, await ss.keluar(jid, sender));
 
     case 'mulai':
     case 'start':
-      if (!ctx.isGroup) return balas(ctx, { pesan: 'Mulai cuma bisa di grup.' });
+      if (!ctx.isGroup) return balas(ctx, { pesan: T('ssp.mulai_grup') });
       return balas(ctx, await ss.mulai(jid, sender, await bolehAdmin(ctx, sender)));
 
     case 'bunuh':
@@ -249,20 +255,20 @@ module.exports = async function supersusHandler(ctx) {
     }
 
     case 'vote': {
-      if (!ctx.isGroup) return balas(ctx, { pesan: 'Vote cuma bisa di grup.' });
+      if (!ctx.isGroup) return balas(ctx, { pesan: T('ssp.vote_grup') });
       const nomor = angka(ctx.args?.[1]);
       if (!nomor) return balas(ctx, { pesan: `Format: ${p}sus vote <nomor pemain>` });
       return balas(ctx, await ss.vote(jid, sender, nomor));
     }
 
     case 'skip':
-      if (!ctx.isGroup) return balas(ctx, { pesan: 'Skip cuma bisa di grup.' });
+      if (!ctx.isGroup) return balas(ctx, { pesan: T('ssp.skip_grup') });
       return balas(ctx, await ss.skip(jid, sender));
 
     case 'status': {
       if (!ctx.isGroup) {
         const g = ss.gameDariPemain(sender);
-        if (!g) return balas(ctx, { pesan: 'Kamu tidak sedang ikut game SuperSus.' });
+        if (!g) return balas(ctx, { pesan: T('ssp.tidak_ikut') });
         return balas(ctx, await ss.status(g.group));
       }
       return balas(ctx, await ss.status(jid));
@@ -293,13 +299,13 @@ module.exports = async function supersusHandler(ctx) {
 
     case 'cancel':
     case 'batal':
-      if (!ctx.isGroup) return balas(ctx, { pesan: 'Batal cuma bisa di grup.' });
+      if (!ctx.isGroup) return balas(ctx, { pesan: T('ssp.batal_grup') });
       return balas(ctx, await ss.batal(jid, sender, await bolehAdmin(ctx, sender)));
 
     case 'stop': {
-      if (!ctx.isGroup) return balas(ctx, { pesan: 'Stop cuma bisa di grup.' });
+      if (!ctx.isGroup) return balas(ctx, { pesan: T('ssp.stop_grup') });
       if (!(await bolehAdmin(ctx, sender))) {
-        return balas(ctx, { pesan: `⛔ Stop paksa cuma untuk owner bot atau admin grup. Kalau kamu host, pakai *${p}sus batal*.` });
+        return balas(ctx, { pesan: T('ssp.stop_paksa', { p }) });
       }
       return balas(ctx, await ss.batal(jid, sender, true, 'dihentikan paksa', true));
     }
@@ -308,3 +314,5 @@ module.exports = async function supersusHandler(ctx) {
       return balas(ctx, { pesan: `Subcommand tidak dikenal.\n\n${ss.info()}` });
   }
 };
+
+module.exports.setBahasa = (k) => { bahasa = String(k || 'id'); };

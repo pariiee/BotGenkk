@@ -3,7 +3,16 @@
 /**
  * config/mess.js
  * Pesan standar bot yang bisa dikustomisasi via .env
+ *
+ * Pesan umum diterjemahkan lewat engine/i18n (kamus mess.*), mengikuti bahasa
+ * user terakhir yang chat (lihat setBahasa). Kalau env diisi, env yang menang.
  */
+
+const i18n = require('../engine/i18n');
+
+let bahasa = 'id';
+const T = (k, v) => i18n.tr(bahasa)(k, v);
+const env = (nama, kunci) => process.env[nama] || T(kunci);
 
 const mess = {
   // Sticker
@@ -14,11 +23,11 @@ const mess = {
   footer: process.env.FOOTER_TEXT || 'Powered by BotGenk',
 
   // Pesan umum
-  loading:    process.env.MSG_LOADING       || '⏳ Tunggu sebentar...',
-  error:      process.env.MSG_ERROR         || 'Terjadi kesalahan, coba lagi nanti!',
-  invLink:    process.env.MSG_INVALID_LINK  || 'Link yang kamu masukkan tidak valid!',
-  call:       process.env.MSG_CALL          || 'Dilarang menelepon bot!',
-  timeout:    process.env.MSG_TIMEOUT       || 'Waktu permintaan telah habis (timeout).',
+  get loading()  { return env('MSG_LOADING', 'mess.loading'); },
+  get error()    { return env('MSG_ERROR', 'mess.error'); },
+  get invLink()  { return env('MSG_INVALID_LINK', 'mess.inv_link'); },
+  get call()     { return env('MSG_CALL', 'mess.call'); },
+  get timeout()  { return env('MSG_TIMEOUT', 'mess.timeout'); },
 
   // React emoji (dipakai sebagai react pada pesan, bukan teks reply)
   reactLoading: process.env.REACT_LOADING || '⏳',
@@ -26,15 +35,15 @@ const mess = {
   reactError:   process.env.REACT_ERROR   || '❌',
 
   // Pembatasan akses
-  OnlyGroup:    process.env.MSG_ONLY_GROUP     || 'Fitur ini hanya dapat digunakan di dalam grup!',
-  OnlyPM:       process.env.MSG_ONLY_PM        || 'Fitur ini hanya dapat digunakan di chat pribadi!',
-  GrupAdmin:    process.env.MSG_ONLY_ADMIN     || 'Fitur ini khusus untuk Admin grup!',
-  BotAdmin:     process.env.MSG_BOT_MUST_ADMIN || 'Jadikan bot sebagai Admin grup terlebih dahulu!',
-  ownerOnly:    process.env.MSG_ONLY_OWNER     || 'Fitur ini khusus untuk Owner bot!',
-  devOnly:      process.env.MSG_ONLY_DEV       || 'Fitur ini khusus untuk Owner & Developer bot!',
-  limitExceeded:process.env.MSG_LIMIT_EXCEEDED || 'Limit penggunaan kamu sudah habis!',
-  onlyPremium:  process.env.MSG_ONLY_PREMIUM   || 'Fitur ini khusus untuk Member Premium!',
-  onlySewa:     process.env.MSG_ONLY_SEWA      || 'Grup ini belum menyewa bot!',
+  get OnlyGroup()     { return env('MSG_ONLY_GROUP', 'mess.only_group'); },
+  get OnlyPM()        { return env('MSG_ONLY_PM', 'mess.only_pm'); },
+  get GrupAdmin()     { return env('MSG_ONLY_ADMIN', 'mess.only_admin'); },
+  get BotAdmin()      { return env('MSG_BOT_MUST_ADMIN', 'mess.bot_admin'); },
+  get ownerOnly()     { return env('MSG_ONLY_OWNER', 'mess.only_owner'); },
+  get devOnly()       { return env('MSG_ONLY_DEV', 'mess.only_dev'); },
+  get limitExceeded() { return env('MSG_LIMIT_EXCEEDED', 'mess.limit_exceeded'); },
+  get onlyPremium()   { return env('MSG_ONLY_PREMIUM', 'mess.only_premium'); },
+  get onlySewa()      { return env('MSG_ONLY_SEWA', 'mess.only_sewa'); },
 
   // Label peran, urut dari yang paling sakti. Kuncinya = `ctx.role`
   // (dihitung di engine/whatsappEngine.js). Dipakai `.menu`, `.limit`, `.bot`.
@@ -60,5 +69,7 @@ const mess = {
   welcomeDefault: process.env.DEFAULT_WELCOME || '',
   byeDefault:     process.env.DEFAULT_SETBYE  || '',
 };
+
+mess.setBahasa = (k) => { bahasa = String(k || 'id'); };
 
 module.exports = mess;

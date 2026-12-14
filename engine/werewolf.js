@@ -281,7 +281,7 @@ class Werewolf {
       kunci.bukaDb(groupJid, 'Werewolf', this.botId);
       return { ok: true, pesan: '🚪 Lobi kosong, game dibatalkan.' };
     }
-    return { ok: true, pesan: '🚪 Keluar dari lobi.\n\n' + this.daftarNama(sisa) };
+    return { ok: true, pesan: T('ww2.keluar_lobi') + this.daftarNama(sisa) };
   }
 
   async batal(groupJid, sender, isAdmin) {

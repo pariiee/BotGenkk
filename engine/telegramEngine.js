@@ -272,7 +272,7 @@ async function handleMessage(tgBot, msg, botData, botId) {
     const kode = require('../config/userLang').cepat(botId, String(chatId));
     setBahasa(kode);
     try { require('./pesanError').setBahasa(kode); } catch (_) { /* opsional */ }
-    try { require('./groupDirectory').setBahasa(kode); } catch (_) { /* opsional */ }    try { require('./ruangService').setBahasa(kode); } catch (_) { /* opsional */ }    try { require('./template').setBahasa(kode); } catch (_) { /* opsional */ }    try { require('./bridge').setBahasa(kode); } catch (_) { /* opsional */ }    try { require('./health').setBahasa(kode); } catch (_) { /* opsional */ }
+    try { require('./groupDirectory').setBahasa(kode); } catch (_) { /* opsional */ }    try { require('./ruangService').setBahasa(kode); } catch (_) { /* opsional */ }    try { require('./template').setBahasa(kode); } catch (_) { /* opsional */ }    try { require('./bridge').setBahasa(kode); } catch (_) { /* opsional */ }    try { require('./health').setBahasa(kode); } catch (_) { /* opsional */ }  try { require('../config/mess').setBahasa(kode); } catch (_) { /* opsional */ }
   } catch (_) { setBahasa('id'); }
 
   // Handler command yang dikenal
