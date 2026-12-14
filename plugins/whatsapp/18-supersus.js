@@ -90,48 +90,43 @@ async function ambilMember(botId, jid) {
   } catch { return null; }
 }
 
-function daftarToko(member) {
+function daftarToko(member, T) {
   const { beli, aktif } = bacaKarakter(member);
   const punya = new Set(beli);
   const baris = KARAKTER.map((k) => {
-    const tanda = aktif === k.id ? '⭐ dipakai' : (punya.has(k.id) ? '✅ punya' : '');
-    return `${k.id} • ${k.emoji} *${k.nama}* — ${rupiah(k.harga)} 🪙\n   ${k.rarity} · ${k.desc}${tanda ? ' · ' + tanda : ''}`;
+    const tanda = aktif === k.id ? T('sus.tanda_dipakai') : (punya.has(k.id) ? T('sus.tanda_punya') : '');
+    return T('sus.toko_item', { id: k.id, emoji: k.emoji, nama: k.nama, harga: rupiah(k.harga), rarity: k.rarity, desc: k.desc, tanda: tanda ? ' · ' + tanda : '' });
   }).join('\n');
 
-  return `🎭 *TOKO KARAKTER SUPERSUS*\n\n${baris}\n\n` +
-    `Beli  : *.karakter beli k01*\n` +
-    `Pakai : *.karakter pakai k01*\n` +
-    `Lepas : *.karakter lepas*\n\n` +
-    `Efek karakter aktif otomatis dipakai waktu main *.sus*.`;
+  return T('sus.toko', { baris: baris });
 }
 
 async function handlerKarakter(ctx, p) {
+  const T = typeof ctx.t === 'function' ? ctx.t : (k, v) => k;
   const botId = Number(ctx.botData?.id || 0);
   const sub = String(ctx.args?.[0] || '').toLowerCase();
   const member = await ambilMember(botId, ctx.sender);
 
   if (!member) {
-    return balas(ctx, { pesan: `❌ Kamu belum terdaftar di RPG.\n\nKetik *${p}daftar* dulu, lalu cari Money untuk beli karakter.` });
+    return balas(ctx, { pesan: T('sus.belum_daftar', { p: p }) });
   }
 
   if (!sub || sub === 'toko' || sub === 'list' || sub === 'store') {
-    return balas(ctx, { pesan: daftarToko(member) });
+    return balas(ctx, { pesan: daftarToko(member, T) });
   }
 
   if (sub === 'beli' || sub === 'buy') {
     const k = cariKarakter(ctx.args.slice(1).join(' '));
-    if (!k) return balas(ctx, { pesan: '❌ Karakter tidak ditemukan.\n\nLiat daftar: *.karakter*' });
+    if (!k) return balas(ctx, { pesan: T('sus.karakter_tidak_ada') });
 
     const { beli } = bacaKarakter(member);
-    if (beli.includes(k.id)) return balas(ctx, { pesan: `Kamu sudah punya *${k.nama}*.` });
+    if (beli.includes(k.id)) return balas(ctx, { pesan: T('sus.sudah_punya', { nama: k.nama }) });
 
     const ok = await db.rpg.beliPaket(botId, member.jid || ctx.sender, { harga: k.harga });
     if (!ok) {
       const m2 = await ambilMember(botId, ctx.sender);
       return balas(ctx, {
-        pesan: `❌ Money tidak cukup!\n\n` +
-          `Harga *${k.nama}*: *${rupiah(k.harga)}* 🪙\n` +
-          `Money kamu: *${rupiah(m2?.money ?? member.money)}* 🪙`,
+        pesan: T('sus.money_kurang', { nama: k.nama, harga: rupiah(k.harga), money: rupiah(m2?.money ?? member.money) }),
       });
     }
 
@@ -141,15 +136,12 @@ async function handlerKarakter(ctx, p) {
       await db.rpg.ubah(botId, member.jid || ctx.sender, { hewan_json: json });
     } catch (e) {
       await db.rpg.tambah(botId, member.jid || ctx.sender, { money: k.harga }).catch(() => {});
-      return balas(ctx, { pesan: `Gagal menyimpan karakter, Money dikembalikan. (${e?.message || e})` });
+      return balas(ctx, { pesan: T('sus.gagal_simpan', { err: e?.message || e }) });
     }
 
     const sesudah = await ambilMember(botId, ctx.sender);
     return balas(ctx, {
-      pesan: `✅ *${k.emoji} ${k.nama}* berhasil dibeli!\n\n` +
-        `${k.rarity} · ${k.desc}\n` +
-        `💰 Money: *${rupiah(sesudah?.money ?? 0)}* 🪙\n\n` +
-        `Pakai sekarang: *.karakter pakai ${k.id}*`,
+      pesan: T('sus.beli_sukses', { emoji: k.emoji, nama: k.nama, rarity: k.rarity, desc: k.desc, money: rupiah(sesudah?.money ?? 0), id: k.id }),
     });
   }
 
@@ -158,21 +150,21 @@ async function handlerKarakter(ctx, p) {
     if (!k) return balas(ctx, { pesan: '❌ Karakter tidak ditemukan.\n\nLiat daftar: *.karakter*' });
     const { beli } = bacaKarakter(member);
     if (!beli.includes(k.id)) {
-      return balas(ctx, { pesan: `❌ Kamu belum punya *${k.nama}*.\n\nBeli dulu: *.karakter beli ${k.id}* (${rupiah(k.harga)} 🪙)` });
+      return balas(ctx, { pesan: T('sus.belum_punya', { nama: k.nama, id: k.id, harga: rupiah(k.harga) }) });
     }
     const json = tulisKarakter(member, { beli, aktif: k.id });
     await db.rpg.ubah(botId, member.jid || ctx.sender, { hewan_json: json });
-    return balas(ctx, { pesan: `⭐ Karakter aktif: *${k.emoji} ${k.nama}*\n${k.desc}\n\nEfek ini kepakai di game *.sus* berikutnya.` });
+    return balas(ctx, { pesan: T('sus.aktif', { emoji: k.emoji, nama: k.nama, desc: k.desc }) });
   }
 
   if (sub === 'lepas' || sub === 'off' || sub === 'unequip') {
     const { beli } = bacaKarakter(member);
     const json = tulisKarakter(member, { beli, aktif: null });
     await db.rpg.ubah(botId, member.jid || ctx.sender, { hewan_json: json });
-    return balas(ctx, { pesan: 'Karakter dilepas. Kamu main tanpa efek karakter.' });
+    return balas(ctx, { pesan: T('sus.lepas') });
   }
 
-  return balas(ctx, { pesan: 'Format:\n• *.karakter* — lihat toko\n• *.karakter beli k01*\n• *.karakter pakai k01*\n• *.karakter lepas*' });
+  return balas(ctx, { pesan: T('sus.format') });
 }
 
 /* ── handler utama ───────────────────────────────────────────────────────── */
@@ -209,22 +201,22 @@ module.exports = async function supersusHandler(ctx) {
 
     case 'buka':
     case 'open':
-      if (!ctx.isGroup) return balas(ctx, { pesan: 'Lobi cuma bisa dibuka di grup.' });
+      if (!ctx.isGroup) return balas(ctx, { pesan: T('sus.lobi_grup') });
       return balas(ctx, await ss.bukaLobi(jid, sender, nama));
 
     case 'join':
     case 'gabung':
-      if (!ctx.isGroup) return balas(ctx, { pesan: 'Join cuma bisa di grup.' });
+      if (!ctx.isGroup) return balas(ctx, { pesan: T('sus.join_grup') });
       return balas(ctx, await ss.gabung(jid, sender, nama));
 
     case 'keluar':
     case 'out':
-      if (!ctx.isGroup) return balas(ctx, { pesan: 'Keluar cuma bisa di grup.' });
+      if (!ctx.isGroup) return balas(ctx, { pesan: T('sus.keluar_grup') });
       return balas(ctx, await ss.keluar(jid, sender));
 
     case 'mulai':
     case 'start':
-      if (!ctx.isGroup) return balas(ctx, { pesan: 'Mulai cuma bisa di grup.' });
+      if (!ctx.isGroup) return balas(ctx, { pesan: T('sus.mulai_grup') });
       return balas(ctx, await ss.mulai(jid, sender, await bolehAdmin(ctx, sender)));
 
     case 'bunuh':
@@ -236,7 +228,7 @@ module.exports = async function supersusHandler(ctx) {
     case 'cek':
     case 'check': {
       if (ctx.isGroup) {
-        return balas(ctx, { pesan: '🤫 Aksi malam dikirim lewat chat pribadi bot ya, biar peranmu tidak ketahuan.' });
+        return balas(ctx, { pesan: T('sus.aksi_malam_grup') });
       }
       const jenis = (sub === 'kill') ? 'bunuh'
         : (sub === 'shoot') ? 'tembak'
@@ -244,66 +236,66 @@ module.exports = async function supersusHandler(ctx) {
         : (sub === 'check') ? 'cek'
         : sub;
       const nomor = angka(ctx.args?.[1]);
-      if (!nomor) return balas(ctx, { pesan: `Format: ${p}sus ${sub} <nomor pemain>` });
+      if (!nomor) return balas(ctx, { pesan: T('sus.format_aksi', { p: p, sub: sub }) });
       return balas(ctx, await ss.aksiMalam(jid, sender, jenis, nomor));
     }
 
     case 'vote': {
-      if (!ctx.isGroup) return balas(ctx, { pesan: 'Vote cuma bisa di grup.' });
+      if (!ctx.isGroup) return balas(ctx, { pesan: T('sus.vote_grup') });
       const nomor = angka(ctx.args?.[1]);
-      if (!nomor) return balas(ctx, { pesan: `Format: ${p}sus vote <nomor pemain>` });
+      if (!nomor) return balas(ctx, { pesan: T('sus.format_vote', { p: p }) });
       return balas(ctx, await ss.vote(jid, sender, nomor));
     }
 
     case 'skip':
-      if (!ctx.isGroup) return balas(ctx, { pesan: 'Skip cuma bisa di grup.' });
+      if (!ctx.isGroup) return balas(ctx, { pesan: T('sus.skip_grup') });
       return balas(ctx, await ss.skip(jid, sender));
 
     case 'status': {
       if (!ctx.isGroup) {
         const g = ss.gameDariPemain(sender);
-        if (!g) return balas(ctx, { pesan: 'Kamu tidak sedang ikut game SuperSus.' });
+        if (!g) return balas(ctx, { pesan: T('sus.bukan_pemain') });
         return balas(ctx, await ss.status(g.group));
       }
       return balas(ctx, await ss.status(jid));
     }
 
     case 'kartu':
-      if (ctx.isGroup) return balas(ctx, { pesan: '🤫 Kartu peran lewat chat pribadi bot ya.' });
-      return balas(ctx, { pesan: 'Kartu peran dikirim otomatis waktu game dimulai.' });
+      if (ctx.isGroup) return balas(ctx, { pesan: T('sus.kartu_grup') });
+      return balas(ctx, { pesan: T('sus.kartu_otomatis') });
 
     case 'rusak':
     case 'sabotase': {
-      if (ctx.isGroup) return balas(ctx, { pesan: '😈 Sabotase lewat chat pribadi bot ya, biar nggak ketahuan crew.' });
+      if (ctx.isGroup) return balas(ctx, { pesan: T('sus.sabotase_grup') });
       return balas(ctx, await ss.rusak(sender));
     }
 
     case 'perbaiki':
     case 'fix': {
-      if (ctx.isGroup) return balas(ctx, { pesan: '🔧 Perbaikan lewat chat pribadi bot ya.' });
+      if (ctx.isGroup) return balas(ctx, { pesan: T('sus.perbaikan_grup') });
       return balas(ctx, await ss.perbaiki(sender));
     }
 
     case 'tugas':
     case 'task': {
-      if (ctx.isGroup) return balas(ctx, { pesan: '📋 Daftar tugas dikirim lewat chat pribadi bot ya.' });
+      if (ctx.isGroup) return balas(ctx, { pesan: T('sus.tugas_grup') });
       const no = ctx.args?.[1] ? angka(ctx.args[1]) : null;
       return balas(ctx, await ss.tugas(jid, sender, no));
     }
 
     case 'batal':
-      if (!ctx.isGroup) return balas(ctx, { pesan: 'Batal cuma bisa di grup.' });
+      if (!ctx.isGroup) return balas(ctx, { pesan: T('sus.batal_grup') });
       return balas(ctx, await ss.batal(jid, sender, await bolehAdmin(ctx, sender)));
 
     case 'stop': {
-      if (!ctx.isGroup) return balas(ctx, { pesan: 'Stop cuma bisa di grup.' });
+      if (!ctx.isGroup) return balas(ctx, { pesan: T('sus.stop_grup') });
       if (!(await bolehAdmin(ctx, sender))) {
-        return balas(ctx, { pesan: `⛔ Stop paksa cuma untuk owner bot atau admin grup. Kalau kamu host, pakai *${p}sus batal*.` });
+        return balas(ctx, { pesan: T('sus.stop_forbidden', { p: p }) });
       }
-      return balas(ctx, await ss.batal(jid, sender, true, 'dihentikan paksa', true));
+      return balas(ctx, await ss.batal(jid, sender, true, T('sus.alasan_paksa'), true));
     }
 
     default:
-      return balas(ctx, { pesan: `Subcommand tidak dikenal.\n\n${ss.info()}` });
+      return balas(ctx, { pesan: T('sus.sub_unknown', { info: ss.info() }) });
   }
 };
