@@ -37,6 +37,9 @@ const { rapikanError } = require('../../engine/pesanError');
 const { addStickerExif } = require('../../engine/sticker');
 const antrianPrompt    = require('../../engine/antrianPrompt');
 
+// Penerjemah per pemanggil: pakai ctx.t kalau ada, kalau tidak teks asli.
+const Td = (ctx) => (typeof ctx?.t === 'function' ? ctx.t : (k, v) => k);
+
 const COMMANDS     = new Set(['sa', 'audiosticker', 'asticker', 'stikeraudio', 'stickeraudio', 'saudio']);
 const FLAG_AUDIO   = new Set(['-audio', '--audio', '-a']);
 // documentMessage ikut: audio yang dikirim sebagai FILE (mp3/m4a/opus), bukan
@@ -362,7 +365,7 @@ async function keOpus(input) {
   // Video bisu (atau file tanpa jalur audio) bikin ffmpeg gagal dengan pesan
   // teknis "Output file does not contain any stream" — kasih pesan yang jelas.
   if (!(await punyaJalurAudio(input))) {
-    throw new Error('sumbernya tidak punya jalur audio (videonya bisu / tidak ada suara)');
+    throw new Error(Td(ctx)('audio.err_tanpa_jalur'));
   }
   const { buf, err } = await ffmpegPipe([
     '-v', 'info', '-i', 'pipe:0', '-vn', '-map_metadata', '-1',
@@ -407,7 +410,7 @@ function keWaveform(input) {
 // Dimensi + animasi dibaca dari chunk WebP bersih (scan chunk, bukan asumsi
 // offset 12 — stiker ber-EXIF bisa mendahulukan chunk metadata).
 function parseWebp(b) {
-  if (!isWebp(b)) throw new Error('stiker harus berupa WebP');
+  if (!isWebp(b)) throw new Error(Td(ctx)('audio.err_webp'));
   let off = 12;
   while (off + 8 <= b.length) {
     const c = b.toString('ascii', off, off + 4);
@@ -436,7 +439,7 @@ function parseWebp(b) {
     }
     off = d + size + (size % 2);
   }
-  throw new Error('chunk WebP tidak didukung');
+  throw new Error(Td(ctx)('audio.err_chunk'));
 }
 
 // Video -> frame JPEG -> WebP 512px (dipakai kalau sumbernya video)
@@ -448,7 +451,7 @@ async function frameKeWebp(video) {
 
   let frame = await ambil(1);
   if (!frame.length) frame = await ambil(0);
-  if (!frame.length) throw new Error('gagal mengambil frame dari video');
+  if (!frame.length) throw new Error(Td(ctx)('audio.err_frame'));
 
   const sharp = require('sharp');
   return sharp(frame)
@@ -523,7 +526,7 @@ async function kirimAudioSticker(ctx, sumberGambar, sumberAudio) {
   return lewatAntrean(
     () => bikinAudioSticker(ctx, sumberGambar, sumberAudio),
     (posisi) => ctx
-      .reply(`⏳ Sedang ada proses lain — permintaanmu di antrean ke-${posisi}. Stikernya menyusul ya.`)
+      .reply(Td(ctx)('audio.antrean', { posisi: (posisi) }))
       .catch(() => {}),
   );
 }
@@ -548,7 +551,7 @@ async function bikinAudioSticker(ctx, sumberGambar, sumberAudio) {
   ]);
   const a = upAudio?.audioMessage;
   const s = upSticker?.stickerMessage;
-  if (!a?.directPath || !s?.directPath) throw new Error('upload media gagal (directPath kosong)');
+  if (!a?.directPath || !s?.directPath) throw new Error(Td(ctx)('audio.err_upload'));
 
   const sekarang = Math.floor(Date.now() / 1000);
 
@@ -595,6 +598,11 @@ async function bikinAudioSticker(ctx, sumberGambar, sumberAudio) {
     ...(kutipan ? { contextInfo: kutipan } : {}),
   };
 
+  // Catat ref audionya: kalau user me-reply stiker ini dengan `.wm`, salinan
+  // quote dari WhatsApp datang TANPA `audioMessage`, jadi `.wm` ambil dari sini
+  // (dicocokkan lewat fileSha256 stiker). Lihat engine/stikerAudioCache.js.
+  try { require('../../engine/stikerAudioCache').simpan(stickerMessage, audioMessage); } catch {}
+
   // Sound sticker WA asli dibungkus, bukan stickerMessage polos:
   //   Message.audioStickerMessage (field 134)
   //     > FutureProofMessage.message (field 1)
@@ -626,18 +634,12 @@ async function bikinAudioSticker(ctx, sumberGambar, sumberAudio) {
 }
 
 // ─── Teks bantuan ────────────────────────────────────────────────────────────
-const caraPakai = (p) =>
-  `*🔊 Audio Sticker*\n\n` +
-  `Gabungkan *gambar/stiker* dengan *audio/voice note* jadi satu audio sticker.\n\n` +
-  `> Kirim *video* + caption \`${p}sa\` — langsung jadi stiker bergerak + suara videonya\n` +
-  `> Mau sound sendiri? Ketik \`${p}sa 0\`, lalu kirim *gambar/stiker/video* + *audio/voice note*\n` +
-  `> Reply audio/voice note, kirim gambar/stiker + caption \`${p}sa\`\n\n` +
-  `Bisa juga lewat \`${p}s -audio\` atau \`${p}saudio\`.`;
+const caraPakai = (p, T) => T('audio.cara_pakai', { p });
 
-const kabarSukses = (res) =>
-  `✅ *Audio sticker terkirim*\n` +
+const kabarSukses = (res, T) =>
+  T('audio.terkirim') +
   `🔊 ${(res.size / 1024).toFixed(0)} KB` +
-  (res.seconds ? ` · ⏱ ${res.seconds} detik` : '');
+  (res.seconds ? ` · ⏱ ${res.seconds} ` + T('audio.detik') : '');
 
 // ─── Alur kirim ──────────────────────────────────────────────────────────────
 /**
@@ -653,8 +655,7 @@ async function tahanKalauBisu(ctx, video, audio) {
     stage: 'audio',
     image: { buffer: video.buffer, kind: 'video', type: 'videoMessage', mime: video.mime || 'video/mp4' },
   });
-  await ctx.reply('🎬 Videonya tidak ada suaranya. Kirim *audio/voice note* yang mau dipakai '
-    + '(visualnya tetap dari video ini), atau kirim video lain yang ada suaranya.');
+  await ctx.reply(Td(ctx)('audio.video_bisu'));
   return true;
 }
 
@@ -671,13 +672,13 @@ async function prosesKirim(ctx, gambar, audio, catatan = '') {
     hapusSesi(ctx);
     await react(mess.reactSuccess).catch(() => {});
     const sisa = sesi ? sesiLainDiChat(ctx, sesi) : 0;
-    await reply(`${kabarSukses(res)}${catatan}`
-      + (sisa ? `\n\ni️ Masih ada *${sisa}* permintaan lain menunggu di chat ini — kirim lagi pakai \`${ctx.botData?.prefix ?? '.'}sa\`.` : ''));
+    await reply(`${kabarSukses(res, Td(ctx))}${catatan}`
+      + (sisa ? Td(ctx)('audio.sisa_antrean', { sisa: (sisa), v1: (ctx.botData?.prefix ?? '.') }) : ''));
   } catch (e) {
     hapusSesi(ctx);
     console.error('[ASTICKER] gagal:', e?.stack || e?.message || e);
     await react(mess.reactError).catch(() => {});
-    await reply(`❌ Gagal membuat audio sticker: ${rapikanError(e)}`);
+    await reply(Td(ctx)('audio.gagal_buat', { v1: (rapikanError(e)) }));
   }
   return true;
 }
@@ -722,12 +723,12 @@ async function prosesBalasanSesi(ctx) {
 
   if (gambar) {
     setSesi(ctx, { stage: 'audio', image: gambar }, sesi.kunci);
-    await reply('🖼️ Visualnya sudah masuk. Sekarang kirim *audio/voice note*-nya.');
+    await reply(Td(ctx)('audio.visual_masuk'));
     return true;
   }
 
   setSesi(ctx, { stage: 'image', ...(audio ? { audio } : {}) }, sesi.kunci);
-  await reply('🔊 Audio tersimpan. Sekarang kirim *gambar/stiker*-nya.');
+  await reply(Td(ctx)('audio.audio_masuk'));
   return true;
 }
 
@@ -769,10 +770,9 @@ module.exports = async function audioStickerHandler(ctx) {
 
   if (!sumber.length) {
     hapusSesi(ctx);
-    if (!mauCustom) { await reply(caraPakai(p)); return true; }
+    if (!mauCustom) { await reply(caraPakai(p, Td(ctx))); return true; }
     setSesi(ctx, { stage: 'image', custom: true });
-    await reply('🎛️ Mode *sound custom*.\n\nKirim *gambar/stiker/video* + *audio/voice note* '
-      + 'yang mau dipakai — urutan bebas, bot tunggu sampai keduanya ada.');
+    await reply(Td(ctx)('audio.mode_custom'));
     return true;
   }
 
@@ -782,28 +782,28 @@ module.exports = async function audioStickerHandler(ctx) {
   // `.sa 0`: visual apa saja, audionya nanti dari member.
   if (mauCustom && (gambar || video)) {
     setSesi(ctx, { stage: 'audio', image: gambar || video });
-    await reply('🎛️ Oke, kirim *audio/voice note* yang mau dipakai untuk stiker ini.');
+    await reply(Td(ctx)('audio.minta_audio'));
     return true;
   }
 
   // Video (default): langsung jadi pakai suara videonya sendiri — tanpa tanya 1/0.
   if (video) {
     if (await tahanKalauBisu(ctx, video, audio)) return true;
-    return prosesKirim(ctx, video, audio || video, '\n_Video jadi stiker audio._');
+    return prosesKirim(ctx, video, audio || video, Td(ctx)('audio.video_jadi_stiker'));
   }
 
   if (gambar) {
     setSesi(ctx, { stage: 'audio', image: gambar });
-    await reply('🖼️ Gambar/stiker diterima. Sekarang kirim *audio/voice note*-nya.');
+    await reply(Td(ctx)('audio.gambar_masuk'));
     return true;
   }
 
   if (audio) {
     setSesi(ctx, { stage: 'image', audio });
-    await reply('🔊 Audio tersimpan. Sekarang kirim *gambar/stiker*-nya.');
+    await reply(Td(ctx)('audio.audio_masuk2'));
     return true;
   }
 
-  await reply(caraPakai(p));
+  await reply(caraPakai(p, Td(ctx)));
   return true;
 };
