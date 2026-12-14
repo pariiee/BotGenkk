@@ -642,6 +642,9 @@ async function applyXpGain(botId, jid, amount, extraFields = {}) {
   return { member: { ...m, xp, level }, newLevel: level, leveledUp: level > startLevel, levelsGained: level - startLevel };
 }
 
+// Nama entri bisa berupa string atau fungsi (T) => string. Jangan panggil buta.
+function namaEntri(x, T) { return typeof x.nama === 'function' ? x.nama(T) : String(x.nama); }
+
 // ─── Helper: satu handler buat 3 spot bahan (tambang/kebon/tebang) ───────────
 // Bedanya cuma tabel SPOT_BAHAN — jadi nggak perlu 3 case yang isinya kembar.
 async function galiBahan(ctx, kunci) {
@@ -656,7 +659,7 @@ async function galiBahan(ctx, kunci) {
   if (sisaCd > 0) {
     const m = Math.floor(sisaCd / 60000);
     const d = Math.floor((sisaCd % 60000) / 1000);
-    await reply(T('rpg.masih_sepi_balik_lagi', { v1: (spot.nama(T)), v2: (m), v3: (d) }));
+    await reply(T('rpg.masih_sepi_balik_lagi', { v1: (namaEntri(spot, T)), v2: (m), v3: (d) }));
     return true;
   }
 
@@ -682,7 +685,7 @@ async function galiBahan(ctx, kunci) {
   const { xp, level } = calcXpLevel(member.xp, member.level || 1, xpGet);
   await updateMember(botId, sender, { xp, level, hewan_json: JSON.stringify(data) });
 
-  let txt = T('rpg.hasil', { v1: (spot.nama(T)) }) +
+  let txt = T('rpg.hasil', { v1: (namaEntri(spot, T)) }) +
     Object.entries(dapat).map(([n, j]) => `• ${n} ×${j}`).join('\n') +
     `\n\n✨ XP: *+${xpGet}*`;
   if (level > (member.level || 1)) txt += T('rpg.level_up_level', { v1: (level), v2: (getRankByLevel(level)) });
@@ -2499,7 +2502,7 @@ module.exports = async function funRpgHandler(ctx) {
       const sisaCd = sisaCdJson(member, command);
       if (sisaCd > 0) {
         const m = Math.floor(sisaCd / 60000), d = Math.floor((sisaCd % 60000) / 1000);
-        await reply(T('rpg.masih_panas_sembunyi_dulu', { v1: (co.nama(T)), v2: (m), v3: (d) }));
+        await reply(T('rpg.masih_panas_sembunyi_dulu', { v1: (namaEntri(co, T)), v2: (m), v3: (d) }));
         return true;
       }
 
@@ -2528,7 +2531,7 @@ module.exports = async function funRpgHandler(ctx) {
       await updateMember(botId, sender, { money: (Number(member.money) || 0) + uang, hewan_json: JSON.stringify(data) });
 
       await reply(
-        T('rpg.berhasil', { v1: (co.nama(T)) }) +
+        T('rpg.berhasil', { v1: (namaEntri(co, T)) }) +
         T('rpg.dapat_2', { v1: (formatNum(uang)) }) +
         T('rpg.kantong_2', { v1: (formatNum((Number(member.money) || 0) + uang)) }) +
         (bonus > 1 ? T('rpg.attack_bonus', { v1: (skill.atk), v2: (bonus) }) : '') +

@@ -99,7 +99,7 @@ module.exports = {
   "arena.time_s_up_answer": "⏱ Waktu habis — jawabannya *{benar}*. Lanjut soal berikutnya...",
   "arena.time_s_up_answer2": "⏱ Waktu habis — jawabannya *{x}*. Lanjut...",
   "arena.time_up": "waktu habis",
-  "arena.ttt_lobi_60": "⏱ 60 detik.",
+  "arena.ttt_lobi_60": "⏱ 3 menit.",
   "arena.turn_mention_send_word": "Giliran @{mention}: kirim kata yang diawali *{awalan}* ",
   "arena.turn_mention_start_with": "Giliran @{mention}: awali *{awalan}*. ⏱ {detik} detik.",
   "arena.turn_mention_word_starting": "Giliran @{mention}: kata berawalan *{awalan}*. ",

@@ -99,7 +99,7 @@ module.exports = {
   "arena.time_s_up_answer": "⏱ Time's up — the answer was *{benar}*. Next question...",
   "arena.time_s_up_answer2": "⏱ Time's up — the answer was *{x}*. Next...",
   "arena.time_up": "time's up",
-  "arena.ttt_lobi_60": "⏱ 60 seconds.",
+  "arena.ttt_lobi_60": "⏱ 3 minutes.",
   "arena.turn_mention_send_word": "Turn @{mention}: send a word starting with *{awalan}* ",
   "arena.turn_mention_start_with": "Turn @{mention}: start with *{awalan}*. ⏱ {detik} seconds.",
   "arena.turn_mention_word_starting": "Turn @{mention}: word starting with *{awalan}*. ",

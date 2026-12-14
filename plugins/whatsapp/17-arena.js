@@ -24,7 +24,7 @@ const WAKTU = {
   GILIRAN: 25_000,
   SOAL: 20_000,
   SUIT: 45_000,
-  TTT: 45_000,
+  TTT: 120_000, // giliran 2 menit: grup ramai sering kesela chat lain
   ANTONIM: 20_000,
 };
 
@@ -1295,7 +1295,7 @@ module.exports = async function arenaHandler(ctx) {
       if (SESI.get(kunci) !== baru) return;
       bubar(kunci, baru);
       kirimJid(ctx, baru.jid, T('arena.tic_tac_toe_lobby2'), [sender]);
-    }, 120_000);
+    }, 180_000);
     return true;
   }
 
