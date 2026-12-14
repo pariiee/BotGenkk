@@ -121,6 +121,7 @@ function toolSearchCode(pattern) {
 // ─── Handler ─────────────────────────────────────────────────────────────────
 module.exports = async function jarvisHandler(ctx) {
   const { command, args, reply, react, botData, sender, jid, msg } = ctx;
+  const T = typeof ctx.t === 'function' ? ctx.t : (k, v) => k;
 
   // Hanya developer — nomor lain diabaikan senyap (fitur rahasia).
   // Peran udah dihitung engine (ctx.isDev) — jangan baca env sendiri lagi.
@@ -140,10 +141,7 @@ module.exports = async function jarvisHandler(ctx) {
   const p = botData.prefix ?? '.';
   if (!ask) {
     await reply(
-      `Hai Pak, ini Jarvis 👋\n\n` +
-      `Ketik: *jarvis <perintah>*\n\n` +
-      `Contoh:\n• jarvis menunya apa aja?\n• jarvis tunjukin isi package.json\n` +
-      `• jarvis cari command yang berhubungan sama tiktok\n• jarvis jalanin ping`
+      T('jarvis.bantuan')
     );
     return true;
   }
@@ -152,7 +150,7 @@ module.exports = async function jarvisHandler(ctx) {
   const key   = process.env.KEY_AI;
   const model = process.env.MODEL_AI || 'auto';
   // Pesannya generik: nama variabel .env jangan pernah muncul di chat user.
-  const MSG_AI_KOSONG = '❌ Fitur AI belum diaktifkan. Hubungi owner bot ya.';
+  const MSG_AI_KOSONG = T('jarvis.ai_kosong');
 
   if (!base || !key) {
     await reply(MSG_AI_KOSONG);
@@ -219,8 +217,8 @@ module.exports = async function jarvisHandler(ctx) {
       const calls = m.tool_calls || [];
       if (!calls.length) {
         const text = bersihkan(m.content);
-        if (text) await reply(`🤖 *Jarvis*\n\n${text.slice(0, MAX_REPLY)}`);
-        else if (!ranCommand) await reply('🤖 Jarvis nggak ngasih jawaban.');
+        if (text) await reply(T('jarvis.balas', { text: text.slice(0, MAX_REPLY) }));
+        else if (!ranCommand) await reply(T('jarvis.tanpa_jawaban'));
         await react('✅').catch(() => {});
         return true;
       }
@@ -284,18 +282,18 @@ module.exports = async function jarvisHandler(ctx) {
       });
       const ftext = bersihkan(fin.data?.choices?.[0]?.message?.content || '');
       if (ftext) {
-        await reply(`🤖 *Jarvis*\n\n${ftext.slice(0, MAX_REPLY)}`);
+        await reply(T('jarvis.balas', { text: ftext.slice(0, MAX_REPLY) }));
         await react('✅').catch(() => {});
         return true;
       }
     } catch { /* lanjut ke pesan gagal di bawah */ }
 
-    await reply('🤖 Jarvis kehabisan putaran (max 6). Coba perintah yang lebih spesifik.');
+    await reply(T('jarvis.habis_putaran'));
     await react('✅').catch(() => {});
   } catch (e) {
     await react('❌').catch(() => {});
     const detail = e.response ? `${e.response.status} ${JSON.stringify(e.response.data).slice(0, 200)}` : e.message;
-    await reply(`❌ Jarvis error: ${detail}`);
+    await reply(T('jarvis.error', { detail }));
   }
   return true;
 };

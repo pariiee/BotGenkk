@@ -42,6 +42,10 @@ const cari = (q) => {
 
 const rupiah = (n) => Number(n || 0).toLocaleString('id-ID');
 const digit = (j) => String(j || '').split('@')[0].split(':')[0].replace(/\D/g, '');
+// Nama/deskripsi item diterjemahkan saat ditampilkan; kalau kuncinya belum ada
+// di kamus, pakai teks asli tabel TOKO (tidak pernah kosong).
+const namaItem = (t, T) => { const k = `pet.item.${t.id}.nama`; const r = T(k); return r === k ? t.nama : r; };
+const descItem = (t, T) => { const k = `pet.item.${t.id}.desc`; const r = T(k); return r === k ? t.desc : r; };
 
 function bacaJson(member) {
   try {
@@ -85,21 +89,28 @@ function bonusAktif(member) {
   };
 }
 
-function daftarToko() {
-  const baris = (t) => `${t.emoji} *${t.nama}* — ${rupiah(t.harga)} 🪙 _(id: ${t.id})_\n   +${t.bonus}% hasil kerja · ${t.desc}`;
-  return '🏪 *TOKO PET & TUNGGANGAN*\n\n' +
-    '*🐾 PET (penjaga kandang)*\n' + TOKO.filter((t) => t.jenis === 'pet').map(baris).join('\n') + '\n\n' +
-    '*🐎 TUNGGANGAN*\n' + TOKO.filter((t) => t.jenis === 'tunggangan').map(baris).join('\n') + '\n\n' +
-    'Beli: *.pet beli p2* · Pasang: *.pet pakai p2*\n' +
-    'Kerja bareng mereka: *.pet kerja* (+money & XP tiap 30 menit)';
+function daftarToko(p, T) {
+  const baris = (t) => T('pet.toko_baris', {
+    emoji: t.emoji,
+    nama: namaItem(t, T),
+    harga: rupiah(t.harga),
+    id: t.id,
+    bonus: t.bonus,
+    desc: descItem(t, T),
+  });
+  return T('pet.toko_judul') +
+    T('pet.toko_sek_pet') + TOKO.filter((t) => t.jenis === 'pet').map(baris).join('\n') + '\n\n' +
+    T('pet.toko_sek_tunggangan') + TOKO.filter((t) => t.jenis === 'tunggangan').map(baris).join('\n') + '\n\n' +
+    T('pet.toko_cara_beli', { p }) +
+    T('pet.toko_cara_kerja', { p });
 }
 
-function kandang(member, p) {
+function kandang(member, p, T) {
   const data = bacaPet(member);
   const { pet, tung, bonus } = bonusAktif(member);
   if (!data.beli.length) {
     return {
-      pesan: '🏠 *KANDANG KOSONG*\n\nKamu belum punya pet atau tunggangan.\nLiat toko: *' + p + 'pet*',
+      pesan: T('pet.kandang_kosong', { p }),
     };
   }
   const isi = data.beli
@@ -107,17 +118,22 @@ function kandang(member, p) {
     .filter(Boolean)
     .map((t) => {
       const pasang = data.aktif.pet === t.id || data.aktif.tunggangan === t.id;
-      return `${t.emoji} ${t.nama} _(id: ${t.id})_${pasang ? ' — ✅ dipakai' : ''}`;
+      return T('pet.kandang_baris', {
+        emoji: t.emoji,
+        nama: namaItem(t, T),
+        id: t.id,
+        pasang: pasang ? T('pet.kandang_dipakai') : '',
+      });
     })
     .join('\n');
 
   return {
-    pesan: `🏠 *KANDANG KAMU* (${data.beli.length}/${TOKO.length})\n\n${isi}\n\n` +
-      `Pet aktif   : ${pet ? `${pet.emoji} ${pet.nama}` : '-'}\n` +
-      `Tunggangan  : ${tung ? `${tung.emoji} ${tung.nama}` : '-'}\n` +
-      `Total bonus kerja: *+${bonus}%*\n\n` +
-      `Pakai: *${p}pet pakai <id>* · Lepas: *${p}pet lepas <id>*\n` +
-      `Cari duit: *${p}pet kerja*`,
+    pesan: T('pet.kandang_judul', { n: data.beli.length, total: TOKO.length, isi }) +
+      T('pet.kandang_pet_aktif', { nama: pet ? `${pet.emoji} ${namaItem(pet, T)}` : '-' }) +
+      T('pet.kandang_tunggangan', { nama: tung ? `${tung.emoji} ${namaItem(tung, T)}` : '-' }) +
+      T('pet.kandang_bonus', { bonus }) +
+      T('pet.kandang_cara', { p }) +
+      T('pet.kandang_cari', { p }),
   };
 }
 
@@ -147,30 +163,35 @@ module.exports = async function petHandler(ctx) {
   const p = ctx.botData?.prefix || '.';
   const sub = String(ctx.args?.[0] || '').toLowerCase();
   const arg = ctx.args?.[1] || ctx.args?.[0] || '';
+  const T = typeof ctx.t === 'function' ? ctx.t : (k, v) => k;
 
   const member = await ambilMember(botId, ctx.sender);
   if (!member) {
-    return ctx.reply(`❌ Kamu belum terdaftar di RPG.\n\nKetik *${p}daftar* dulu, lalu cari money buat beli pet.`);
+    return ctx.reply(T('pet.belum_daftar', { p }));
   }
 
   if (!sub || sub === 'toko' || sub === 'store' || sub === 'list') {
-    return ctx.reply(daftarToko());
+    return ctx.reply(daftarToko(p, T));
   }
 
   if (sub === 'kandang' || sub === 'isi' || sub === 'punya') {
-    return ctx.reply(kandang(member, p).pesan);
+    return ctx.reply(kandang(member, p, T).pesan);
   }
 
   if (sub === 'beli' || sub === 'buy') {
     const t = cari(arg);
-    if (!t) return ctx.reply(`❌ Pet/tunggangan *${arg || '-'}* nggak ada di toko.\n\nLiat daftar: *${p}pet*`);
+    if (!t) return ctx.reply(T('pet.tidak_ada', { arg: arg || '-', p }));
     const data = bacaPet(member);
-    if (data.beli.includes(t.id)) return ctx.reply(`Kamu sudah punya *${t.emoji} ${t.nama}*.`);
+    if (data.beli.includes(t.id)) return ctx.reply(T('pet.sudah_punya', { emoji: t.emoji, nama: namaItem(t, T) }));
 
     const ok = await db.rpg.beliPaket(botId, ctx.sender, { harga: t.harga });
     if (!ok) {
       const m2 = await ambilMember(botId, ctx.sender);
-      return ctx.reply(`❌ Money nggak cukup!\n\nHarga *${t.nama}*: *${rupiah(t.harga)}* 🪙\nMoney kamu: *${rupiah(m2?.money ?? member.money)}* 🪙`);
+      return ctx.reply(T('pet.money_kurang', {
+        nama: namaItem(t, T),
+        harga: rupiah(t.harga),
+        money: rupiah(m2?.money ?? member.money),
+      }));
     }
 
     const baru = data.beli.concat(t.id);
@@ -178,27 +199,41 @@ module.exports = async function petHandler(ctx) {
       await db.rpg.ubah(botId, ctx.sender, { hewan_json: tulisPet(member, { beli: baru }) });
     } catch (e) {
       await db.rpg.tambah(botId, ctx.sender, { money: t.harga }).catch(() => {});
-      return ctx.reply(`Gagal menyimpan pet, money dikembalikan. (${e?.message || e})`);
+      return ctx.reply(T('pet.gagal_simpan', { err: e?.message || e }));
     }
 
     const sesudah = await ambilMember(botId, ctx.sender);
-    return ctx.reply(`✅ *${t.emoji} ${t.nama}* masuk kandang!\n\n` +
-      `${t.desc}\nBonus kerja: *+${t.bonus}%*\n` +
-      `💰 Money: *${rupiah(sesudah?.money ?? 0)}* 🪙\n\n` +
-      `Pasang: *${p}pet pakai ${t.id}*`);
+    return ctx.reply(T('pet.beli_sukses', {
+      emoji: t.emoji,
+      nama: namaItem(t, T),
+      desc: descItem(t, T),
+      bonus: t.bonus,
+      money: rupiah(sesudah?.money ?? 0),
+      p,
+      id: t.id,
+    }));
   }
 
   if (sub === 'pakai' || sub === 'equip' || sub === 'use') {
     const t = cari(arg);
-    if (!t) return ctx.reply(`❌ Nggak ketemu: *${arg || '-'}*.\n\nLiat: *${p}pet kandang*`);
+    if (!t) return ctx.reply(T('pet.pakai_tidak_ketemu', { arg: arg || '-', p }));
     const data = bacaPet(member);
     if (!data.beli.includes(t.id)) {
-      return ctx.reply(`❌ Kamu belum punya *${t.nama}*.\n\nBeli dulu: *${p}pet beli ${t.id}* (${rupiah(t.harga)} 🪙)`);
+      return ctx.reply(T('pet.pakai_belum_punya', {
+        nama: namaItem(t, T),
+        p,
+        id: t.id,
+        harga: rupiah(t.harga),
+      }));
     }
     const slot = t.jenis === 'pet' ? 'pet' : 'tunggangan';
     const aktif = { ...data.aktif, [slot]: t.id };
     await db.rpg.ubah(botId, ctx.sender, { hewan_json: tulisPet(member, { aktif }) });
-    return ctx.reply(`✅ *${t.emoji} ${t.nama}* sekarang menemani kamu.\nBonus kerja total: *+${bonusAktif({ hewan_json: tulisPet(member, { aktif }) }).bonus}%*`);
+    return ctx.reply(T('pet.pakai_sukses', {
+      emoji: t.emoji,
+      nama: namaItem(t, T),
+      bonus: bonusAktif({ hewan_json: tulisPet(member, { aktif }) }).bonus,
+    }));
   }
 
   if (sub === 'lepas' || sub === 'off' || sub === 'unequip') {
@@ -212,16 +247,16 @@ module.exports = async function petHandler(ctx) {
       aktif = { pet: null, tunggangan: null };
     }
     if (aktif.pet === data.aktif.pet && aktif.tunggangan === data.aktif.tunggangan) {
-      return ctx.reply('Itu nggak sedang dipakai.');
+      return ctx.reply(T('pet.tidak_dipakai'));
     }
     await db.rpg.ubah(botId, ctx.sender, { hewan_json: tulisPet(member, { aktif }) });
-    return ctx.reply('✅ Dilepas. Bonus kerja sekarang: *+' + bonusAktif({ hewan_json: tulisPet(member, { aktif }) }).bonus + '%*');
+    return ctx.reply(T('pet.lepas_sukses', { bonus: bonusAktif({ hewan_json: tulisPet(member, { aktif }) }).bonus }));
   }
 
   if (sub === 'kerja' || sub === 'work' || sub === 'cari') {
     const b = bonusAktif(member);
     if (!b.pet && !b.tung) {
-      return ctx.reply(`❌ Kamu belum pasang pet atau tunggangan.\n\nLiat toko: *${p}pet*\nBeli → pasang (*${p}pet pakai <id>*) → baru bisa kerja.`);
+      return ctx.reply(T('pet.kerja_belum_pasang', { p }));
     }
 
     const kiniMs = Date.now();
@@ -229,7 +264,11 @@ module.exports = async function petHandler(ctx) {
     if (sisa > 0) {
       const mnt = Math.floor(sisa / 60000);
       const dtk = Math.floor((sisa % 60000) / 1000);
-      return ctx.reply(`😴 *${b.pet ? b.pet.nama : b.tung.nama}* masih capek.\nSisa: *${mnt}m ${dtk}d*`);
+      return ctx.reply(T('pet.kerja_capek', {
+        nama: b.pet ? namaItem(b.pet, T) : namaItem(b.tung, T),
+        mnt,
+        dtk,
+      }));
     }
 
     const dasar = 400 + Math.floor(Math.random() * 401); // 400–800
@@ -249,18 +288,21 @@ module.exports = async function petHandler(ctx) {
     });
 
     if (!hasil.ok || !hasil.hasil) {
-      return ctx.reply('😴 Barusan kamu sudah kerja bareng pet. Coba lagi nanti ya.');
+      return ctx.reply(T('pet.kerja_cd'));
     }
 
     const info = hasil.hasil;
-    const naik = info.level > info.levelAwal ? `\n\n🎉 *LEVEL UP!* Level *${info.level}*` : '';
-    return ctx.reply(`🐾 *KERJA BARENG ${(b.pet?.nama || b.tung?.nama || 'PET').toUpperCase()}*\n\n` +
-      `💰 Dapat: *+${rupiah(uang)}* 🪙\n` +
-      `✨ XP: *+${xpGain}*\n` +
-      `📈 Bonus kerja: *+${b.bonus}%*` + naik +
-      `\n\n💰 Total money: *${rupiah(info.moneyAwal + uang)}* 🪙\n` +
-      `⏳ Kerja lagi: 30 menit`);
+    const naik = info.level > info.levelAwal ? T('pet.level_up', { level: info.level }) : '';
+    const namaKerja = (b.pet ? namaItem(b.pet, T) : b.tung ? namaItem(b.tung, T) : T('pet.nama_default')).toUpperCase();
+    return ctx.reply(T('pet.kerja_hasil', {
+      nama: namaKerja,
+      uang: rupiah(uang),
+      xp: xpGain,
+      bonus: b.bonus,
+      naik,
+      total: rupiah(info.moneyAwal + uang),
+    }));
   }
 
-  return ctx.reply(`Format:\n• *${p}pet* — toko\n• *${p}pet beli <id>* — beli\n• *${p}pet pakai <id>* — pasang\n• *${p}pet lepas <id>* — lepas\n• *${p}pet kandang* — isi kandang\n• *${p}pet kerja* — cari duit + XP (30 menit)`);
+  return ctx.reply(T('pet.format', { p }));
 };

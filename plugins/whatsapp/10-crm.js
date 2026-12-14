@@ -147,6 +147,7 @@ module.exports = async function crmHandler(ctx) {
   }
 
   const { reply, client, jid, botData } = ctx;
+  const T = typeof ctx.t === 'function' ? ctx.t : (k, v) => k;
   const p = botData.prefix ?? '';
   const { react } = ctx;   // destructure dulu: ctx.react bisa ke-clobber spread
 
@@ -160,7 +161,7 @@ module.exports = async function crmHandler(ctx) {
 
   const rawQuoted = getQuoted(ctx.msg?.message);
   if (!rawQuoted) {
-    await reply(`❌ Reply pesan yang mau di-copy dulu, lalu ketik *${p + ctx.command}*`);
+    await reply(T('crm.reply_dulu', { p: p + ctx.command }));
     return true;
   }
 
@@ -171,7 +172,7 @@ module.exports = async function crmHandler(ctx) {
   try {
     await client.message.send(jid, clean, { quote: ctx.msg });
   } catch (e) {
-    await reply(`❌ Gagal me-relay pesan ini: ${rapikanError(e)}`);
+    await reply(T('crm.gagal_relay', { err: rapikanError(e) }));
     return true;
   }
 

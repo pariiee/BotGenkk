@@ -49,6 +49,10 @@ const nomor = (jid) => String(jid || '').split('@')[0];
 const rupiah = (n) => Number(n || 0).toLocaleString('id-ID');
 
 /** Balas di chat asal; kalau ada `mentions`, pakai jalur yang bisa nge-tag. */
+function Tdari(ctx) {
+  return typeof (ctx && ctx.t) === 'function' ? ctx.t : (k, v) => k;
+}
+
 async function kirim(ctx, teks, mentions = []) {
   const footer = ctx.botData?.footer_text || '';
   const isi = footer ? `${teks}\n\n${footer}` : teks;
@@ -166,12 +170,12 @@ function bentukWajar(kata) {
  * katanya harus ada di kamus.
  * @returns {string|null} null kalau sah, atau alasan penolakan.
  */
-function kataSah(kata, sambung) {
-  if (!/^[a-z]{4,}$/.test(kata)) return 'minimal 4 huruf, tanpa spasi atau tanda';
-  if (!kata.startsWith(sambung)) return `harus diawali *${sambung.toUpperCase()}*`;
+function kataSah(kata, sambung, T) {
+  if (!/^[a-z]{4,}$/.test(kata)) return T('arena.min_4_letters_no_spaces');
+  if (!kata.startsWith(sambung)) return T('arena.must_start_with_x', { awalan: sambung.toUpperCase() });
   if (kamus().has(kata) || kamusGaul().has(kata)) return null;
   if (bentukWajar(kata)) return null;
-  return 'bukan kata yang dikenali (cek ejaan)';
+  return T('arena.not_recognized_word_check');
 }
 
 function daftarPemainSambung(sesi) {
@@ -179,10 +183,11 @@ function daftarPemainSambung(sesi) {
 }
 
 function mulaiSambung(ctx, kunci, sesi) {
+  const T = Tdari(ctx);
   if (sesi.timer) { clearTimeout(sesi.timer); sesi.timer = null; }
   if (sesi.pemain.length < 2) {
     bubar(kunci, sesi);
-    kirim(ctx, '❌ Sambung kata dibatalkan — butuh minimal 2 pemain.');
+    kirim(ctx, T('arena.word_chain_cancelled_needs'));
     return;
   }
 
@@ -195,16 +200,17 @@ function mulaiSambung(ctx, kunci, sesi) {
   const sambung = sambunganKata(sesi.kata);
   kirim(
     ctx,
-    `🔤 *SAMBUNG KATA — MULAI!*\n\nKata pembuka: *${sesi.kata}*\n\n` +
-    `Giliran @${nomor(sekarang)}: kirim kata yang diawali *${sambung.toUpperCase()}* ` +
-    `(min. 4 huruf, kata baku atau bahasa sehari-hari, nggak boleh yang sudah dipakai).\n` +
-    `⏱ ${WAKTU.GILIRAN / 1000} detik.`,
+    T('arena.word_chain_go_n', { kata: sesi.kata, }) +
+    T('arena.turn_mention_send_word', { mention: nomor(sekarang), awalan: sambung.toUpperCase(), }) +
+    T('arena.min_4_letters_standard') +
+    T('arena.detik_seconds', { detik: WAKTU.GILIRAN / 1000, }),
     [sekarang],
   );
   pasangTimerSambung(ctx, kunci, sesi);
 }
 
 function pasangTimerSambung(ctx, kunci, sesi) {
+  const T = Tdari(ctx);
   if (sesi.timer) clearTimeout(sesi.timer);
   sesi.deadline = Date.now() + WAKTU.GILIRAN;
   sesi.timer = setTimeout(() => {
@@ -221,12 +227,12 @@ function pasangTimerSambung(ctx, kunci, sesi) {
         ubahSaldo(ctx.botData.id, juara, HADIAH_SAMBUNG).catch(() => {});
         kirim(
           ctx,
-          `🏆 *SAMBUNG KATA SELESAI*\n\n@${nomor(gugur)} kehabisan waktu dan gugur.\n` +
-          `Juara: @${nomor(juara)} — hadiah *${rupiah(HADIAH_SAMBUNG)} money*.`,
+          T('arena.word_chain_finished_n', { mention: nomor(gugur), }) +
+          T('arena.winner_mention_prize_n', { mention: nomor(juara), n: rupiah(HADIAH_SAMBUNG), }),
           [gugur, juara],
         );
       } else {
-        kirim(ctx, '🏁 Sambung kata selesai tanpa juara.');
+        kirim(ctx, T('arena.word_chain_ended_with'));
       }
       return;
     }
@@ -235,9 +241,9 @@ function pasangTimerSambung(ctx, kunci, sesi) {
     const sambung = sambunganKata(sesi.kata);
     kirim(
       ctx,
-      `⏱ @${nomor(gugur)} kehabisan waktu — gugur.\n\n` +
-      `Giliran @${nomor(berikut)}: kata berawalan *${sambung.toUpperCase()}*. ` +
-      `Sisa pemain: ${sesi.pemain.length}.`,
+      T('arena.mention_ran_out_time', { mention: nomor(gugur), }) +
+      T('arena.turn_mention_word_starting', { mention: nomor(berikut), awalan: sambung.toUpperCase(), }) +
+      T('arena.players_left_pemain', { pemain: sesi.pemain.length, }),
       [gugur, berikut],
     );
     pasangTimerSambung(ctx, kunci, sesi);
@@ -245,6 +251,7 @@ function pasangTimerSambung(ctx, kunci, sesi) {
 }
 
 async function jawabSambung(ctx, kunci, sesi) {
+  const T = Tdari(ctx);
   const teks = String(ctx.body || '').trim().toLowerCase();
   const sambung = sambunganKata(sesi.kata);
   const siapa = sesi.pemain[sesi.giliran];
@@ -255,14 +262,14 @@ async function jawabSambung(ctx, kunci, sesi) {
 
   if (sesi.dipakai.has(teks)) {
     await ctx.react('❌');
-    await ctx.reply(`❌ *${teks}* sudah dipakai. Cari kata lain yang diawali *${sambung.toUpperCase()}*.`);
+    await ctx.reply(T('arena.teks_was_already_used', { teks: teks, awalan: sambung.toUpperCase(), }));
     return true;
   }
 
-  const salah = kataSah(teks, sambung);
+  const salah = kataSah(teks, sambung, T);
   if (salah) {
     await ctx.react('❌');
-    await ctx.reply(`❌ *${teks}* ditolak — ${salah}.\nWajib diawali *${sambung.toUpperCase()}*.`);
+    await ctx.reply(T('arena.teks_rejected_salah_nmust', { teks: teks, salah: salah, awalan: sambung.toUpperCase(), }));
     return true;
   }
 
@@ -276,14 +283,14 @@ async function jawabSambung(ctx, kunci, sesi) {
   if (berikut === siapa) {
     kirim(
       ctx,
-      `✅ *${teks}* diterima (${sesi.dipakai.size} kata).\nGiliran masih kamu — awali *${sambungBaru.toUpperCase()}*.`,
+      T('arena.teks_accepted_jumlah_words', { teks: teks, jumlah: sesi.dipakai.size, awalan: sambungBaru.toUpperCase(), }),
       [siapa],
     );
   } else {
     kirim(
       ctx,
-      `✅ *${teks}* diterima (${sesi.dipakai.size} kata).\n\n` +
-      `Giliran @${nomor(berikut)}: awali *${sambungBaru.toUpperCase()}*. ⏱ ${WAKTU.GILIRAN / 1000} detik.`,
+      T('arena.teks_accepted_jumlah_words2', { teks: teks, jumlah: sesi.dipakai.size, }) +
+      T('arena.turn_mention_start_with', { mention: nomor(berikut), awalan: sambungBaru.toUpperCase(), detik: WAKTU.GILIRAN / 1000, }),
       [berikut],
     );
   }
@@ -358,29 +365,30 @@ function ambilSoal(jumlah) {
   return hasil;
 }
 
-function teksSoal(sesi) {
+function teksSoal(sesi, T) {
   const s = sesi.soal[sesi.nomor];
   const opsi = s.o.map((t, i) => `${'ABCD'[i]}. ${t}`).join('\n');
   return (
-    `🎯 *KUIS 1v1* — soal ${sesi.nomor + 1}/${sesi.soal.length}\n` +
-    `@${nomor(sesi.pemain[0])} skor ${sesi.skor[0]} • @${nomor(sesi.pemain[1])} skor ${sesi.skor[1]}\n\n` +
+    T('arena.quiz_1v1_question_x', { x: sesi.nomor + 1, x2: sesi.soal.length, }) +
+    T('arena.x_score_x2_x3', { x: nomor(sesi.pemain[0]), x2: sesi.skor[0], x3: nomor(sesi.pemain[1]), x4: sesi.skor[1], }) +
     `*${s.q}*\n\n${opsi}\n\n` +
-    `Jawab *A/B/C/D* (tanpa titik). ⏱ ${WAKTU.SOAL / 1000} detik.`
+    T('arena.answer_b_c_d', { detik: WAKTU.SOAL / 1000, })
   );
 }
 
 function kirimSoal(ctx, kunci, sesi) {
+  const T = Tdari(ctx);
   if (sesi.timer) clearTimeout(sesi.timer);
   sesi.jawabSalah = new Set();
   sesi.timer = setTimeout(() => {
     sesi.timer = null;
     if (!SESI.has(kunci)) return;
     const benar = sesi.soal[sesi.nomor].o[sesi.soal[sesi.nomor].a];
-    kirim(ctx, `⏱ Waktu habis — jawabannya *${benar}*. Lanjut soal berikutnya...`);
+    kirim(ctx, T('arena.time_s_up_answer', { benar: benar, }));
     lanjutSoal(ctx, kunci, sesi);
   }, WAKTU.SOAL);
 
-  kirim(ctx, teksSoal(sesi), [...sesi.pemain]);
+  kirim(ctx, teksSoal(sesi, T), [...sesi.pemain]);
 }
 
 function lanjutSoal(ctx, kunci, sesi) {
@@ -395,6 +403,7 @@ function lanjutSoal(ctx, kunci, sesi) {
 }
 
 async function selesaiKuis(ctx, kunci, sesi) {
+  const T = Tdari(ctx);
   if (sesi.timer) { clearTimeout(sesi.timer); sesi.timer = null; }
   const [a, b] = sesi.pemain;
   const [sa, sb] = sesi.skor;
@@ -405,8 +414,8 @@ async function selesaiKuis(ctx, kunci, sesi) {
     await ubahSaldo(ctx.botData.id, b, HADIAH_KUIS_SERI);
     kirim(
       ctx,
-      `🏁 *KUIS SELESAI* — seri *${sa} : ${sb}*!\n` +
-      `Dua-duanya dapat ${rupiah(HADIAH_KUIS_SERI)} money.`,
+      T('arena.quiz_finished_draw_sa', { sa: sa, sb: sb, }) +
+      T('arena.you_both_get_n', { n: rupiah(HADIAH_KUIS_SERI), }),
       [a, b],
     );
     return;
@@ -417,14 +426,15 @@ async function selesaiKuis(ctx, kunci, sesi) {
   await ubahSaldo(ctx.botData.id, juara, HADIAH_KUIS);
   kirim(
     ctx,
-    `🏆 *KUIS SELESAI* — ${sa} : ${sb}\n` +
-    `Juara: @${nomor(juara)} (+${rupiah(HADIAH_KUIS)} money).\n` +
-    `@${nomor(kalah)}, main lagi kapan-kapan.`,
+    T('arena.quiz_finished_sa_sb', { sa: sa, sb: sb, }) +
+    T('arena.winner_mention_n_money', { mention: nomor(juara), n: rupiah(HADIAH_KUIS), }) +
+    T('arena.x_play_again_anytime', { x: nomor(kalah), }),
     [juara, kalah],
   );
 }
 
 async function jawabKuis(ctx, kunci, sesi) {
+  const T = Tdari(ctx);
   const teks = String(ctx.body || '').trim().toUpperCase();
   const pilih = 'ABCD'.indexOf(teks[0]);
   if (pilih < 0) return false;
@@ -437,11 +447,11 @@ async function jawabKuis(ctx, kunci, sesi) {
   if (pilih !== s.a) {
     sesi.jawabSalah.add(idx);
     await ctx.react('❌');
-    await kirim(ctx, `❌ @${nomor(ctx.sender)} salah di soal ini. Lawan masih bisa jawab.`, [ctx.sender]);
+    await kirim(ctx, T('arena.mention_got_this_one', { mention: nomor(ctx.sender), }), [ctx.sender]);
     if (sesi.jawabSalah.size >= sesi.pemain.length) {
       if (sesi.timer) clearTimeout(sesi.timer);
       sesi.timer = null;
-      kirim(ctx, `Dua-duanya salah — jawabannya *${s.o[s.a]}*. Lanjut...`);
+      kirim(ctx, T('arena.you_both_got_wrong', { x: s.o[s.a], }));
       lanjutSoal(ctx, kunci, sesi);
     }
     return true;
@@ -452,8 +462,8 @@ async function jawabKuis(ctx, kunci, sesi) {
   await ctx.react('🎯');
   kirim(
     ctx,
-    `🎯 @${nomor(ctx.sender)} benar! *${s.o[s.a]}*\n` +
-    `Skor: ${sesi.skor[0]} : ${sesi.skor[1]}`,
+    T('arena.mention_correct_x_n', { mention: nomor(ctx.sender), x: s.o[s.a], }) +
+    T('arena.score_x_y', { x: sesi.skor[0], y: sesi.skor[1] }),
     [sesi.pemain[idx]],
   );
   lanjutSoal(ctx, kunci, sesi);
@@ -570,26 +580,27 @@ function ambilAntonim(n) {
   return hasil;
 }
 
-function teksSoalAntonim(sesi) {
+function teksSoalAntonim(sesi, T) {
   const s = sesi.soal[sesi.nomor];
   return (
-    `🔀 *TEBAK ANTONIM* — soal ${sesi.nomor + 1}/${sesi.soal.length}\n\n` +
-    `Lawan kata (antonim) dari *${s.t.toUpperCase()}*?\n\n` +
-    `Jawab langsung di grup, siapa cepat dia dapat +${HADIAH_ANTONIM.poin} money.\n` +
-    `⏱ ${WAKTU.ANTONIM / 1000} detik.`
+    T('arena.antonym_challenge_question_x', { x: sesi.nomor + 1, x2: sesi.soal.length, }) +
+    T('arena.what_s_opposite_antonym', { awalan: s.t.toUpperCase(), }) +
+    T('arena.answer_right_here_group', { x: HADIAH_ANTONIM.poin, }) +
+    T('arena.detik_simple', { detik: WAKTU.ANTONIM / 1000 })
   );
 }
 
 function kirimSoalAntonim(ctx, kunci, sesi) {
+  const T = Tdari(ctx);
   if (sesi.timer) clearTimeout(sesi.timer);
   sesi.timer = setTimeout(() => {
     sesi.timer = null;
     if (!SESI.has(kunci)) return;
     const s = sesi.soal[sesi.nomor];
-    kirim(ctx, `⏱ Waktu habis — jawabannya *${jawabanAntonim(s)[0]}*. Lanjut...`);
+    kirim(ctx, T('arena.time_s_up_answer2', { x: jawabanAntonim(s)[0], }));
     lanjutAntonim(ctx, kunci, sesi);
   }, WAKTU.ANTONIM);
-  kirim(ctx, teksSoalAntonim(sesi));
+  kirim(ctx, teksSoalAntonim(sesi, T));
 }
 
 function lanjutAntonim(ctx, kunci, sesi) {
@@ -601,12 +612,13 @@ function lanjutAntonim(ctx, kunci, sesi) {
 }
 
 async function selesaiAntonim(ctx, kunci, sesi) {
+  const T = Tdari(ctx);
   if (sesi.timer) { clearTimeout(sesi.timer); sesi.timer = null; }
   const urut = [...sesi.skor.entries()].sort((a, b) => b[1] - a[1]);
   bubar(kunci, sesi);
 
   if (!urut.length) {
-    kirim(ctx, '🏁 *TEBAK ANTONIM* selesai — belum ada yang benar. Coba lagi ya.');
+    kirim(ctx, T('arena.antonym_challenge_finished_nobody'));
     return;
   }
 
@@ -620,14 +632,15 @@ async function selesaiAntonim(ctx, kunci, sesi) {
   const daftar = juara.map((jid) => `@${nomor(jid)}`).join(', ');
   kirim(
     ctx,
-    `🏆 *TEBAK ANTONIM* selesai!\n` +
-    `Juara: ${daftar} — ${poin} benar.\n` +
-    `Hadiah: +${rupiah(HADIAH_ANTONIM.juara)} money, +${HADIAH_ANTONIM.xp} XP tiap juara.`,
+    T('arena.antonym_challenge_finished_n') +
+    T('arena.winners_daftar_poin_correct', { daftar: daftar, poin: poin, }) +
+    T('arena.prize_n_money_x', { n: rupiah(HADIAH_ANTONIM.juara), x: HADIAH_ANTONIM.xp, }),
     juara,
   );
 }
 
 async function jawabAntonim(ctx, kunci, sesi) {
+  const T = Tdari(ctx);
   const teks = bersihKata(ctx.body);
   if (!teks) return false;
   const s = sesi.soal[sesi.nomor];
@@ -639,7 +652,7 @@ async function jawabAntonim(ctx, kunci, sesi) {
   try { await ctx.react('✅'); } catch { /* non-critical */ }
   kirim(
     ctx,
-    `✅ @${nomor(ctx.sender)} benar! *${jawabanAntonim(s)[0]}* (+${rupiah(HADIAH_ANTONIM.poin)} money).`,
+    T('arena.mention_correct_x_n2', { mention: nomor(ctx.sender), x: jawabanAntonim(s)[0], n: rupiah(HADIAH_ANTONIM.poin), }),
     [ctx.sender],
   );
   lanjutAntonim(ctx, kunci, sesi);
@@ -665,6 +678,7 @@ function hasilSuit(a, b) {
 }
 
 async function selesaikanSuit(ctx, kunci, sesi, alasan) {
+  const T = Tdari(ctx);
   if (sesi.timer) { clearTimeout(sesi.timer); sesi.timer = null; }
   const tujuan = sesi.jid || ctx.jid;   // hasil selalu di grup asal tantangan
   const [a, b] = sesi.pemain;
@@ -674,7 +688,7 @@ async function selesaikanSuit(ctx, kunci, sesi, alasan) {
 
   if (!pa && !pb) {
     tutup();
-    kirimJid(ctx, tujuan, `⌛ ${alasan}\nSuit dibatalkan, nggak ada yang memilih.`);
+    kirimJid(ctx, tujuan, T('arena.alasan_nsuit_cancelled_nobody', { alasan: alasan, }));
     return;
   }
 
@@ -688,8 +702,8 @@ async function selesaikanSuit(ctx, kunci, sesi, alasan) {
       ctx,
       tujuan,
       `⚔️ *SUIT* — ${alasan || 'batas waktu'}\n\n` +
-      `@${nomor(yangPilih)} udah pilih, tapi @${nomor(yangDiem)} nggak jawab.\n` +
-      `💤 Dibatalkan — saldo dua-duanya *aman*, nggak ada money yang dipotong.`,
+      T('arena.mention_already_picked_but', { mention: nomor(yangPilih), mention2: nomor(yangDiem), }) +
+      T('arena.cancelled_both_balances_are'),
       [yangPilih, yangDiem],
     );
     return;
@@ -701,8 +715,8 @@ async function selesaikanSuit(ctx, kunci, sesi, alasan) {
       kirimJid(
         ctx,
         tujuan,
-        `⚔️ *SUIT* — @${nomor(a)} ${PILIHAN[pa]} ${pa}  vs  ${PILIHAN[pb]} ${pb} @${nomor(b)}\n\n` +
-        `Seri! Taruhan dikembalikan, nggak ada yang hilang.`,
+        T('arena.suit_pa_x_pa2', { pa: nomor(a), x: PILIHAN[pa], pa2: pa, x2: PILIHAN[pb], pb: pb, pb2: nomor(b), }) +
+        T('arena.draw_bet_refunded_nobody'),
         [a, b],
       );
       return;
@@ -716,22 +730,22 @@ async function selesaikanSuit(ctx, kunci, sesi, alasan) {
     const potong = await ubahSaldo(ctx.botData.id, kalah, -sesi.taruhan);
     if (potong?.ok) {
       await ubahSaldo(ctx.botData.id, juara, sesi.taruhan);
-      catatan = `\n💰 @${nomor(juara)} +${rupiah(sesi.taruhan)} • @${nomor(kalah)} −${rupiah(sesi.taruhan)}`;
+      catatan = T('arena.n_mention_n_x', { mention: nomor(juara), n: rupiah(sesi.taruhan), x: nomor(kalah), n2: rupiah(sesi.taruhan), });
     } else {
-      catatan = `\n⚠️ Saldo @${nomor(kalah)} nggak cukup, taruhan dilewati (menang tanpa hadiah).`;
+      catatan = T('arena.n_x_doesn_t', { x: nomor(kalah), });
     }
   }
 
   const barisPilihan =
-    `@${nomor(a)}: ${pa ? `${PILIHAN[pa]} ${pa}` : '— nggak memilih'}\n` +
-    `@${nomor(b)}: ${pb ? `${PILIHAN[pb]} ${pb}` : '— nggak memilih'}`;
+    `@${nomor(a)}: ${pa ? `${PILIHAN[pa]} ${pa}` : T('arena.no_pick')}\n` +
+    `@${nomor(b)}: ${pb ? `${PILIHAN[pb]} ${pb}` : T('arena.no_pick')}`;
 
   tutup();
   kirimJid(
     ctx,
     tujuan,
     `⚔️ *SUIT*${alasan ? ` (${alasan})` : ''}\n\n${barisPilihan}\n\n` +
-    `🏆 Pemenang: @${nomor(juara)}${catatan}`,
+    T('arena.winner_mention_catatan', { mention: nomor(juara), catatan: catatan, }),
     [a, b, juara],
   );
 }
@@ -762,11 +776,11 @@ async function kasihHadiah(ctx, jid, hadiah) {
   return { okMoney, okXp };
 }
 
-function teksHadiah(h, hadiah) {
+function teksHadiah(h, hadiah, T) {
   const bagian = [];
-  if (h.okMoney) bagian.push(`💰 +${hadiah.money} money`);
-  if (h.okXp) bagian.push(`✨ +${hadiah.xp} XP`);
-  if (!bagian.length) return `⚠️ Hadiah nggak terkirim (akun belum terdaftar).`;
+  if (h.okMoney) bagian.push(T('arena.x_money', { x: hadiah.money, }));
+  if (h.okXp) bagian.push(T('arena.x_xp', { x: hadiah.xp, }));
+  if (!bagian.length) return T('arena.prize_not_delivered_account');
   return bagian.join(' • ');
 }
 
@@ -791,20 +805,21 @@ function juaraTtt(papan) {
 
 const penuhTtt = (papan) => papan.every((v) => v);
 
-function teksTtt(sesi, catatan) {
+function teksTtt(sesi, catatan, T) {
   const [a, b] = sesi.pemain;
   const simbol = ['X', 'O'];
   const giliran = sesi.giliran;
   return (
     `🎮 *TIC TAC TOE*\n` +
-    `❌ ${sesi.nama?.[nomor(a)] || nomor(a)}   ⭕ ${sesi.nama?.[nomor(b)] || nomor(b)}\n` +
+    T('arena.x_x2_n', { x: sesi.nama?.[nomor(a)] || nomor(a), x2: sesi.nama?.[nomor(b)] || nomor(b), }) +
     papanTtt(sesi.papan) + '\n\n' +
     (catatan ? `${catatan}\n` : '') +
-    `Giliran: ${TAMPIL[simbol[giliran]]} @${nomor(sesi.pemain[giliran])} — ketik nomor *1-9*.`
+    T('arena.turn_x_mention_type', { x: TAMPIL[simbol[giliran]], mention: nomor(sesi.pemain[giliran]), })
   );
 }
 
 function pasangTimerTtt(ctx, kunci, sesi) {
+  const T = Tdari(ctx);
   if (sesi.timer) clearTimeout(sesi.timer);
   sesi.timer = setTimeout(async () => {
     sesi.timer = null;
@@ -820,9 +835,9 @@ function pasangTimerTtt(ctx, kunci, sesi) {
       kirimJid(
         ctx,
         sesi.jid,
-        `⌛ @${nomor(siapa)} dua kali kehabisan waktu — dianggap kalah.\n` +
-        `🏆 Pemenang: @${nomor(lawan)}\n` +
-        teksHadiah(dapat, HADIAH_TTT_MENANG),
+        T('arena.mention_timed_out_twice', { mention: nomor(siapa), }) +
+        T('arena.winner_mention_n_n', { mention: nomor(lawan), }) +
+        teksHadiah(dapat, HADIAH_TTT_MENANG, T),
         [lawan],
       );
       return;
@@ -832,7 +847,7 @@ function pasangTimerTtt(ctx, kunci, sesi) {
     kirimJid(
       ctx,
       sesi.jid,
-      teksTtt(sesi, `⌛ @${nomor(siapa)} kehabisan waktu, giliran dilewati.`),
+      teksTtt(sesi, T('arena.mention_timed_out_turn', { mention: nomor(siapa), })),
       [...sesi.pemain],
     );
     pasangTimerTtt(ctx, kunci, sesi);
@@ -840,17 +855,18 @@ function pasangTimerTtt(ctx, kunci, sesi) {
 }
 
 async function langkahTtt(ctx, kunci, sesi, nomorSel) {
+  const T = Tdari(ctx);
   const siapa = sesi.pemain[sesi.giliran];
   const simbol = sesi.giliran === 0 ? 'X' : 'O';
   const idx = Number(nomorSel) - 1;
 
   if (!Number.isInteger(idx) || idx < 0 || idx > 8) {
-    await ctx.reply('Nomornya 1 sampai 9 ya.');
+    await ctx.reply(T('arena.pick_number_from_1'));
     return true;
   }
   if (sesi.papan[idx]) {
     await ctx.react('❌');
-    await ctx.reply(`Kotak ${idx + 1} sudah diisi. Pilih yang kosong.`);
+    await ctx.reply(T('arena.cell_x_taken_pick', { x: idx + 1, }));
     return true;
   }
 
@@ -868,9 +884,9 @@ async function langkahTtt(ctx, kunci, sesi, nomorSel) {
     kirimJid(
       ctx,
       sesi.jid,
-      `🎮 *TIC TAC TOE*\n${papanAkhir}\n\n` +
-      `🏆 ${TAMPIL[simbol]} @${nomor(menang)} menang!\n` +
-      teksHadiah(dapat, HADIAH_TTT_MENANG),
+      T('arena.tic_tac_toe_n', { papanakhir: papanAkhir, }) +
+      T('arena.x_mention_wins_n', { x: TAMPIL[simbol], mention: nomor(menang), }) +
+      teksHadiah(dapat, HADIAH_TTT_MENANG, T),
       [menang],
     );
     return true;
@@ -885,8 +901,8 @@ async function langkahTtt(ctx, kunci, sesi, nomorSel) {
     kirimJid(
       ctx,
       sesi.jid,
-      `🎮 *TIC TAC TOE*\n${papanAkhir}\n\n🤝 Seri! Papan penuh.\n` +
-      `💰 Masing-masing dapat +${HADIAH_TTT_SERI.money} money.`,
+      T('arena.tic_tac_toe_n2', { papanakhir: papanAkhir, }) +
+      T('arena.you_each_get_x', { x: HADIAH_TTT_SERI.money, }),
       [],
     );
     return true;
@@ -894,12 +910,13 @@ async function langkahTtt(ctx, kunci, sesi, nomorSel) {
 
   sesi.giliran = 1 - sesi.giliran;
   await ctx.react('✅');
-  kirimJid(ctx, sesi.jid, teksTtt(sesi), [sesi.pemain[sesi.giliran]]);
+  kirimJid(ctx, sesi.jid, teksTtt(sesi, null, T), [sesi.pemain[sesi.giliran]]);
   pasangTimerTtt(ctx, kunci, sesi);
   return true;
 }
 
 async function mulaiTtt(ctx, kunci, sesi) {
+  const T = Tdari(ctx);
   sesi.fase = 'main';
   sesi.papan = Array(9).fill(null);
   sesi.giliran = 0;
@@ -908,7 +925,7 @@ async function mulaiTtt(ctx, kunci, sesi) {
   await kirimJid(
     ctx,
     sesi.jid,
-    teksTtt(sesi),
+    teksTtt(sesi, null, T),
     [sesi.pemain[sesi.giliran]],
   );
   pasangTimerTtt(ctx, kunci, sesi);
@@ -917,6 +934,7 @@ async function mulaiTtt(ctx, kunci, sesi) {
 // ─── Handler utama ───────────────────────────────────────────────────────────
 module.exports = async function arenaHandler(ctx) {
   const { isGroup, isCmd, command, sender } = ctx;
+  const T = Tdari(ctx);
   const kunci = kunciGrup(ctx);
   const sesi = SESI.get(kunci);
   // Satu grup bisa dilayani beberapa bot. Yang menjalankan sesi cuma bot
@@ -937,13 +955,13 @@ module.exports = async function arenaHandler(ctx) {
     if (isCmd && !CMD_PILIH.has(command)) return false;
     const pilihan = bacaPilihan(isCmd ? ctx.args[0] : ctx.body);
     if (!pilihan) {
-      await dm(ctx, sender, 'Pilih salah satu: *batu*, *gunting*, atau *kertas*.');
+      await dm(ctx, sender, T('arena.pick_one_rock_scissors'));
       return true;
     }
     const { sesi: sesiSuit } = tunggu;
     sesiSuit.pilih[sender] = pilihan;
     SUIT_TUNGGU.delete(`${ctx.botData.id}:${sender}`);
-    await dm(ctx, sender, `✅ Pilihan kamu tersimpan: ${PILIHAN[pilihan]} ${pilihan}. Tunggu lawan ya.`);
+    await dm(ctx, sender, T('arena.your_pick_saved_x', { x: PILIHAN[pilihan], pilihan: pilihan, }));
 
     if (sesiSuit.pemain.every((p) => sesiSuit.pilih[p])) {
       await selesaikanSuit(ctx, sesiSuit.jid, sesiSuit, null);
@@ -972,35 +990,35 @@ module.exports = async function arenaHandler(ctx) {
 
   // ── .sambung — buka lobi, gabung, mulai, stop (semua lewat satu perintah) ──
   if (CMD_SAMBUNG.has(command)) {
-    if (!isGroup) { await ctx.reply('❌ Sambung kata dimainkan di grup, bukan japri.'); return true; }
+    if (!isGroup) { await ctx.reply(T('arena.word_chain_played_group')); return true; }
 
     const sub = String(ctx.args[0] || '').toLowerCase();
 
     if (sesi) {
-      if (sesi.game !== 'sambung') { await ctx.reply(`⚠️ Masih ada game *${sesi.game}* jalan di grup ini.`); return true; }
+      if (sesi.game !== 'sambung') { await ctx.reply(T('arena.game_x_still_running', { x: sesi.game, })); return true; }
 
       if (sub === 'stop') {
-        if (sesi.host !== sender) { await ctx.reply('❌ Yang bisa menghentikan cuma host.'); return true; }
+        if (sesi.host !== sender) { await ctx.reply(T('arena.only_host_can_stop')); return true; }
         bubar(kunci, sesi);
-        await ctx.reply('✅ Sambung kata dihentikan.');
+        await ctx.reply(T('arena.word_chain_stopped'));
         return true;
       }
 
       if (sub === 'mulai') {
-        if (sesi.host !== sender) { await ctx.reply('❌ Yang bisa mulai cuma host.'); return true; }
-        if (sesi.mulai) { await ctx.reply('Game-nya sudah jalan kok.'); return true; }
+        if (sesi.host !== sender) { await ctx.reply(T('arena.only_host_can_start')); return true; }
+        if (sesi.mulai) { await ctx.reply(T('arena.game_already_running')); return true; }
         mulaiSambung(ctx, kunci, sesi);
         return true;
       }
 
-      if (sesi.mulai) { await ctx.reply('⚠️ Game sudah jalan. Tunggu ronde berikutnya ya.'); return true; }
-      if (sesi.pemain.includes(sender)) { await ctx.reply('Kamu sudah terdaftar.'); return true; }
+      if (sesi.mulai) { await ctx.reply(T('arena.game_already_running_wait')); return true; }
+      if (sesi.pemain.includes(sender)) { await ctx.reply(T('arena.you_re_already_registered')); return true; }
 
       sesi.pemain.push(sender);
       await kirim(
         ctx,
-        `✅ @${nomor(sender)} gabung (${sesi.pemain.length} pemain).\n\n${daftarPemainSambung(sesi)}\n\n` +
-        `Host ketik *${ctx.prefix}sambung mulai* buat memulai.`,
+        T('arena.mention_joined_pemain_players', { mention: nomor(sender), pemain: sesi.pemain.length, x: daftarPemainSambung(sesi), }) +
+        T('arena.host_type_p_sambung', { p: ctx.prefix, }),
         [...sesi.pemain],
       );
       return true;
@@ -1026,12 +1044,12 @@ module.exports = async function arenaHandler(ctx) {
 
     await kirim(
       ctx,
-      `🔤 *SAMBUNG KATA* — lobi dibuka!\n\n` +
-      `Host: @${nomor(sender)}\n` +
-      `Peserta lain: ketik *${ctx.prefix}sambung* buat gabung (boleh banyak, minimal 2).\n` +
-      `Host: *${ctx.prefix}sambung mulai* buat gas, *${ctx.prefix}sambung stop* buat batalin.\n\n` +
-      `Aturan: sambung 2 huruf terakhir jadi awalan kata berikutnya, kata baku / bahasa sehari-hari, nggak boleh ngulang.\n\n` +
-      `⏱ Mulai otomatis dalam ${WAKTU.LOBI / 1000} detik.`,
+      T('arena.word_chain_lobby_open') +
+      T('arena.host_mention_n', { mention: nomor(sender), }) +
+      T('arena.others_type_p_sambung', { p: ctx.prefix, }) +
+      T('arena.host_p_sambung_mulai', { p: ctx.prefix, p2: ctx.prefix, }) +
+      T('arena.rules_chain_last_2') +
+      T('arena.starts_automatically_detik_seconds', { detik: WAKTU.LOBI / 1000, }),
       [sender],
     );
     return true;
@@ -1039,21 +1057,21 @@ module.exports = async function arenaHandler(ctx) {
 
   // ── .kuis @lawan ──────────────────────────────────────────────────────────
   if (CMD_KUIS.has(command)) {
-    if (!isGroup) { await ctx.reply('❌ Kuis 1v1 dimainkan di grup.'); return true; }
+    if (!isGroup) { await ctx.reply(T('arena.quiz_1v1_played_group')); return true; }
     if (sesi && String(ctx.args[0] || '').toLowerCase() === 'stop') {
-      if (sesi.host !== sender) { await ctx.reply('❌ Yang bisa menghentikan cuma host.'); return true; }
+      if (sesi.host !== sender) { await ctx.reply(T('arena.only_host_can_stop2')); return true; }
       bubar(kunci, sesi);
-      await ctx.reply(`✅ Game *${sesi.game}* dihentikan.`);
+      await ctx.reply(T('arena.game_x_stopped', { x: sesi.game }));
       return true;
     }
-    if (sesi) { await ctx.reply(`⚠️ Masih ada game *${sesi.game}* jalan di grup ini.`); return true; }
+    if (sesi) { await ctx.reply(T('arena.game_x_still_running2', { x: sesi.game, })); return true; }
 
     const lawan = ctx.mentioned[0];
     if (!lawan) {
-      await ctx.reply(`Cara pakai: *${ctx.prefix}kuis @lawan*\nContoh: ${ctx.prefix}kuis @budi`);
+      await ctx.reply(T('arena.usage_p_kuis_opponent', { p: ctx.prefix, p2: ctx.prefix, }));
       return true;
     }
-    if (lawan === sender) { await ctx.reply('❌ Nggak bisa lawan diri sendiri.'); return true; }
+    if (lawan === sender) { await ctx.reply(T('arena.you_can_t_challenge')); return true; }
 
     const baru = {
       game: 'kuis',
@@ -1070,9 +1088,9 @@ module.exports = async function arenaHandler(ctx) {
     SESI.set(kunci, baru);
     await kirim(
       ctx,
-      `🎯 *KUIS 1v1*\n@${nomor(sender)} vs @${nomor(lawan)}\n\n` +
-      `5 soal, siapa cepat dia dapat poin. Yang menang bawa ${rupiah(HADIAH_KUIS)} money.\n` +
-      `Jawab dengan huruf *A/B/C/D* langsung di grup.`,
+      T('arena.quiz_1v1_n_mention', { mention: nomor(sender), mention2: nomor(lawan), }) +
+      T('arena.5_questions_fastest_answer', { n: rupiah(HADIAH_KUIS), }) +
+      T('arena.answer_with_b_c'),
       [sender, lawan],
     );
     setTimeout(() => {
@@ -1083,21 +1101,21 @@ module.exports = async function arenaHandler(ctx) {
 
   // ── .antonim — tebak lawan kata, siapa pun di grup boleh jawab ───────────
   if (CMD_ANTONIM.has(command)) {
-    if (!isGroup) { await ctx.reply('❌ Tebak antonim dimainkan di grup, bukan japri.'); return true; }
+    if (!isGroup) { await ctx.reply(T('arena.antonym_challenge_played_group')); return true; }
     const sub = String(ctx.args[0] || '').toLowerCase();
 
     if (sesi) {
       if (sesi.game === 'antonim' && sub === 'stop') {
-        if (sesi.host !== sender) { await ctx.reply('❌ Yang bisa menghentikan cuma host.'); return true; }
+        if (sesi.host !== sender) { await ctx.reply(T('arena.only_host_can_stop3')); return true; }
         bubar(kunci, sesi);
-        await ctx.reply('✅ Tebak antonim dihentikan.');
+        await ctx.reply(T('arena.antonym_stopped'));
         return true;
       }
       if (sesi.game === 'antonim') {
-        await ctx.reply('⚠️ Tebak antonim sedang jalan — jawab langsung di grup (atau host ketik *' + ctx.prefix + 'antonim stop*).');
+        await ctx.reply(T('arena.antonym_running_answer_in_group', { p: ctx.prefix }));
         return true;
       }
-      await ctx.reply(`⚠️ Masih ada game *${sesi.game}* jalan di grup ini.`);
+      await ctx.reply(T('arena.game_x_still_running3', { x: sesi.game, }));
       return true;
     }
 
@@ -1114,9 +1132,9 @@ module.exports = async function arenaHandler(ctx) {
     SESI.set(kunci, baru);
     await kirim(
       ctx,
-      `🔀 *TEBAK ANTONIM* — 5 soal lawan kata.\n` +
-      `Siapa pun boleh jawab, yang paling cepat dia dapat.\n` +
-      `Host bisa hentikan dengan *${ctx.prefix}antonim stop*.`,
+      T('arena.antonym_challenge_5_opposite') +
+      T('arena.anyone_can_answer_fastest') +
+      T('arena.host_can_stop_with', { p: ctx.prefix, }),
     );
     setTimeout(() => {
       if (SESI.get(kunci) === baru) kirimSoalAntonim(ctx, kunci, baru);
@@ -1126,24 +1144,24 @@ module.exports = async function arenaHandler(ctx) {
 
   // ── .suit [taruhan] @lawan ────────────────────────────────────────────────
   if (CMD_SUIT.has(command)) {
-    if (!isGroup) { await ctx.reply('❌ Suit dimainkan di grup (pilihannya lewat DM bot).'); return true; }
+    if (!isGroup) { await ctx.reply(T('arena.suit_played_group_picks')); return true; }
     if (sesi && String(ctx.args[0] || '').toLowerCase() === 'stop') {
-      if (sesi.host !== sender) { await ctx.reply('❌ Yang bisa menghentikan cuma host.'); return true; }
+      if (sesi.host !== sender) { await ctx.reply(T('arena.only_host_can_stop4')); return true; }
       bubar(kunci, sesi);
-      await ctx.reply(`✅ Game *${sesi.game}* dihentikan.`);
+      await ctx.reply(T('arena.game_x_stopped', { x: sesi.game }));
       return true;
     }
-    if (sesi) { await ctx.reply(`⚠️ Masih ada game *${sesi.game}* jalan di grup ini.`); return true; }
+    if (sesi) { await ctx.reply(T('arena.game_x_still_running4', { x: sesi.game, })); return true; }
 
     const lawan = ctx.mentioned[0];
     if (!lawan) {
       await ctx.reply(
-        `Cara pakai: *${ctx.prefix}suit @lawan* atau *${ctx.prefix}suit 100 @lawan*\n` +
-        `Taruhan default ${TARUHAN_DEFAULT} money. Pilihan diambil lewat DM bot biar rahasia.`,
+        T('arena.usage_p_suit_opponent', { p: ctx.prefix, p2: ctx.prefix, }) +
+        T('arena.default_bet_taruhan_de', { taruhan_de: TARUHAN_DEFAULT, }),
       );
       return true;
     }
-    if (lawan === sender) { await ctx.reply('❌ Nggak bisa lawan diri sendiri.'); return true; }
+    if (lawan === sender) { await ctx.reply(T('arena.you_can_t_challenge2')); return true; }
 
     const angka = ctx.args.map((a) => Number(String(a).replace(/[^\d]/g, ''))).find((n) => Number.isFinite(n) && n > 0);
     const taruhan = angka !== undefined ? angka : TARUHAN_DEFAULT;
@@ -1153,9 +1171,9 @@ module.exports = async function arenaHandler(ctx) {
       if (sa < taruhan || sb < taruhan) {
         await kirim(
           ctx,
-          `❌ Taruhan *${rupiah(taruhan)} money* — saldo kurang.\n` +
-          `@${nomor(sender)}: ${rupiah(sa)} • @${nomor(lawan)}: ${rupiah(sb)}\n` +
-          `Turunkan taruhannya atau main tanpa taruhan (${ctx.prefix}suit 1 @lawan tetap dihitung).`,
+          T('arena.bet_n_money_not', { n: rupiah(taruhan), }) +
+          T('arena.mention_n_mention2_n2', { mention: nomor(sender), n: rupiah(sa), mention2: nomor(lawan), n2: rupiah(sb), }) +
+          T('arena.lower_bet_or_play', { p: ctx.prefix, }),
           [sender, lawan],
         );
         return true;
@@ -1177,25 +1195,25 @@ module.exports = async function arenaHandler(ctx) {
     SUIT_TUNGGU.set(`${ctx.botData.id}:${lawan}`, { sesi: baru });
 
     const instruksi =
-      `⚔️ *SUIT — pilih diam-diam*\n\n` +
-      `Pilih salah satu, balas di chat ini (boleh juga .pilih batu):\n` +
+      T('arena.suit_pick_secret_n') +
+      T('arena.pick_one_reply_this') +
       `• batu 🪨\n• gunting ✂️\n• kertas 📄\n\n` +
-      `⏱ ${WAKTU.SUIT / 1000} detik. Pilihan kamu nggak akan dikirim ke grup.`;
+      T('arena.detik_seconds_your_pick', { detik: WAKTU.SUIT / 1000, });
 
     await dm(ctx, sender, instruksi);
-    await dm(ctx, lawan, `Kamu ditantang suit oleh @${nomor(sender)}.\n\n${instruksi}`);
+    await dm(ctx, lawan, T('arena.you_were_challenged_suit', { mention: nomor(sender), instruksi: instruksi, }));
 
     baru.timer = setTimeout(() => {
       baru.timer = null;
-      if (SESI.get(kunci) === baru) selesaikanSuit(ctx, kunci, baru, 'waktu habis');
+      if (SESI.get(kunci) === baru) selesaikanSuit(ctx, kunci, baru, T('arena.time_up'));
     }, WAKTU.SUIT);
 
     await kirim(
       ctx,
-      `⚔️ *SUIT* — @${nomor(sender)} menantang @${nomor(lawan)}\n` +
-      `Taruhan: *${taruhan > 0 ? `${rupiah(taruhan)} money` : 'tanpa taruhan'}*\n\n` +
-      `Cek DM bot ya, pilih *batu / gunting / kertas* di sana (rahasia).\n` +
-      `⏱ ${WAKTU.SUIT / 1000} detik.`,
+      T('arena.suit_mention_challenges_mention2', { mention: nomor(sender), mention2: nomor(lawan), }) +
+      T('arena.bet_label', { x: taruhan > 0 ? `${rupiah(taruhan)} money` : T('arena.no_bet') }) + '\n\n' +
+      T('arena.check_bot_dm_pick') +
+      T('arena.detik_simple', { detik: WAKTU.SUIT / 1000 }),
       [sender, lawan],
     );
     return true;
@@ -1204,19 +1222,19 @@ module.exports = async function arenaHandler(ctx) {
 
   // ── .ttt — lobi terbuka, yang mau ikut ketik .ttt lagi ────────────────────
   if (CMD_TTT.has(command)) {
-    if (!isGroup) { await ctx.reply('❌ Tic tac toe dimainkan di grup.'); return true; }
+    if (!isGroup) { await ctx.reply(T('arena.tic_tac_toe_played')); return true; }
     const sub = String(ctx.args[0] || '').toLowerCase();
 
     if (sesi && sesi.game === 'ttt') {
       if (sub === 'stop' || sub === 'batal' || sub === 'end') {
-        if (sesi.host !== sender) { await ctx.reply('❌ Yang bisa membatalkan cuma host.'); return true; }
+        if (sesi.host !== sender) { await ctx.reply(T('arena.only_host_can_cancel')); return true; }
         if (sesi.timer) clearTimeout(sesi.timer);
         bubar(kunci, sesi);
-        await ctx.reply('✅ Tic tac toe dibatalkan.');
+        await ctx.reply(T('arena.tic_tac_toe_cancelled'));
         return true;
       }
       if (sesi.fase === 'lobi') {
-        if (sesi.pemain.some(x=> nomor(x)===nomor(sender))) { await ctx.reply('⏳ Kamu sudah di lobi, tunggu lawan masuk ya.'); return true; }
+        if (sesi.pemain.some(x=> nomor(x)===nomor(sender))) { await ctx.reply(T('arena.you_re_already_lobby')); return true; }
         // pemain kedua masuk -> langsung mulai
         if (sesi.timer) clearTimeout(sesi.timer);
         sesi.pemain.push(sender);
@@ -1227,26 +1245,26 @@ module.exports = async function arenaHandler(ctx) {
         sesi.papan = Array(9).fill(null);
         sesi.giliran = 0;
         sesi.lewat = {};
-        await kirim(ctx, teksTtt(sesi), [sesi.pemain[sesi.giliran]]);
+        await kirim(ctx, teksTtt(sesi, null, T), [sesi.pemain[sesi.giliran]]);
         pasangTimerTtt(ctx, kunci, sesi);
         return true;
       }
       // fase main: langkah pakai nomor
       if (/^[1-9]$/.test(sub)) {
         if (nomor(sesi.pemain[sesi.giliran]) !== nomor(sender)) {
-          await ctx.reply('⏳ Bukan giliran kamu.');
+          await ctx.reply(T('arena.s_not_your_turn'));
           return true;
         }
         return langkahTtt(ctx, kunci, sesi, sub);
       }
-      await ctx.reply(`Game sedang jalan. Ketik nomor 1-9 buat langkah, atau *${ctx.prefix}ttt stop*.`);
+      await ctx.reply(T('arena.game_progress_type_number', { p: ctx.prefix, }));
       return true;
     }
 
     if (sesi) {
       // game lain masih jalan -> TOLAK, jangan ditimpa (game aktif = terkunci)
       const perintah = sesi.game === 'ttt' ? 'ttt' : sesi.game;
-      await ctx.reply(`⚠️ Game *${sesi.game}* masih jalan di grup ini. Selesaikan dulu, atau host ketik *${ctx.prefix}${perintah} stop*.`);
+      await ctx.reply(T('arena.game_x_still_running5', { x: sesi.game, p: ctx.prefix, perintah: perintah, }));
       return true;
     }
 
@@ -1268,15 +1286,15 @@ module.exports = async function arenaHandler(ctx) {
 
     await kirim(
       ctx,
-      `🎮 *TIC TAC TOE* — lobi dibuka oleh *${ctx.pushName || nomor(sender)}*\n` +
-      `Yang mau ikut ketik *${ctx.prefix}ttt* — pemain kedua langsung masuk dan game mulai.\n` +
-      `⏱ 60 detik.`,
+      T('arena.tic_tac_toe_lobby', { x: ctx.pushName || nomor(sender), }) +
+      T('arena.anyone_who_wants_types', { p: ctx.prefix, }) +
+      T('arena.ttt_lobi_60'),
     );
     baru.timer = setTimeout(() => {
       baru.timer = null;
       if (SESI.get(kunci) !== baru) return;
       bubar(kunci, baru);
-      kirimJid(ctx, baru.jid, `⌛ Lobi tic tac toe sepi 2 menit — dibatalkan.`, [sender]);
+      kirimJid(ctx, baru.jid, T('arena.tic_tac_toe_lobby2'), [sender]);
     }, 120_000);
     return true;
   }
