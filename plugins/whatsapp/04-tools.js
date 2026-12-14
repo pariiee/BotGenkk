@@ -170,22 +170,22 @@ const BUNGKUS_MEDIA = ['viewOnceMessage', 'viewOnceMessageV2', 'viewOnceMessageV
 
 /** Buka bungkus view-once/ephemeral berlapis pada konten pesan. */
 // ─── Helper: kirim media satu pin Pinterest (gambar + video) ─────────────────
-async function kirimMediaPinterest({ client, jid, url, mess }) {
+async function kirimMediaPinterest({ client, jid, url, mess, T }) {
   const axios = require('axios');
   const { data } = await axios.get(`${process.env.BASE_API}api/download/pinterest`, {
     params: { url }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 30000,
   });
   const d = (data?.result ?? data?.results) ?? data?.result;
-  if (!d) throw new Error('Tidak ada hasil dari API');
+  if (!d) throw new Error(T('tools.err.api_kosong'));
   const videos = (Array.isArray(d.videos) ? d.videos : [])
     .map(v => v.url || v)
     .filter(u => typeof u === 'string' && /\.mp4(\?|$)/i.test(u));
   const images = (Array.isArray(d.images) ? d.images : [])
     .map(i => i.url || i.download_url || i)
     .filter(u => typeof u === 'string' && u);
-  if (!videos.length && !images.length) throw new Error('Tidak ada media di pin ini');
+  if (!videos.length && !images.length) throw new Error(T('tools.err.media_pin_kosong'));
   const judul = String(d.title || '').split('|')[0].trim().slice(0, 80) || 'Pinterest';
-  const caption = `📌 *${judul}*`;
+  const caption = T('tools.pin.caption_satu', { judul });
   for (const vu of videos.slice(0, 1)) {
     const res = await axios.get(vu, { responseType: 'arraybuffer', timeout: 60000 });
     const buf = Buffer.from(res.data);
@@ -256,6 +256,16 @@ function siapUnduh(node) {
 }
 
 module.exports = async function toolsHandler(ctx) {
+  // ctx.t terikat ke bahasa user; fallback aman untuk jalur lama tanpa i18n.
+  const T     = typeof ctx.t === 'function' ? ctx.t : (k) => k;
+  // Stiker bersuara dicatat ref audionya sebelum apa pun — salinan quote dari
+  // WhatsApp membuang `audioMessage`, jadi `.wm` reply bergantung pada cache ini.
+  try {
+    const sak = require('../../engine/stikerAudioCache');
+    const st  = sak.dariKonten(ctx.msg?.message);
+    if (st) sak.simpan(st, st.audioMessage);
+  } catch {}
+
   if (!ctx.isCmd) {
     return false;
   }
@@ -309,8 +319,8 @@ module.exports = async function toolsHandler(ctx) {
     const key = process.env.KEY_API;
 
     const meta = await cariSpotify(kueri);
-    if (!meta) return { ok: false, alasan: 'Lagu tidak ditemukan di Spotify.' };
-    if (!meta.tid) return { ok: false, alasan: 'Lagu tidak punya link Spotify yang valid.', meta };
+    if (!meta) return { ok: false, alasan: T('tools.play.spotify_tidak_ada') };
+    if (!meta.tid) return { ok: false, alasan: T('tools.play.spotify_link_invalid'), meta };
 
     // unduh audionya (base64 di dalam JSON)
     let hasil = null;
@@ -330,14 +340,14 @@ module.exports = async function toolsHandler(ctx) {
         if (e?.response?.data?.error?.code === 'tsd_daily_limit_reached') break;
       }
     }
-    if (!hasil) return { ok: false, alasan: 'Downloader Spotify sedang tidak tersedia.', meta };
+    if (!hasil) return { ok: false, alasan: T('tools.play.spotify_down'), meta };
 
     const url = String(hasil.downloadUrl);
     const koma = url.indexOf(',');
     const mimeHeader = koma > 0 ? url.slice(5, koma).split(';')[0].trim() : '';
     const mime = hasil.contentType || mimeHeader || 'audio/mp4';
     const buf = Buffer.from(koma > 0 ? url.slice(koma + 1) : url, 'base64');
-    if (!buf.length) return { ok: false, alasan: 'File audio dari Spotify kosong.', meta };
+    if (!buf.length) return { ok: false, alasan: T('tools.play.spotify_kosong'), meta };
 
     return { ok: true, buf, mime, ...meta };
   }
@@ -461,7 +471,7 @@ module.exports = async function toolsHandler(ctx) {
       const search = require('yt-search');
       const look = await search(kueri);
       const conv = (look.videos || []).filter(v => v.seconds >= 30 && v.seconds <= 600)[0] || look.videos?.[0];
-      if (!conv) return { ok: false, alasan: 'Lagu tidak ditemukan' };
+      if (!conv) return { ok: false, alasan: T('tools.play.lagu_tidak_ada') };
       return await unduhAudioViaApi({
         id: conv.videoId,
         url: conv.url,
@@ -542,7 +552,7 @@ module.exports = async function toolsHandler(ctx) {
       if (!d) {
         const meta = await axios.get(`${process.env.BASE_API}api/download/youtube`, { ...cfg, params: { url } });
         if (meta.status !== 200 || meta.data?.success === false) {
-          const error = new Error(meta.data?.message || 'Metadata YouTube tidak bisa diambil dari API.');
+          const error = new Error(meta.data?.message || T('tools.play.meta_gagal'));
           error.response = meta;
           throw error;
         }
@@ -557,7 +567,7 @@ module.exports = async function toolsHandler(ctx) {
         || audios[0]
         || d?.audio;
       const rawUrl = audio?.url || video?.url || video?.download_url;
-      if (!rawUrl) throw new Error('Tidak ada media bersuara dari API YouTube.');
+      if (!rawUrl) throw new Error(T('tools.play.tanpa_media_suara'));
 
       const file = await axios.get(`${process.env.BASE_API}api/download/ytfile?url=${encodeURIComponent(rawUrl)}`, {
         responseType: 'arraybuffer',
@@ -567,9 +577,9 @@ module.exports = async function toolsHandler(ctx) {
         headers: { 'X-API-Key': process.env.KEY_API },
         validateStatus: () => true,
       });
-      if (file.status !== 200) throw new Error('File audio tidak bisa diambil dari server.');
+      if (file.status !== 200) throw new Error(T('tools.play.file_audio_gagal'));
       const rawBuf = Buffer.from(file.data);
-      if (rawBuf.length < 1000) throw new Error('File audio dari server kosong atau tidak valid.');
+      if (rawBuf.length < 1000) throw new Error(T('tools.play.file_audio_kosong'));
 
       const { finalBuf, mime } = await ubahKeMp3(rawBuf);
       return {
@@ -593,7 +603,7 @@ module.exports = async function toolsHandler(ctx) {
           console.error(`[PLAY] API gagal untuk ${target?.id || kueri}: ${e.message}`);
         }
       }
-      throw errorTerakhir || new Error('Tidak ada kandidat audio yang bisa diunduh.');
+      throw errorTerakhir || new Error(T('tools.play.tanpa_kandidat'));
     }
 
     const doDownload = async () => {
@@ -609,7 +619,7 @@ module.exports = async function toolsHandler(ctx) {
                                    '--no-simulate', '--print', 'after_move:filepath',
                                    '-o', tmpl, pick.id], 240000);
         const filePath = (dl.out || '').trim().split('\n').pop().trim();
-        if (!dl.ok || !filePath || !fs.existsSync(filePath)) throw new Error('Gagal mengunduh audio');
+        if (!dl.ok || !filePath || !fs.existsSync(filePath)) throw new Error(T('tools.play.unduh_gagal'));
         const rawBuf = fs.readFileSync(filePath);
         try { fs.unlinkSync(filePath); } catch {}
 
@@ -680,7 +690,7 @@ module.exports = async function toolsHandler(ctx) {
       const isQuotedMedia = quotedType && mediaTypes.includes(quotedType);
 
       if (!isDirectMedia && !isQuotedMedia) {
-        await reply(`Reply atau kirim gambar/video dengan ${p}s untuk membuat sticker`);
+        await reply(T('tools.sticker.butuh_media', { p }));
         return true;
       }
 
@@ -726,7 +736,7 @@ module.exports = async function toolsHandler(ctx) {
           try { fs.unlinkSync(tmpOut); } catch {}
 
           if (!webpBuffer || webpBuffer.length > 500 * 1024) {
-            await reply(`❌ Sticker terlalu besar (${Math.round(webpBuffer.length/1024)}KB, batas WA 500KB). Coba videonya lebih pendek.`);
+            await reply(T('tools.sticker.terlalu_besar', { kb: Math.round(webpBuffer.length/1024) }));
             return true;
           }
 
@@ -741,7 +751,7 @@ module.exports = async function toolsHandler(ctx) {
           await client.message.send(jid, { type: 'sticker', media: finalBuf, mimetype: 'image/webp' });
         }
       } catch (e) {
-        await reply(`Gagal membuat sticker: ${rapikanError(e)}`);
+        await reply(T('tools.sticker.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -752,6 +762,13 @@ module.exports = async function toolsHandler(ctx) {
       const msgType    = Object.keys(rawMsg)[0] || '';
       const quoted     = rawMsg?.extendedTextMessage?.contextInfo?.quotedMessage;
       const quotedType = quoted ? Object.keys(quoted)[0] : null;
+
+      const ciKutip = rawMsg?.extendedTextMessage?.contextInfo || {};
+      // Salinan quote dari WhatsApp nggak selalu bawa `audioMessage` (terbukti:
+      // qStAudio=false padahal stikernya bersuara). Pesan aslinya diambil dari
+      // cache engine lewat stanzaId, cara yang sama dipakai `.rvo`.
+      let asliKutip = null;
+      try { asliKutip = ctx.sock?.message?.lookupQuote?.(ciKutip.remoteJid || jid, ciKutip.stanzaId) || null; } catch {}
 
       // Sound sticker (hasil `.sa`) datang sebagai wadah `audioStickerMessage`
       // > message.stickerMessage yang membawa `audioMessage`. Tipe ini tidak ada
@@ -764,14 +781,50 @@ module.exports = async function toolsHandler(ctx) {
         return st && st.audioMessage ? st : null;
       };
       const stikerAudioLangsung = bukaStikerAudio(rawMsg);
-      const stikerAudioKutipan  = bukaStikerAudio(quoted);
+      // Salinan quote membuang `audioMessage`, pesan asli di cache engine sering
+      // sudah lewat (cache cuma 300 entri & hilang tiap restart), jadi sumber
+      // ketiga: cache audio yang kita catat sendiri (engine/stikerAudioCache).
+      let stikerAudioDariCache = null;
+      try {
+        const sak     = require('../../engine/stikerAudioCache');
+        const stKutip = sak.dariKonten(asliKutip) || quoted?.stickerMessage || null;
+        const ref     = stKutip ? sak.ambil(stKutip) : null;
+        if (ref) stikerAudioDariCache = { ...stKutip, audioMessage: ref };
+      } catch {}
+      const stikerAudioKutipan  = bukaStikerAudio(quoted) || bukaStikerAudio(asliKutip) || stikerAudioDariCache;
+
+
+      // Sementara: rekam bentuk asli pesan yang di-reply biar ketahuan kenapa
+      // stiker bersuara tidak terdeteksi.
+      try {
+        const qSub = quoted ? Object.keys(quoted[quotedType] || {}).slice(0, 25) : null;
+        const aAs  = asliKutip?.audioStickerMessage;
+        const aSt  = aAs ? (aAs.message || aAs)?.stickerMessage : asliKutip?.stickerMessage;
+        require('fs').appendFileSync('/tmp/wm_dump.log', JSON.stringify({
+          t: new Date().toISOString(),
+          mTop: Object.keys(rawMsg).slice(0, 5),
+          qTop: quoted ? Object.keys(quoted).slice(0, 5) : null,
+          qSub,
+          qAs: !!(quoted && quoted.audioStickerMessage),
+          qSt: !!(quoted && quoted.stickerMessage),
+          qStAudio: !!(quoted && quoted.stickerMessage && quoted.stickerMessage.audioMessage),
+          mStAudio: !!(rawMsg.stickerMessage && rawMsg.stickerMessage.audioMessage),
+          adaAsli: !!asliKutip,
+          asliTop: asliKutip ? Object.keys(asliKutip).slice(0, 6) : null,
+          asliStKeys: aSt ? Object.keys(aSt).slice(0, 25) : null,
+          asliAudio: !!aSt?.audioMessage,
+          deteksi: !!stikerAudioKutipan,
+          dariCache: !!stikerAudioDariCache,
+        }) + '\n');
+      } catch {}
+
 
       const stickerTypes = ['imageMessage', 'videoMessage', 'stickerMessage'];
       const isDirectMedia = stickerTypes.includes(msgType) || !!stikerAudioLangsung;
       const isQuotedMedia = (quotedType && stickerTypes.includes(quotedType)) || !!stikerAudioKutipan;
 
       if (!isDirectMedia && !isQuotedMedia) {
-        await reply(`Penggunaan: ${p}wm Packname | Author\n(Reply atau kirim gambar/video/stiker)`);
+        await reply(T('tools.wm.pakai', { p }));
         return true;
       }
 
@@ -863,7 +916,7 @@ module.exports = async function toolsHandler(ctx) {
           ]);
           const a = upAudio?.audioMessage;
           const s = upStiker?.stickerMessage;
-          if (!a?.directPath || !s?.directPath) throw new Error('upload media sound sticker gagal (directPath kosong)');
+          if (!a?.directPath || !s?.directPath) throw new Error(T('tools.wm.upload_suara_gagal'));
 
           const sekarang = Math.floor(Date.now() / 1000);
           const detik    = Number(asalAudio.seconds);
@@ -885,8 +938,9 @@ module.exports = async function toolsHandler(ctx) {
               fileLength: a.fileLength,
               mediaKeyTimestamp: a.mediaKeyTimestamp || sekarang,
               ...(a.streamingSidecar ? { streamingSidecar: a.streamingSidecar } : {}),
+              ...(asalAudio.waveform && asalAudio.waveform.length ? { waveform: asalAudio.waveform } : {}),
               mimetype: mimetypeAudio,
-              ptt: false,
+              ptt: asalAudio.ptt === true,
               seconds: Number.isFinite(detik) && detik > 0 ? Math.max(1, Math.round(detik)) : 1,
             },
           };
@@ -895,6 +949,19 @@ module.exports = async function toolsHandler(ctx) {
             messageContextInfo: { messageSecret: randomBytes(32) },
             audioStickerMessage: { message: { stickerMessage } },
           }).finish());
+
+          // Sementara: bukti angka saat Pak tes `.wm` di stiker bersuara.
+          console.log('[WM-SUARA]', JSON.stringify({
+            mime: mimetypeAudio,
+            detik: asalAudio.seconds,
+            pttAsal: asalAudio.ptt,
+            audioKB: Math.round(audioBuf.length / 1024),
+            upLen: a.fileLength,
+            upSeconds: a.seconds,
+            adaDp: !!a.directPath,
+            stikerKB: Math.round(withExif.length / 1024),
+            bytes: bytes.length,
+          }));
 
           if (String(jid).endsWith('@g.us')) {
             await client.message.kirimPesanGrupMentah(jid, bytes, { mediatype: 'sticker' });
@@ -911,7 +978,7 @@ module.exports = async function toolsHandler(ctx) {
         });
       } catch (e) {
         console.error('[WM] Error:', e.message);
-        await reply(`Gagal mengubah watermark: ${rapikanError(e)}`);
+        await reply(T('tools.wm.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -922,7 +989,7 @@ module.exports = async function toolsHandler(ctx) {
       const full  = args.join(' ');
       const parts = full.split('|').map(s => s.trim()).filter(Boolean);
       if (parts.length < 3) {
-        await reply(`Format: ${p}poll Pertanyaan? | Opsi 1 | Opsi 2 | Opsi 3`);
+        await reply(T('tools.poll.format', { p }));
         return true;
       }
       const question = parts[0];
@@ -938,7 +1005,7 @@ module.exports = async function toolsHandler(ctx) {
         console.error('[Poll] Error:', e.message);
         // Fallback text poll
         const optList = options.map((o, i) => `${i + 1}. ${o}`).join('\n');
-        await reply(`📊 *POLL*\n\n*${question}*\n\n${optList}`);
+        await reply(T('tools.poll.fallback', { tanya: question, opsi: optList }));
       }
       return true;
     }
@@ -962,7 +1029,7 @@ module.exports = async function toolsHandler(ctx) {
       const isQuoted = allowed.includes(quotedType) || Boolean(audioStikerQuoted);
 
       if (!isDirect && !isQuoted) {
-        await reply(`Reply/kirim video, audio, atau stiker audio dengan ${p}${command} untuk convert ke ${mauMp3 ? 'MP3' : 'voice note'}`);
+        await reply(T('tools.tovn.butuh_media', { p, cmd: command, jenis: mauMp3 ? 'MP3' : T('tools.istilah.voice_note') }));
         return true;
       }
 
@@ -1012,7 +1079,7 @@ module.exports = async function toolsHandler(ctx) {
             } catch { resolve({ codec: '', seconds: null }); }
           });
         });
-        if (!probe.codec) throw new Error('sumber tidak punya jalur audio (videonya bisu atau audionya tidak terbaca)');
+        if (!probe.codec) throw new Error(T('tools.tovn.tanpa_audio'));
 
         await new Promise((resolve, reject) => {
           // HE-AAC bisa bikin start_pts negatif; WA menolak audio hasilnya.
@@ -1046,7 +1113,7 @@ module.exports = async function toolsHandler(ctx) {
       } catch (e) {
         console.error('[TOVN/TOMP3] gagal:', e?.message || e);
         await react(mess.reactError);
-        await reply(`❌ Gagal convert ke ${mauMp3 ? 'MP3' : 'voice note'}: ${rapikanError(e)}`);
+        await reply(T('tools.tovn.gagal', { jenis: mauMp3 ? 'MP3' : T('tools.istilah.voice_note'), err: rapikanError(e) }));
       } finally {
         const fs = require('fs');
         if (tmpIn) { try { fs.unlinkSync(tmpIn); } catch {} }
@@ -1067,7 +1134,7 @@ module.exports = async function toolsHandler(ctx) {
       const isQuoted   = allowed.includes(quotedType);
 
       if (!isDirect && !isQuoted) {
-        await reply(`Reply atau kirim file dengan ${p}todoc untuk kirim ulang sebagai dokumen`);
+        await reply(T('tools.todoc.butuh_file', { p }));
         return true;
       }
 
@@ -1093,7 +1160,7 @@ module.exports = async function toolsHandler(ctx) {
         await react(mess.reactSuccess);
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal kirim sebagai dokumen: ${rapikanError(e)}`);
+        await reply(T('tools.todoc.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -1101,7 +1168,7 @@ module.exports = async function toolsHandler(ctx) {
     // ── readmore ──────────────────────────────────────────────────────────
     case 'readmore': {
       const text = args.join(' ');
-      if (!text) { await reply(`Penggunaan: ${p}readmore <teks sebelum>|<teks sesudah>`); return true; }
+      if (!text) { await reply(T('tools.readmore.pakai', { p })); return true; }
       const readMore = String.fromCharCode(8206).repeat(4001);
       const [left = '', right = ''] = text.split('|');
       await client.message.send(jid, { type: 'text', text: left + readMore + right });
@@ -1115,18 +1182,18 @@ module.exports = async function toolsHandler(ctx) {
     case 'base64':
     case 'encode': {
       const text = args.join(' ');
-      if (!text) { await reply(`Penggunaan: ${p}encode <teks>`); return true; }
-      await reply(`🔒 *Base64 Encode*\n\n${Buffer.from(text).toString('base64')}`);
+      if (!text) { await reply(T('tools.base64.pakai_encode', { p })); return true; }
+      await reply(T('tools.base64.hasil_encode', { hasil: Buffer.from(text).toString('base64') }));
       return true;
     }
 
     case 'decode': {
       const text = args.join(' ');
-      if (!text) { await reply(`Penggunaan: ${p}decode <teks>`); return true; }
+      if (!text) { await reply(T('tools.base64.pakai_decode', { p })); return true; }
       try {
-        await reply(`🔓 *Base64 Decode*\n\n${Buffer.from(text, 'base64').toString('utf-8')}`);
+        await reply(T('tools.base64.hasil_decode', { hasil: Buffer.from(text, 'base64').toString('utf-8') }));
       } catch {
-        await reply('❌ Format base64 tidak valid');
+        await reply(T('tools.base64.invalid'));
       }
       return true;
     }
@@ -1134,7 +1201,7 @@ module.exports = async function toolsHandler(ctx) {
     // ── brat — Brat text image maker ─────────────────────────────────────
     case 'brat': {
       const text = args.join(' ').trim();
-      if (!text) { await reply(`Penggunaan: ${p}brat <teks>\nContoh: ${p}brat hello world`); return true; }
+      if (!text) { await reply(T('tools.brat.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -1169,7 +1236,7 @@ ${rapikanError(e)}`);
     // ── bratvid — Brat animated sticker video ────────────────────────────
     case 'bratvid': {
       const text = args.join(' ').trim();
-      if (!text) { await reply(`Penggunaan: ${p}bratvid <teks>\nContoh: ${p}bratvid hello world`); return true; }
+      if (!text) { await reply(T('tools.bratvid.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -1208,7 +1275,7 @@ ${rapikanError(e)}`);
     // ── attp — Animated Text To Picture (sticker) ────────────────────────
     case 'attp': {
       const text = args.join(' ').trim();
-      if (!text) { await reply(`Penggunaan: ${p}attp <teks>\nContoh: ${p}attp botgenk`); return true; }
+      if (!text) { await reply(T('tools.attp.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -1252,7 +1319,7 @@ ${rapikanError(e)}`);
     case 'fakech': {
       const rawArgs = args.join(' ').trim();
       if (!rawArgs) {
-        await reply(`Penggunaan: ${p}fakech <nama>,<followers>\nContoh: ${p}fakech BotGenk,3.621\n\n_Reply foto untuk dijadikan foto profil channel_`);
+        await reply(T('tools.fakech.pakai', { p }));
         return true;
       }
 
@@ -1265,7 +1332,7 @@ ${rapikanError(e)}`);
       const isQuotedImg = quotedType === 'imageMessage';
 
       if (!isDirectImg && !isQuotedImg) {
-        await reply(`Reply foto dengan ${p}fakech <nama>,<followers>`);
+        await reply(T('tools.fakech.butuh_foto', { p }));
         return true;
       }
 
@@ -1309,7 +1376,7 @@ ${rapikanError(e)}`);
           timeout: 20000,
         });
         const imageUrl = await urlGambar(uploadRes);
-        if (!imageUrl) throw new Error('Upload foto gagal');
+        if (!imageUrl) throw new Error(T('tools.umum.upload_foto_gagal'));
 
         const res = await axios.get(`${process.env.BASE_API}api/maker/fake-channel-ios`, {
           params: { name: nama, followers, time, image: imageUrl },
@@ -1339,7 +1406,7 @@ ${rapikanError(e)}`);
     case 'fakecall': {
       const rawArgs = args.join(' ').trim();
       if (!rawArgs) {
-        await reply(`Penggunaan: ${p}fakecall <nama>,<durasi>\nContoh: ${p}fakecall Sayangku,01:32:04\n\n_Reply foto untuk dijadikan foto profil_`);
+        await reply(T('tools.fakecall.pakai', { p }));
         return true;
       }
 
@@ -1352,7 +1419,7 @@ ${rapikanError(e)}`);
       const isQuotedImg2 = quotedType2 === 'imageMessage';
 
       if (!isDirectImg2 && !isQuotedImg2) {
-        await reply(`Reply foto dengan ${p}fakecall <nama>,<durasi>`);
+        await reply(T('tools.fakecall.butuh_foto', { p }));
         return true;
       }
 
@@ -1391,7 +1458,7 @@ ${rapikanError(e)}`);
           timeout: 20000,
         });
         const imageUrl2 = await urlGambar(uploadRes2);
-        if (!imageUrl2) throw new Error('Upload foto gagal');
+        if (!imageUrl2) throw new Error(T('tools.umum.upload_foto_gagal'));
 
         const res2 = await axios.get(`${process.env.BASE_API}api/maker/fakecallandro`, {
           params: { name: nama2, duration, image: imageUrl2 },
@@ -1421,7 +1488,7 @@ ${rapikanError(e)}`);
     case 'fakecallip': {
       const rawArgs = args.join(' ').trim();
       if (!rawArgs) {
-        await reply(`Penggunaan: ${p}fakecallip <nama>,<durasi>\nContoh: ${p}fakecallip my heart,01:00:39\n\n_Reply foto untuk dijadikan foto profil_`);
+        await reply(T('tools.fakecallip.pakai', { p }));
         return true;
       }
 
@@ -1434,7 +1501,7 @@ ${rapikanError(e)}`);
       const isQuotedImg3 = quotedType3 === 'imageMessage';
 
       if (!isDirectImg3 && !isQuotedImg3) {
-        await reply(`Reply foto dengan ${p}fakecallip <nama>,<durasi>`);
+        await reply(T('tools.fakecallip.butuh_foto', { p }));
         return true;
       }
 
@@ -1471,7 +1538,7 @@ ${rapikanError(e)}`);
           timeout: 20000,
         });
         const imageUrl3 = await urlGambar(uploadRes3);
-        if (!imageUrl3) throw new Error('Upload foto gagal');
+        if (!imageUrl3) throw new Error(T('tools.umum.upload_foto_gagal'));
 
         const res3 = await axios.get(`${process.env.BASE_API}api/maker/fakecalliphone`, {
           params: { name: nama3, duration: duration3, image: imageUrl3 },
@@ -1500,7 +1567,7 @@ ${rapikanError(e)}`);
     // ── fakedana — Fake Dana balance ─────────────────────────────────────
     case 'fakedana': {
       const amount = args.join(' ').trim();
-      if (!amount) { await reply(`Penggunaan: ${p}fakedana <nominal>\nContoh: ${p}fakedana 1.000.000`); return true; }
+      if (!amount) { await reply(T('tools.fakedana.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -1531,7 +1598,7 @@ ${rapikanError(e)}`);
     // ── fakeovo — Fake OVO balance ────────────────────────────────────────
     case 'fakeovo': {
       const amount = args.join(' ').trim();
-      if (!amount) { await reply(`Penggunaan: ${p}fakeovo <nominal>\nContoh: ${p}fakeovo 5000000`); return true; }
+      if (!amount) { await reply(T('tools.fakeovo.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -1563,7 +1630,7 @@ ${rapikanError(e)}`);
     case 'fakegcios': {
       const rawArgs = args.join(' ').trim();
       if (!rawArgs) {
-        await reply(`Penggunaan: ${p}fakegcios <nama>,<members>\nContoh: ${p}fakegcios BotGenk,128\n\n_Reply foto untuk dijadikan foto grup_`);
+        await reply(T('tools.fakegcios.pakai', { p }));
         return true;
       }
 
@@ -1575,7 +1642,7 @@ ${rapikanError(e)}`);
       const isQuotedGc   = quotedTypeGc === 'imageMessage';
 
       if (!isDirectGc && !isQuotedGc) {
-        await reply(`Reply foto dengan ${p}fakegcios <nama>,<members>`);
+        await reply(T('tools.fakegcios.butuh_foto', { p }));
         return true;
       }
 
@@ -1612,7 +1679,7 @@ ${rapikanError(e)}`);
           timeout: 20000,
         });
         const imageUrlGc = await urlGambar(uploadResGc);
-        if (!imageUrlGc) throw new Error('Upload foto gagal');
+        if (!imageUrlGc) throw new Error(T('tools.umum.upload_foto_gagal'));
 
         const resGc = await axios.get(`${process.env.BASE_API}api/maker/fakegcios`, {
           params: { name: namaGc, members: membersGc, image: imageUrlGc },
@@ -1642,7 +1709,7 @@ ${rapikanError(e)}`);
     case 'fakepptele': {
       const rawArgs = args.join(' ').trim();
       if (!rawArgs) {
-        await reply(`Penggunaan: ${p}fakepptele <nama>,<username>,<bio>\nContoh: ${p}fakepptele BotGenk,botgenk,Official BotGenk REST API\n\n_Reply foto untuk dijadikan foto profil_\n_Nomor HP otomatis dari nomor WA kamu_`);
+        await reply(T('tools.fakepptele.pakai', { p }));
         return true;
       }
 
@@ -1654,7 +1721,7 @@ ${rapikanError(e)}`);
       const isQuotedTele   = quotedTypeTele === 'imageMessage';
 
       if (!isDirectTele && !isQuotedTele) {
-        await reply(`Reply foto dengan ${p}fakepptele <nama>,<username>,<bio>`);
+        await reply(T('tools.fakepptele.butuh_foto', { p }));
         return true;
       }
 
@@ -1697,7 +1764,7 @@ ${rapikanError(e)}`);
           timeout: 20000,
         });
         const imageUrlTele = await urlGambar(uploadResTele);
-        if (!imageUrlTele) throw new Error('Upload foto gagal');
+        if (!imageUrlTele) throw new Error(T('tools.umum.upload_foto_gagal'));
 
         const resTele = await axios.get(`${process.env.BASE_API}api/maker/fakepptele`, {
           params: { name: namaTele, phone: phoneTele, bio: bioTele, username: usernameTele, image: imageUrlTele },
@@ -1727,7 +1794,7 @@ ${rapikanError(e)}`);
     case 'igqc': {
       const text = args.join(' ').trim();
       if (!text) {
-        await reply(`Penggunaan: ${p}igqc <teks>\nContoh: ${p}igqc Ini tuh namanya pap dari my mbg yh\n\n_Reply foto opsional — foto kepake sebagai foto profil di kartu_`);
+        await reply(T('tools.igqc.pakai', { p }));
         return true;
       }
 
@@ -1797,7 +1864,7 @@ ${rapikanError(e)}`);
     case 'igstoryimg': {
       const rawArgs = args.join(' ').trim();
       if (!rawArgs) {
-        await reply(`Penggunaan: ${p}igstoryimg <nama>,<username>\nContoh: ${p}igstoryimg BotGenk,botgenk\n\n_Reply foto untuk dijadikan foto story & profil_`);
+        await reply(T('tools.igstoryimg.pakai', { p }));
         return true;
       }
 
@@ -1809,7 +1876,7 @@ ${rapikanError(e)}`);
       const isQuotedIs   = quotedTypeIs === 'imageMessage';
 
       if (!isDirectIs && !isQuotedIs) {
-        await reply(`Reply foto dengan ${p}igstoryimg <nama>,<username>`);
+        await reply(T('tools.igstoryimg.butuh_foto', { p }));
         return true;
       }
 
@@ -1846,7 +1913,7 @@ ${rapikanError(e)}`);
           timeout: 20000,
         });
         const imageUrlIs = await urlGambar(uploadResIs);
-        if (!imageUrlIs) throw new Error('Upload foto gagal');
+        if (!imageUrlIs) throw new Error(T('tools.umum.upload_foto_gagal'));
 
         // pp: coba ambil dari WhatsApp, fallback ke foto yang di-reply
         let ppUrl = imageUrlIs;
@@ -1883,7 +1950,7 @@ ${rapikanError(e)}`);
     case 'iqc': {
       const text = args.join(' ').trim();
       if (!text) {
-        await reply(`Penggunaan: ${p}iqc <teks>\nContoh: ${p}iqc Earth without art is just "eh"\n\n_Reply foto (opsional) untuk dijadikan foto profil_`);
+        await reply(T('tools.iqc.pakai', { p }));
         return true;
       }
 
@@ -1967,7 +2034,7 @@ ${rapikanError(e)}`);
     case 'ttqc': {
       const textTtqc = args.join(' ').trim();
       if (!textTtqc) {
-        await reply(`Penggunaan: ${p}ttqc <teks>\nContoh: ${p}ttqc Just friend kok cemburu`);
+        await reply(T('tools.ttqc.pakai', { p }));
         return true;
       }
       try {
@@ -2015,7 +2082,7 @@ ${rapikanError(e)}`);
     case 'dafont': {
       const queryFont = args.join(' ').trim();
       if (!queryFont) {
-        await reply(`Penggunaan: ${p}dafont <nama font>\nContoh: ${p}dafont roboto`);
+        await reply(T('tools.dafont.pakai', { p }));
         return true;
       }
       try {
@@ -2029,20 +2096,20 @@ ${rapikanError(e)}`);
         const results = (res.data?.result ?? res.data?.results);
         if (!results || results.length === 0) {
           await react(mess.reactError);
-          await reply(`Tidak ditemukan font untuk: *${queryFont}*`);
+          await reply(T('tools.font.tidak_ada', { q: queryFont }));
           return true;
         }
         // Kirim preview image font pertama + daftar hasil
         const first = results[0];
-        let text = `🔤 *Hasil Pencarian Font: ${queryFont}*\n\n`;
+        let text = T('tools.dafont.judul', { q: queryFont });
         results.slice(0, 5).forEach((f, i) => {
           text += `*${i + 1}. ${f.title}*\n`;
-          text += `👤 Author: ${f.author || '-'}\n`;
-          text += `🏷️ Theme: ${f.theme || '-'}\n`;
-          text += `⬇️ Downloads: ${Number(f.totalDownloads).toLocaleString('id-ID')}\n`;
+          text += T('tools.dafont.author', { isi: f.author || '-' });
+          text += T('tools.dafont.theme', { isi: f.theme || '-' });
+          text += T('tools.dafont.downloads', { isi: Number(f.totalDownloads).toLocaleString('id-ID') });
           text += `🔗 ${f.link}\n\n`;
         });
-        text += `_Menampilkan ${Math.min(results.length, 5)} dari ${results.length} hasil_`;
+        text += T('tools.dafont.footer', { tampil: Math.min(results.length, 5), total: results.length });
 
         // Kirim preview image font pertama
         if (first.previewImage) {
@@ -2077,7 +2144,7 @@ ${rapikanError(e)}`);
     case 'dafontdl': {
       const queryDl = args.join(' ').trim();
       if (!queryDl) {
-        await reply(`Penggunaan:\n• ${p}dafontdl <nama font>\n• ${p}dafontdl <url dafont.com>\n\nContoh:\n• ${p}dafontdl roboto\n• ${p}dafontdl https://www.dafont.com/roboto.font`);
+        await reply(T('tools.dafontdl.pakai', { p }));
         return true;
       }
       try {
@@ -2101,7 +2168,7 @@ ${rapikanError(e)}`);
           const searchResults = (searchRes.data?.result ?? searchRes.data?.results);
           if (!searchResults || searchResults.length === 0) {
             await react(mess.reactError);
-            await reply(`Tidak ditemukan font untuk: *${queryDl}*`);
+            await reply(T('tools.font.tidak_ada', { q: queryDl }));
             return true;
           }
           fontUrl = searchResults[0].link;
@@ -2116,7 +2183,7 @@ ${rapikanError(e)}`);
         const dlData = (dlRes.data?.result ?? dlRes.data?.results);
         if (!dlData || !dlData.downloadLinks || dlData.downloadLinks.length === 0) {
           await react(mess.reactError);
-          await reply(`Link download untuk *${topFont.title}* tidak tersedia.`);
+          await reply(T('tools.dafontdl.link_tidak_ada', { font: topFont.title }));
           return true;
         }
 
@@ -2126,10 +2193,10 @@ ${rapikanError(e)}`);
 
         // caption info font
         let caption = `🔤 *${dlData.title}*\n`;
-        if (dlData.author)  caption += `👤 Author: ${dlData.author}\n`;
-        if (info.licence)   caption += `📄 Lisensi: ${info.licence}\n`;
+        if (dlData.author)  caption += T('tools.dafont.author', { isi: dlData.author });
+        if (info.licence)   caption += T('tools.dafont.lisensi', { isi: info.licence });
         if (info.downloads) caption += `⬇️ ${info.downloads}\n`;
-        if (files.length)   caption += `📁 Files: ${files.length} file`;
+        if (files.length)   caption += T('tools.dafont.files', { n: files.length });
 
         // Step 3: download file zip
         const zipRes = await axios.get(dlLink.url, {
@@ -2159,7 +2226,7 @@ ${rapikanError(e)}`);
     // ── artinama — Arti Nama ─────────────────────────────────────────────
     case 'artinama': {
       const namaArti = args.join(' ').trim();
-      if (!namaArti) { await reply(`Penggunaan: ${p}artinama <nama>\nContoh: ${p}artinama budi`); return true; }
+      if (!namaArti) { await reply(T('tools.artinama.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -2167,11 +2234,11 @@ ${rapikanError(e)}`);
           params: { nama: namaArti }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
         const d = (res.data?.result ?? res.data?.results);
-        if (!d) throw new Error('Nama tidak ditemukan');
-        let text = `👤 *Arti Nama: ${d.nama || namaArti}*\n\n`;
+        if (!d) throw new Error(T('tools.err.nama_tidak_ada'));
+        let text = T('tools.label.arti_nama', { q: d.nama || namaArti });
         if (d.arti) text += `📖 ${d.arti}\n`;
-        if (d.asal) text += `🌍 Asal: ${d.asal}\n`;
-        if (d.karakter) text += `✨ Karakter: ${d.karakter}\n`;
+        if (d.asal) text += T('tools.label.asal', { isi: d.asal });
+        if (d.karakter) text += T('tools.label.karakter', { isi: d.karakter });
         if (typeof d === 'string') text += d;
         if (typeof d === 'object' && !d.arti) text += JSON.stringify(d, null, 2);
         await reply(text);
@@ -2186,12 +2253,12 @@ ${rapikanError(e)}`); }
     case 'comparehp': {
       const bhArgs = args.join(' ');
       if (!bhArgs.includes('vs') && !bhArgs.includes('>')) {
-        await reply(`Penggunaan: ${p}bandinghp <hp1> vs <hp2>\nContoh: ${p}bandinghp oppo reno16 vs samsung a56`);
+        await reply(T('tools.bandinghp.pakai', { p }));
         return true;
       }
       const sep = bhArgs.includes(' vs ') ? ' vs ' : '>';
       const [hp1, hp2] = bhArgs.split(sep).map(s => s.trim());
-      if (!hp1 || !hp2) { await reply(`Masukkan 2 nama HP yang valid.`); return true; }
+      if (!hp1 || !hp2) { await reply(T('tools.bandinghp.dua_hp')); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -2199,15 +2266,15 @@ ${rapikanError(e)}`); }
           params: { hp1, hp2 }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 20000,
         });
         const d = (res.data?.result ?? res.data?.results);
-        if (!d) throw new Error('Data tidak ditemukan');
-        let text = `📱 *Perbandingan HP*\n\n`;
+        if (!d) throw new Error(T('tools.err.data_tidak_ada'));
+        let text = T('tools.label.perbandingan_hp');
         text += `*${hp1.toUpperCase()}* vs *${hp2.toUpperCase()}*\n\n`;
         if (Array.isArray(d)) {
           d.forEach(row => { text += `• ${row}\n`; });
         } else if (typeof d === 'object') {
           for (const [k, v] of Object.entries(d)) { text += `*${k}:* ${v}\n`; }
         }
-        if (text.length > 4000) text = text.slice(0, 4000) + '\n_...terpotong_';
+        if (text.length > 4000) text = text.slice(0, 4000) + T('tools.umum.terpotong');
         await reply(text);
         await react(mess.reactSuccess);
       } catch (e) { await react(mess.reactError); await reply(`${mess.error}
@@ -2219,7 +2286,7 @@ ${rapikanError(e)}`); }
     case 'wilayah':
     case 'cariwilayah': {
       const kpWilayah = args[0]?.trim();
-      if (!kpWilayah) { await reply(`Penggunaan: ${p}wilayah <kode pos>\nContoh: ${p}wilayah 53263`); return true; }
+      if (!kpWilayah) { await reply(T('tools.wilayah.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -2227,8 +2294,8 @@ ${rapikanError(e)}`); }
           params: { kodepos: kpWilayah }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
         const d = (res.data?.result ?? res.data?.results);
-        if (!d) throw new Error('Kode pos tidak ditemukan');
-        let text = `📮 *Wilayah Kode Pos: ${kpWilayah}*\n\n`;
+        if (!d) throw new Error(T('tools.err.kodepos_tidak_ada'));
+        let text = T('tools.label.wilayah_kodepos', { q: kpWilayah });
         if (Array.isArray(d)) {
           d.forEach(r => { text += `🏘️ ${r.kelurahan}, ${r.kecamatan}, ${r.kota}, ${r.provinsi}\n`; });
         } else if (typeof d === 'object') {
@@ -2245,7 +2312,7 @@ ${rapikanError(e)}`); }
     case 'imei':
     case 'cekimei': {
       const imeiNum = args[0]?.trim();
-      if (!imeiNum) { await reply(`Penggunaan: ${p}imei <nomor imei>\nContoh: ${p}imei 356554448894580`); return true; }
+      if (!imeiNum) { await reply(T('tools.imei.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -2253,8 +2320,8 @@ ${rapikanError(e)}`); }
           params: { imei: imeiNum }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
         const d = (res.data?.result ?? res.data?.results);
-        if (!d) throw new Error('IMEI tidak valid');
-        let text = `📱 *Cek IMEI: ${imeiNum}*\n\n`;
+        if (!d) throw new Error(T('tools.err.imei_tidak_valid'));
+        let text = T('tools.label.cek_imei', { q: imeiNum });
         if (typeof d === 'object') {
           for (const [k, v] of Object.entries(d)) { if (v) text += `*${k}:* ${v}\n`; }
         } else { text += d; }
@@ -2270,7 +2337,7 @@ ${rapikanError(e)}`); }
       const gempaType = args[0]?.trim() || 'terkini';
       const validTypes = ['terkini', 'dirasakan', 'terbesar'];
       if (args[0] && !validTypes.includes(gempaType)) {
-        await reply(`Penggunaan: ${p}gempa [type]\nType tersedia: terkini, dirasakan, terbesar\nContoh: ${p}gempa terbesar`);
+        await reply(T('tools.gempa.pakai', { p }));
         return true;
       }
       const typeGempa = validTypes.includes(gempaType) ? gempaType : 'terkini';
@@ -2281,24 +2348,24 @@ ${rapikanError(e)}`); }
           params: { type: typeGempa }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
         const d = (res.data?.result ?? res.data?.results);
-        if (!d) throw new Error('Data gempa tidak tersedia');
+        if (!d) throw new Error(T('tools.err.gempa_tidak_ada'));
         // response: { type, gempa: {...} } atau { type, gempa: [{...}] }
         const gempaData = d.gempa;
-        if (!gempaData) throw new Error('Data gempa tidak tersedia');
+        if (!gempaData) throw new Error(T('tools.err.gempa_tidak_ada'));
         const typeLabel = typeGempa.charAt(0).toUpperCase() + typeGempa.slice(1);
         const formatGempa = (g) => {
           let t = '';
-          t += `📅 *Tanggal:* ${g.tanggal || '-'} ${g.jam || ''}\n`;
-          t += `📍 *Wilayah:* ${g.wilayah || g.lokasi || '-'}\n`;
-          t += `💥 *Magnitudo:* M${g.magnitude || g.mag || '-'}\n`;
-          t += `🌊 *Kedalaman:* ${g.kedalaman || '-'}\n`;
-          if (g.lintang) t += `🧭 *Koordinat:* ${g.lintang}, ${g.bujur || ''}\n`;
-          if (g.dirasakan) t += `📡 *Dirasakan:* ${g.dirasakan}\n`;
-          if (g.potensi) t += `⚠️ *Potensi:* ${g.potensi}\n`;
+          t += T('tools.label.tanggal', { isi: `${g.tanggal || '-'} ${g.jam || ''}` });
+          t += T('tools.label.wilayah', { isi: g.wilayah || g.lokasi || '-' });
+          t += T('tools.label.magnitudo', { isi: g.magnitude || g.mag || '-' });
+          t += T('tools.label.kedalaman', { isi: g.kedalaman || '-' });
+          if (g.lintang) t += T('tools.label.koordinat', { isi: `${g.lintang}, ${g.bujur || ''}` });
+          if (g.dirasakan) t += T('tools.label.dirasakan', { isi: g.dirasakan });
+          if (g.potensi) t += T('tools.label.potensi', { isi: g.potensi });
           return t;
         };
         if (Array.isArray(gempaData)) {
-          let text = `🌏 *Info Gempa ${typeLabel}*\n\n`;
+          let text = T('tools.label.info_gempa', { tipe: typeLabel });
           gempaData.slice(0, 5).forEach((g, i) => {
             text += `*${i+1}.* M${g.magnitude || g.mag || '-'} — ${g.wilayah || g.lokasi || '-'}\n`;
             text += `   ⏰ ${g.tanggal || '-'} ${g.jam || ''} | 🌊 ${g.kedalaman || '-'}\n`;
@@ -2307,7 +2374,7 @@ ${rapikanError(e)}`); }
           });
           await reply(text.trim());
         } else {
-          const caption = `🌏 *Info Gempa ${typeLabel}*\n\n${formatGempa(gempaData)}`;
+          const caption = T('tools.label.info_gempa', { tipe: typeLabel }) + formatGempa(gempaData);
           if (gempaData.shakemap) {
             try {
               const imgRes = await axios.get(gempaData.shakemap, { responseType: 'arraybuffer', timeout: 15000 });
@@ -2327,7 +2394,7 @@ ${rapikanError(e)}`); }
     case 'cuaca':
     case 'weather': {
       const kotaCuaca = args.join(' ').trim();
-      if (!kotaCuaca) { await reply(`Penggunaan: ${p}cuaca <kota>\nContoh: ${p}cuaca Jakarta`); return true; }
+      if (!kotaCuaca) { await reply(T('tools.cuaca.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -2335,24 +2402,24 @@ ${rapikanError(e)}`); }
           params: { kota: kotaCuaca }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
         const d = data?.result;
-        if (!d) throw new Error('Data cuaca tidak tersedia');
+        if (!d) throw new Error(T('tools.err.cuaca_tidak_ada'));
         const loc = d.location || {};
         const c = d.cuaca || {};
         const w = d.angin || {};
         const a = d.atmosfer || {};
         const s = d.astronomi || {};
-        let text = `🌤️ *Cuaca — ${loc.kota || kotaCuaca}*\n`;
+        let text = T('tools.label.cuaca', { kota: loc.kota || kotaCuaca });
         if (loc.region) text += `📍 ${loc.area_terdekat || ''}, ${loc.region}, ${loc.negara || ''}\n\n`;
-        text += `☁️ *Kondisi:* ${c.kondisi || '-'}\n`;
-        text += `🌡️ *Suhu:* ${c.suhu || '-'} (terasa ${c.terasa || '-'})\n`;
-        text += `📊 *Min/Max:* ${c.suhu_min || '-'} / ${c.suhu_max || '-'}\n`;
-        text += `💧 *Kelembaban:* ${c.kelembaban || '-'}\n`;
-        text += `💨 *Angin:* ${w.kecepatan || '-'} arah ${w.arah || '-'}\n`;
-        text += `👁️ *Jarak Pandang:* ${a.jarak_pandang || '-'}\n`;
-        text += `☀️ *UV Index:* ${a.uv_index || '-'}\n`;
-        text += `🌅 *Matahari Terbit:* ${s.matahari_terbit || '-'}\n`;
-        text += `🌇 *Matahari Terbenam:* ${s.matahari_terbenam || '-'}\n`;
-        text += `🌙 *Fase Bulan:* ${s.fase_bulan || '-'}`;
+        text += T('tools.label.kondisi', { isi: c.kondisi || '-' });
+        text += T('tools.label.suhu', { isi: c.suhu || '-', rasa: c.terasa || '-' });
+        text += T('tools.label.minmax', { min: c.suhu_min || '-', max: c.suhu_max || '-' });
+        text += T('tools.label.kelembaban', { isi: c.kelembaban || '-' });
+        text += T('tools.label.angin', { isi: w.kecepatan || '-', arah: w.arah || '-' });
+        text += T('tools.label.jarak_pandang', { isi: a.jarak_pandang || '-' });
+        text += T('tools.label.uv', { isi: a.uv_index || '-' });
+        text += T('tools.label.terbit', { isi: s.matahari_terbit || '-' });
+        text += T('tools.label.terbenam', { isi: s.matahari_terbenam || '-' });
+        text += T('tools.label.fase_bulan', { isi: s.fase_bulan || '-' });
         await reply(text.trim());
         await react(mess.reactSuccess);
       } catch (e) { await react(mess.reactError); await reply(`${mess.error}
@@ -2364,7 +2431,7 @@ ${rapikanError(e)}`); }
     case 'accuweather':
     case 'prakiraan': {
       const kotaAccu = args.join(' ').trim();
-      if (!kotaAccu) { await reply(`Penggunaan: ${p}accuweather <kota>\nContoh: ${p}accuweather Bandung`); return true; }
+      if (!kotaAccu) { await reply(T('tools.accuweather.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -2372,17 +2439,17 @@ ${rapikanError(e)}`); }
           params: { city: kotaAccu }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
         const d = (data?.result ?? data?.results);
-        if (!d) throw new Error('Data tidak tersedia');
+        if (!d) throw new Error(T('tools.err.data_tidak_tersedia'));
         const loc = d.location || {};
         const forecasts = d.forecastData?.DailyForecasts || [];
-        let text = `🌤️ *Prakiraan Cuaca — ${loc.name || kotaAccu}, ${loc.country || ''}*\n`;
+        let text = T('tools.accu.judul', { kota: loc.name || kotaAccu, negara: loc.country || '' });
         if (d.forecastData?.Text) text += `_${d.forecastData.Text}_\n\n`;
         forecasts.slice(0, 5).forEach(f => {
-          text += `📅 *${f.Date}*\n`;
+          text += T('tools.accu.hari', { tgl: f.Date });
           text += `   🌡️ ${f.Temperature?.Min}° — ${f.Temperature?.Max}°\n`;
-          text += `   ☀️ Siang: ${f.Day?.IconPhrase || '-'}\n`;
-          text += `   🌙 Malam: ${f.Night?.IconPhrase || '-'}\n`;
-          if (f.Day?.HasPrecipitation) text += `   🌧️ Hujan: ${f.Day?.PrecipitationProbability}%\n`;
+          text += T('tools.accu.siang', { isi: f.Day?.IconPhrase || '-' });
+          text += T('tools.accu.malam', { isi: f.Night?.IconPhrase || '-' });
+          if (f.Day?.HasPrecipitation) text += T('tools.accu.hujan', { isi: f.Day?.PrecipitationProbability });
           text += '\n';
         });
         await reply(text.trim());
@@ -2396,7 +2463,7 @@ ${rapikanError(e)}`); }
     case 'checkwa':
     case 'cekwa': {
       const nomorWa = args[0]?.replace(/\D/g, '');
-      if (!nomorWa) { await reply(`Penggunaan: ${p}checkwa <nomor>\nContoh: ${p}checkwa 6281234567890`); return true; }
+      if (!nomorWa) { await reply(T('tools.checkwa.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -2406,12 +2473,12 @@ ${rapikanError(e)}`); }
           { number: nomorWa },
           { headers: { 'X-API-Key': process.env.KEY_API, 'Content-Type': 'application/json' }, timeout: 20000 });
         const d = data?.data;
-        if (!d) throw new Error('Gagal mengecek nomor');
-        let text = `📱 *Cek Nomor WhatsApp*\n\n`;
-        text += `📞 *Nomor:* ${d.number}\n`;
-        text += `✅ *Terdaftar:* ${d.registered ? 'Ya' : 'Tidak'}\n`;
-        text += `🚫 *Banned:* ${d.banned ? 'Ya' : 'Tidak'}\n`;
-        text += `📋 *Status:* ${d.message || d.status || '-'}`;
+        if (!d) throw new Error(T('tools.err.cek_nomor_gagal'));
+        let text = T('tools.label.cek_wa');
+        text += T('tools.label.nomor', { isi: d.number });
+        text += T('tools.label.terdaftar', { isi: d.registered ? T('tools.umum.ya') : T('tools.umum.tidak') });
+        text += T('tools.label.banned', { isi: d.banned ? T('tools.umum.ya') : T('tools.umum.tidak') });
+        text += T('tools.label.status', { isi: d.message || d.status || '-' });
         await reply(text.trim());
         await react(mess.reactSuccess);
       } catch (e) { await react(mess.reactError); await reply(`${mess.error}
@@ -2422,7 +2489,7 @@ ${rapikanError(e)}`); }
     // ── bypass — Bypass Link ──────────────────────────────────────────────
     case 'bypass': {
       const bypassUrl = args[0];
-      if (!bypassUrl) { await reply(`Penggunaan: ${p}bypass <url>\nContoh: ${p}bypass https://linkvertise.com/...`); return true; }
+      if (!bypassUrl) { await reply(T('tools.bypass.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -2430,8 +2497,8 @@ ${rapikanError(e)}`); }
           params: { url: bypassUrl }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 30000,
         });
         const d = (data?.result ?? data?.results);
-        if (!d?.result) throw new Error('Gagal bypass link');
-        await reply(`🔓 *Bypass Link*\n\n🔗 *Input:* ${d.input}\n✅ *Result:* ${d.result}`);
+        if (!d?.result) throw new Error(T('tools.err.bypass_gagal'));
+        await reply(T('tools.bypass.hasil', { input: d.input, hasil: d.result }));
         await react(mess.reactSuccess);
       } catch (e) { await react(mess.reactError); await reply(`${mess.error}
 ${rapikanError(e)}`); }
@@ -2442,7 +2509,7 @@ ${rapikanError(e)}`); }
     case 'bypasssfl':
     case 'bpsfl': {
       const sflUrl = args[0];
-      if (!sflUrl) { await reply(`Penggunaan: ${p}bypasssfl <url>`); return true; }
+      if (!sflUrl) { await reply(T('tools.bypasssfl.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -2450,8 +2517,8 @@ ${rapikanError(e)}`); }
           params: { url: sflUrl }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 30000,
         });
         const d = (data?.result ?? data?.results);
-        if (!d?.final_url) throw new Error('Gagal bypass link');
-        await reply(`🔓 *Bypass SFL*\n\n✅ *Result:* ${d.final_url}`);
+        if (!d?.final_url) throw new Error(T('tools.err.bypass_gagal'));
+        await reply(T('tools.bypasssfl.hasil', { hasil: d.final_url }));
         await react(mess.reactSuccess);
       } catch (e) { await react(mess.reactError); await reply(`${mess.error}
 ${rapikanError(e)}`); }
@@ -2471,7 +2538,7 @@ ${rapikanError(e)}`); }
       } else {
         trText = args.join(' ').trim();
       }
-      if (!trText) { await reply(`Penggunaan: ${p}translate [lang] <teks>\nContoh: ${p}translate en Halo dunia\nBahasa: id en ja ko zh ar fr de es pt ru`); return true; }
+      if (!trText) { await reply(T('tools.translate.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -2479,12 +2546,12 @@ ${rapikanError(e)}`); }
           params: { text: trText, to: trLang }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
         const d = (data?.result ?? data?.results);
-        if (!d?.translated) throw new Error('Gagal menerjemahkan');
-        let text = `🌐 *Terjemahan*\n\n`;
-        text += `📝 *Bahasa Sumber:* ${d.source_lang || 'auto'}\n`;
-        text += `🎯 *Bahasa Target:* ${d.target_lang}\n\n`;
-        text += `*Original:*\n${d.original}\n\n`;
-        text += `*Terjemahan:*\n${d.translated}`;
+        if (!d?.translated) throw new Error(T('tools.err.terjemah_gagal'));
+        let text = T('tools.translate.judul');
+        text += T('tools.translate.sumber', { isi: d.source_lang || 'auto' });
+        text += T('tools.translate.target', { isi: d.target_lang });
+        text += T('tools.translate.original', { isi: d.original });
+        text += T('tools.translate.hasil', { isi: d.translated });
         await reply(text.trim());
         await react(mess.reactSuccess);
       } catch (e) { await react(mess.reactError); await reply(`${mess.error}
@@ -2497,7 +2564,7 @@ ${rapikanError(e)}`); }
     case 'rbg': {
       const media = await extractMedia(ctx, ['imageMessage']);
       if (!media) {
-        await reply(`Reply gambar dengan ${p}removebg, atau kirim gambar dengan caption ${p}removebg`);
+        await reply(T('tools.removebg.butuh_gambar', { p }));
         return true;
       }
       try {
@@ -2519,7 +2586,7 @@ ${rapikanError(e)}`); }
         });
         const hasil = Buffer.from(res.data);
         if (!hasil.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4E, 0x47]))) {
-          throw new Error('Balasan API bukan gambar PNG');
+          throw new Error(T('tools.err.api_bukan_png'));
         }
         // Image message + mimetype image/png: engine lama ngunggah byte APA ADANYA
         // (nggak re-encode), jadi alpha tetep utuh.
@@ -2537,14 +2604,14 @@ ${rapikanError(e)}`); }
     case 'qrcode':
     case 'qr': {
       const qrText = args.join(' ').trim();
-      if (!qrText) { await reply(`Penggunaan: ${p}qrcode <teks/url>\nContoh: ${p}qrcode https://google.com`); return true; }
+      if (!qrText) { await reply(T('tools.qr.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
         const res = await axios.get(`${process.env.BASE_API}api/tools/qrcode`, {
           params: { text: qrText }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000, responseType: 'arraybuffer',
         });
-        await client.message.send(jid, { type: 'image', media: Buffer.from(res.data), mimetype: 'image/png', caption: `📷 *QR Code*\n_${qrText}_` });
+        await client.message.send(jid, { type: 'image', media: Buffer.from(res.data), mimetype: 'image/png', caption: T('tools.qr.caption', { isi: qrText }) });
         await react(mess.reactSuccess);
       } catch (e) { await react(mess.reactError); await reply(`${mess.error}
 ${rapikanError(e)}`); }
@@ -2556,7 +2623,7 @@ ${rapikanError(e)}`); }
     case 'readqr': {
       const media = await extractMedia(ctx, ['imageMessage']);
       if (!media) {
-        await reply(`Reply gambar QR Code atau kirim gambar dengan caption ${p}decodeqr.\nContoh: reply gambar lalu ketik ${p}decodeqr`);
+        await reply(T('tools.decodeqr.butuh_gambar', { p }));
         return true;
       }
       try {
@@ -2570,13 +2637,13 @@ ${rapikanError(e)}`); }
           headers: { ...form.getHeaders(), 'X-API-Key': process.env.KEY_API }, timeout: 30000,
         });
         const imgUrl = await urlGambar(upload);
-        if (!imgUrl) throw new Error('Gagal upload gambar');
+        if (!imgUrl) throw new Error(T('tools.err.upload_gambar_gagal'));
         const { data } = await axios.get(`${process.env.BASE_API}api/tools/decode-qr`, {
           params: { url: imgUrl }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
         const teks = (data?.result ?? data?.results)?.teks;
-        if (!teks) throw new Error('QR Code tidak terbaca');
-        await reply(`📷 *Decode QR Code*\n\n📋 *Isi:*\n${teks}`);
+        if (!teks) throw new Error(T('tools.err.qr_tidak_terbaca'));
+        await reply(T('tools.decodeqr.hasil', { isi: teks }));
         await react(mess.reactSuccess);
       } catch (e) { await react(mess.reactError); await reply(`${mess.error}
 ${rapikanError(e)}`); }
@@ -2588,7 +2655,7 @@ ${rapikanError(e)}`); }
       // Mode: reply gambar, kirim gambar+caption, atau .ocr <url gambar>
       const media = await extractMedia(ctx, ['imageMessage']);
       const urlInput = args[0];
-      if (!media && !urlInput) { await reply(`Reply gambar, kirim gambar dengan caption ${p}ocr, atau kirim URL gambar.\nContoh: reply gambar lalu ketik ${p}ocr\nAtau: ${p}ocr https://example.com/gambar.jpg`); return true; }
+      if (!media && !urlInput) { await reply(T('tools.ocr.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -2601,14 +2668,14 @@ ${rapikanError(e)}`); }
             headers: { ...form.getHeaders(), 'X-API-Key': process.env.KEY_API }, timeout: 30000,
           });
           imgUrl = await urlGambar(upload);
-          if (!imgUrl) throw new Error('Gagal upload gambar');
+          if (!imgUrl) throw new Error(T('tools.err.upload_gambar_gagal'));
         }
         const { data } = await axios.get(`${process.env.BASE_API}api/tools/ocr`, {
           params: { url: imgUrl }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 30000,
         });
         const teks = (data?.result ?? data?.results)?.teks;
-        if (!teks) throw new Error('Teks tidak terdeteksi');
-        await reply(`📖 *OCR — Hasil*\n\n${teks}`);
+        if (!teks) throw new Error(T('tools.err.teks_tidak_terdeteksi'));
+        await reply(T('tools.ocr.hasil', { isi: teks }));
         await react(mess.reactSuccess);
       } catch (e) { await react(mess.reactError); await reply(`${mess.error}
 ${rapikanError(e)}`); }
@@ -2621,7 +2688,7 @@ ${rapikanError(e)}`); }
     case 'enhance': {
       const media = await extractMedia(ctx, ['imageMessage']);
       const urlInput = args[0];
-      if (!media && !urlInput) { await reply(`Reply gambar, kirim gambar dengan caption ${p}upscale, atau kirim URL gambar.\nContoh: reply gambar lalu ketik ${p}upscale\nAtau: ${p}upscale https://example.com/gambar.jpg`); return true; }
+      if (!media && !urlInput) { await reply(T('tools.upscale.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -2636,7 +2703,7 @@ ${rapikanError(e)}`); }
           // Upstream enhance (Ihancer) cuma bisa mengambil host direct_url.
           const hasilUpload = upload?.data?.result || upload?.data?.results || {};
           imgUrl = hasilUpload.direct_url || (await urlGambar(upload));
-          if (!imgUrl) throw new Error('Gagal upload gambar');
+          if (!imgUrl) throw new Error(T('tools.err.upload_gambar_gagal'));
         }
         let upBuf = null;
         try {
@@ -2667,11 +2734,11 @@ ${rapikanError(e)}`); }
             const r0 = await axios.get(imgUrl, { responseType: 'arraybuffer', timeout: 30000 });
             dasar = Buffer.from(r0.data);
           }
-          if (!dasar) throw new Error('Gagal upscale gambar');
+          if (!dasar) throw new Error(T('tools.err.upscale_gagal'));
           upBuf = await upscaleLokal(dasar);
         }
         const thumb = await genThumbnail(upBuf, 'image/jpeg');
-        await client.message.send(jid, { type: 'image', media: upBuf, mimetype: 'image/jpeg', caption: '✨ *Upscale Berhasil*', ...(thumb ? { jpegThumbnail: thumb } : {}) });
+        await client.message.send(jid, { type: 'image', media: upBuf, mimetype: 'image/jpeg', caption: T('tools.upscale.caption'), ...(thumb ? { jpegThumbnail: thumb } : {}) });
         await react(mess.reactSuccess);
       } catch (e) { await react(mess.reactError); await reply(`${mess.error}
 ${rapikanError(e)}`); }
@@ -2683,7 +2750,7 @@ ${rapikanError(e)}`); }
     case 'ss':
     case 'screenshot': {
       const ssRaw = args.join(' ').trim();
-      if (!ssRaw) { await reply(`Penggunaan: ${p}ssweb <url>\nContoh: ${p}ssweb https://google.com`); return true; }
+      if (!ssRaw) { await reply(T('tools.ssweb.pakai', { p })); return true; }
       // URL telanjang ("luminara.com") → tambah https:// biar API nggak balikin 400
       const ssUrl = /^https?:\/\//i.test(ssRaw) ? ssRaw : `https://${ssRaw}`;
       try {
@@ -2693,9 +2760,9 @@ ${rapikanError(e)}`); }
           params: { url: ssUrl }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 20000,
         });
         const imgUrl = (data?.result ?? data?.results)?.screenshot_url;
-        if (!imgUrl) throw new Error(data?.message || 'Gagal screenshot');
+        if (!imgUrl) throw new Error(data?.message || T('tools.err.screenshot_gagal'));
         const res = await axios.get(imgUrl, { responseType: 'arraybuffer', timeout: 30000 });
-        await client.message.send(jid, { type: 'image', media: Buffer.from(res.data), mimetype: 'image/jpeg', caption: `🌐 *Screenshot*\n${ssUrl}` });
+        await client.message.send(jid, { type: 'image', media: Buffer.from(res.data), mimetype: 'image/jpeg', caption: T('tools.ssweb.caption', { isi: ssUrl }) });
         await react(mess.reactSuccess);
       } catch (e) { await react(mess.reactError); await reply(`${mess.error}\n${rapikanError(e)}`); }
       return true;
@@ -2705,7 +2772,7 @@ ${rapikanError(e)}`); }
     case 'fancytext':
     case 'fancy': {
       const fancyInput = args.join(' ').trim();
-      if (!fancyInput) { await reply(`Penggunaan: ${p}fancytext <teks>\nContoh: ${p}fancytext Hello`); return true; }
+      if (!fancyInput) { await reply(T('tools.fancy.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -2713,8 +2780,8 @@ ${rapikanError(e)}`); }
           params: { text: fancyInput }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
         const d = (data?.result ?? data?.results);
-        if (!d?.styles?.length) throw new Error('Gagal generate');
-        let text = `✨ *Fancy Text: ${fancyInput}*\n\n`;
+        if (!d?.styles?.length) throw new Error(T('tools.err.gagal_generate'));
+        let text = T('tools.fancy.judul', { q: fancyInput });
         d.styles.forEach(s => { text += `*${s.style}:* ${s.result}\n`; });
         await reply(text.trim());
         await react(mess.reactSuccess);
@@ -2751,19 +2818,19 @@ ${rapikanError(e)}`); }
         if (!simbol) {
           const { data } = await apiGet('api/tools/harga-saham', { timeout: 30000 });
           const d = (data?.result ?? data?.results);
-          if (!d) throw new Error('Data harga nggak tersedia');
+          if (!d) throw new Error(T('tools.err.harga_tidak_ada'));
           const grup = [
-            ['🥇 Logam Mulia', d.logam_mulia],
-            ['📉 Indeks',      d.indeks],
-            ['💱 Forex',       d.forex],
-            ['🪙 Crypto',      d.crypto],
-            ['📈 Saham',       d.saham],
+            [T('tools.market.grup_logam'), d.logam_mulia],
+            [T('tools.market.grup_indeks'), d.indeks],
+            [T('tools.market.grup_forex'), d.forex],
+            [T('tools.market.grup_crypto'), d.crypto],
+            [T('tools.market.grup_saham'), d.saham],
           ].map(([judul, items]) => [judul, (items || []).filter(Boolean)]);
-          if (!grup.some(([, items]) => items.length)) throw new Error('Lagi nggak bisa ambil harga, coba lagi bentar ya');
+          if (!grup.some(([, items]) => items.length)) throw new Error(T('tools.err.harga_gagal_ambil'));
 
           // Zona waktu WAJIB dipatok: VPS B jalan UTC, jadi tanpa ini jam 05:00 WIB
           // tanggalnya masih ketulis kemarin (24 Sept UTC).
-          let teks = `📊 *Harga Terkini*\n_${new Date().toLocaleDateString('id-ID', { dateStyle: 'long', timeZone: 'Asia/Jakarta' })}_\n`;
+          let teks = T('tools.market.judul', { tgl: new Date().toLocaleDateString('id-ID', { dateStyle: 'long', timeZone: 'Asia/Jakarta' }) });
           for (const [judul, items] of grup) {
             if (!items.length) continue;
             teks += `\n*${judul}*\n`;
@@ -2771,8 +2838,8 @@ ${rapikanError(e)}`); }
           }
           // Yang gagal jangan disembunyiin, tapi juga jangan bikin pesan penuh.
           const gagal = (d.gagal || []).map((x) => x.symbol.replace(/=X$|\.JK$/, ''));
-          if (gagal.length) teks += `\n_${gagal.join(', ')} lagi nggak kebaca._`;
-          teks += `\n\nKetik ${p}market <simbol> buat detail — mis. ${p}market BBCA.JK`;
+          if (gagal.length) teks += T('tools.market.gagal', { daftar: gagal.join(', ') });
+          teks += T('tools.market.hint', { p });
           await reply(teks.trim());
           await react(mess.reactSuccess);
           return true;
@@ -2791,13 +2858,13 @@ ${rapikanError(e)}`); }
           else throw e;
         }
         const d = (res.data?.result ?? res.data?.results);
-        if (!d) throw new Error(`Simbol ${simbol} nggak ketemu`);
+        if (!d) throw new Error(T('tools.err.simbol_tidak_ketemu', { simbol }));
 
         let text = `${ikon(d.jenis)} *${d.nama || d.symbol}*\n`;
         text += `🔖 ${d.symbol}${d.bursa ? ` · ${d.bursa}` : ''}\n\n`;
         text += `💰 *${d.harga_format || d.harga}*\n`;
-        if (d.perubahan_persen != null) text += `${panah(d.perubahan_persen).trim()} dari penutupan sebelumnya\n`;
-        if (d.harga_idr) text += `🇮🇩 *Rp${d.harga_idr.toLocaleString('id-ID')}* (per troy ounce)\n`;
+        if (d.perubahan_persen != null) text += T('tools.market.sebelumnya', { panah: panah(d.perubahan_persen).trim() });
+        if (d.harga_idr) text += T('tools.market.idr', { isi: d.harga_idr.toLocaleString('id-ID') });
         const waktu = d.waktu || d.updated_at;
         if (waktu) {
           text += `\n🕐 ${new Date(waktu).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })} ${d.zona_waktu || ''}`.trimEnd();
@@ -2818,7 +2885,7 @@ ${rapikanError(e)}`);
     case 'nik':
     case 'nikinfo': {
       const nikInput = args[0];
-      if (!nikInput || nikInput.length < 16) { await reply(`Penggunaan: ${p}nik <16 digit NIK>\nContoh: ${p}nik 3273011001900001`); return true; }
+      if (!nikInput || nikInput.length < 16) { await reply(T('tools.nik.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -2826,19 +2893,19 @@ ${rapikanError(e)}`);
           params: { nik: nikInput }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
         const d = (data?.result ?? data?.results);
-        if (!d) throw new Error('NIK tidak valid');
+        if (!d) throw new Error(T('tools.err.nik_invalid'));
         const lok = d.lokasi || {};
-        let text = `🪪 *Info NIK*\n\n`;
-        text += `🔢 *NIK:* ${d.nik}\n`;
-        text += `👤 *Jenis Kelamin:* ${d.jenis_kelamin || '-'}\n`;
-        text += `📅 *Tgl Lahir:* ${d.tanggal_lahir || '-'}\n`;
-        text += `🎂 *Usia:* ${d.usia || '-'}\n`;
-        text += `🎉 *Ulang Tahun:* ${d.ulang_tahun_berikutnya || '-'}\n`;
-        text += `♈ *Zodiak:* ${d.zodiak || '-'}\n`;
-        if (d.weton_jawa) text += `🗓️ *Weton:* ${d.weton_jawa}\n`;
-        if (lok.provinsi?.nama) text += `🗺️ *Provinsi:* ${lok.provinsi.nama}\n`;
-        if (lok.kota_kabupaten?.nama) text += `🏙️ *Kota/Kab:* ${lok.kota_kabupaten.nama}\n`;
-        if (lok.kecamatan?.nama) text += `📍 *Kecamatan:* ${lok.kecamatan.nama}\n`;
+        let text = T('tools.nik.judul');
+        text += T('tools.nik.nomor', { isi: d.nik });
+        text += T('tools.nik.jenis_kelamin', { isi: d.jenis_kelamin || '-' });
+        text += T('tools.nik.tgl_lahir', { isi: d.tanggal_lahir || '-' });
+        text += T('tools.nik.usia', { isi: d.usia || '-' });
+        text += T('tools.nik.ulang_tahun', { isi: d.ulang_tahun_berikutnya || '-' });
+        text += T('tools.nik.zodiak', { isi: d.zodiak || '-' });
+        if (d.weton_jawa) text += T('tools.nik.weton', { isi: d.weton_jawa });
+        if (lok.provinsi?.nama) text += T('tools.nik.provinsi', { isi: lok.provinsi.nama });
+        if (lok.kota_kabupaten?.nama) text += T('tools.nik.kota', { isi: lok.kota_kabupaten.nama });
+        if (lok.kecamatan?.nama) text += T('tools.nik.kecamatan', { isi: lok.kecamatan.nama });
         await reply(text.trim());
         await react(mess.reactSuccess);
       } catch (e) { await react(mess.reactError); await reply(`${mess.error}
@@ -2850,7 +2917,7 @@ ${rapikanError(e)}`); }
     case 'iplookup':
     case 'ipcek': {
       const ipInput = args[0];
-      if (!ipInput) { await reply(`Penggunaan: ${p}iplookup <ip/domain>\nContoh: ${p}iplookup 8.8.8.8`); return true; }
+      if (!ipInput) { await reply(T('tools.iplookup.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -2858,16 +2925,16 @@ ${rapikanError(e)}`); }
           params: { query: ipInput }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
         const d = (data?.result ?? data?.results)?.geo || (data?.result ?? data?.results);
-        if (!d) throw new Error('Gagal lookup IP');
-        let text = `🌐 *IP Lookup*\n\n`;
-        text += `🔍 *Query:* ${ipInput}\n`;
-        text += `🌍 *IP:* ${d.ip || '-'}\n`;
-        if (d.hostname) text += `🏠 *Hostname:* ${d.hostname}\n`;
-        if (d.city) text += `🏙️ *Kota:* ${d.city}\n`;
-        if (d.region) text += `🗺️ *Region:* ${d.region}\n`;
-        if (d.countryName) text += `🚩 *Negara:* ${d.countryName} (${d.country || ''})\n`;
-        if (d.org) text += `🏢 *Org:* ${d.org}\n`;
-        if (d.timezone) text += `⏰ *Timezone:* ${d.timezone}\n`;
+        if (!d) throw new Error(T('tools.err.lookup_ip_gagal'));
+        let text = T('tools.ip.judul');
+        text += T('tools.ip.query', { isi: ipInput });
+        text += T('tools.ip.ip', { isi: d.ip || '-' });
+        if (d.hostname) text += T('tools.ip.hostname', { isi: d.hostname });
+        if (d.city) text += T('tools.ip.kota', { isi: d.city });
+        if (d.region) text += T('tools.ip.region', { isi: d.region });
+        if (d.countryName) text += T('tools.ip.negara', { negara: d.countryName, kode: d.country || '' });
+        if (d.org) text += T('tools.ip.org', { isi: d.org });
+        if (d.timezone) text += T('tools.ip.timezone', { isi: d.timezone });
         await reply(text.trim());
         await react(mess.reactSuccess);
       } catch (e) { await react(mess.reactError); await reply(`${mess.error}
@@ -2878,7 +2945,7 @@ ${rapikanError(e)}`); }
     // ── reverseip — Reverse IP Lookup ─────────────────────────────────────
     case 'reverseip': {
       const ripInput = args[0];
-      if (!ripInput) { await reply(`Penggunaan: ${p}reverseip <ip/domain>\nContoh: ${p}reverseip 8.8.8.8`); return true; }
+      if (!ripInput) { await reply(T('tools.reverseip.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -2886,13 +2953,13 @@ ${rapikanError(e)}`); }
           params: { ip: ripInput }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
         const d = (data?.result ?? data?.results);
-        if (!d) throw new Error('Gagal reverse IP');
+        if (!d) throw new Error(T('tools.err.reverse_ip_gagal'));
         const domains = d.domains || [];
-        let text = `🔄 *Reverse IP*\n\n`;
-        text += `🌐 *IP:* ${d.ip || ripInput}\n`;
-        text += `📊 *Total Domain:* ${d.total || domains.length}\n\n`;
+        let text = T('tools.reverse.judul');
+        text += T('tools.reverse.ip', { isi: d.ip || ripInput });
+        text += T('tools.reverse.total', { isi: d.total || domains.length });
         if (domains.length) {
-          text += `*Domain (${Math.min(10, domains.length)} dari ${d.total}):*\n`;
+          text += T('tools.reverse.daftar', { tampil: Math.min(10, domains.length), total: d.total });
           domains.slice(0, 10).forEach(dm => { text += `• ${dm}\n`; });
         }
         await reply(text.trim());
@@ -2906,7 +2973,7 @@ ${rapikanError(e)}`); }
     case 'httpheaders':
     case 'headers': {
       const headerUrl = args[0];
-      if (!headerUrl) { await reply(`Penggunaan: ${p}httpheaders <url>\nContoh: ${p}httpheaders https://google.com`); return true; }
+      if (!headerUrl) { await reply(T('tools.httpheaders.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -2914,16 +2981,16 @@ ${rapikanError(e)}`); }
           params: { url: headerUrl }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
         const d = (data?.result ?? data?.results);
-        if (!d) throw new Error('Gagal mengecek headers');
+        if (!d) throw new Error(T('tools.err.headers_gagal'));
         const headers = d.headers || {};
         const sec = d.security || {};
-        let text = `🔍 *HTTP Headers*\n\n`;
-        text += `🌐 *URL:* ${d.url || headerUrl}\n`;
-        text += `📡 *Status:* ${d.status || '-'}\n\n`;
+        let text = T('tools.http.judul');
+        text += T('tools.http.url', { isi: d.url || headerUrl });
+        text += T('tools.http.status', { isi: d.status || '-' });
         const importantHeaders = ['content-type','server','x-powered-by','cache-control','content-encoding'];
         importantHeaders.forEach(k => { if (headers[k]) text += `*${k}:* ${headers[k]}\n`; });
         if (Object.keys(sec).length) {
-          text += `\n🔒 *Security Headers:*\n`;
+          text += T('tools.http.security');
           Object.entries(sec).slice(0, 5).forEach(([k, v]) => { text += `• ${k}: ${v}\n`; });
         }
         await reply(text.trim());
@@ -2945,8 +3012,8 @@ ${rapikanError(e)}`); }
         const d = (data?.result ?? data?.results);
         if (!d) throw new Error('Data tidak tersedia');
         const holidays = d.holidays || [];
-        let text = `🗓️ *National Day — ${d.scraped_date || ''}*\n`;
-        text += `_Total: ${d.total_holidays} peringatan_\n\n`;
+        let text = T('tools.nationalday.judul', { tgl: d.scraped_date || '' });
+        text += T('tools.nationalday.total', { n: d.total_holidays });
         holidays.slice(0, 8).forEach((h, i) => {
           text += `*${i+1}. ${h.name}*\n`;
           if (h.date) text += `   📅 ${h.date}\n`;
@@ -2963,7 +3030,7 @@ ${rapikanError(e)}`); }
     case 'shalat':
     case 'jadwalshalat': {
       const kotaShalat = args.join(' ').trim();
-      if (!kotaShalat) { await reply(`Penggunaan: ${p}shalat <kota>\nContoh: ${p}shalat Jakarta`); return true; }
+      if (!kotaShalat) { await reply(T('tools.shalat.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -2974,16 +3041,16 @@ ${rapikanError(e)}`); }
         if (!d) throw new Error('Data tidak tersedia');
         const j = d.jadwal || {};
         const tgl = d.tanggal || {};
-        let text = `🕌 *Jadwal Shalat — ${d.lokasi?.kota || kotaShalat}*\n`;
-        text += `📅 ${tgl.masehi || ''} / ${tgl.hijriyah || ''}\n\n`;
-        text += `🌙 *Imsak:* ${j.imsak || '-'}\n`;
-        text += `🌅 *Subuh:* ${j.subuh || '-'}\n`;
-        text += `☀️ *Terbit:* ${j.terbit || '-'}\n`;
-        text += `🌤️ *Dhuha:* ${j.dhuha || '-'}\n`;
-        text += `🕛 *Dzuhur:* ${j.dzuhur || '-'}\n`;
-        text += `🌥️ *Ashar:* ${j.ashar || '-'}\n`;
-        text += `🌆 *Maghrib:* ${j.maghrib || '-'}\n`;
-        text += `🌃 *Isya:* ${j.isya || '-'}`;
+        let text = T('tools.shalat.judul', { kota: d.lokasi?.kota || kotaShalat });
+        text += T('tools.shalat.tanggal', { masehi: tgl.masehi || '', hijriyah: tgl.hijriyah || '' });
+        text += T('tools.shalat.imsak', { isi: j.imsak || '-' });
+        text += T('tools.shalat.subuh', { isi: j.subuh || '-' });
+        text += T('tools.shalat.terbit', { isi: j.terbit || '-' });
+        text += T('tools.shalat.dhuha', { isi: j.dhuha || '-' });
+        text += T('tools.shalat.dzuhur', { isi: j.dzuhur || '-' });
+        text += T('tools.shalat.ashar', { isi: j.ashar || '-' });
+        text += T('tools.shalat.maghrib', { isi: j.maghrib || '-' });
+        text += T('tools.shalat.isya', { isi: j.isya || '-' });
         await reply(text.trim());
         await react(mess.reactSuccess);
       } catch (e) { await react(mess.reactError); await reply(`${mess.error}
@@ -2996,7 +3063,7 @@ ${rapikanError(e)}`); }
     case 'kshalat': {
       // Usage: .kalendershalat <kota> [bulan] [tahun]
       const [kotaKS, bulanKS, tahunKS] = args;
-      if (!kotaKS) { await reply(`Penggunaan: ${p}kalendershalat <kota> [bulan] [tahun]\nContoh: ${p}kalendershalat Jakarta 9 2026`); return true; }
+      if (!kotaKS) { await reply(T('tools.kshalat.pakai', { p })); return true; }
       const now = new Date();
       const bln = bulanKS || String(now.getMonth() + 1);
       const thn = tahunKS || String(now.getFullYear());
@@ -3009,15 +3076,15 @@ ${rapikanError(e)}`); }
         const d = (data?.result ?? data?.results);
         if (!d) throw new Error('Data tidak tersedia');
         const kalender = d.kalender || [];
-        let text = `🗓️ *Kalender Shalat — ${d.lokasi}*\n`;
-        text += `📅 ${d.bulan} ${d.tahun} (${d.total_hari} hari)\n\n`;
+        let text = T('tools.kshalat.judul', { lokasi: d.lokasi });
+        text += T('tools.kshalat.bulan', { bulan: d.bulan, tahun: d.tahun, n: d.total_hari });
         // Tampil 7 hari pertama
         kalender.slice(0, 7).forEach(k => {
           text += `*${k.tanggal} (${k.hari})*\n`;
           const w = k.waktu || {};
-          text += `   Subuh: ${w.subuh || '-'} | Dzuhur: ${w.dzuhur || '-'} | Ashar: ${w.ashar || '-'} | Maghrib: ${w.maghrib || '-'} | Isya: ${w.isya || '-'}\n\n`;
+          text += T('tools.kshalat.baris', { subuh: w.subuh || '-', dzuhur: w.dzuhur || '-', ashar: w.ashar || '-', maghrib: w.maghrib || '-', isya: w.isya || '-' });
         });
-        if (kalender.length > 7) text += `_...dan ${kalender.length - 7} hari lainnya_`;
+        if (kalender.length > 7) text += T('tools.kshalat.lainnya', { n: kalender.length - 7 });
         await reply(text.trim());
         await react(mess.reactSuccess);
       } catch (e) { await react(mess.reactError); await reply(`${mess.error}
@@ -3029,7 +3096,7 @@ ${rapikanError(e)}`); }
     case 'konversitanggal':
     case 'tanggal': {
       const tglInput = args[0];
-      if (!tglInput) { await reply(`Penggunaan: ${p}konversitanggal <DD-MM-YYYY>\nContoh: ${p}konversitanggal 17-08-1945`); return true; }
+      if (!tglInput) { await reply(T('tools.konversi.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -3037,15 +3104,15 @@ ${rapikanError(e)}`); }
           params: { tanggal: tglInput }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
         const d = (data?.result ?? data?.results);
-        if (!d) throw new Error('Gagal konversi tanggal');
+        if (!d) throw new Error(T('tools.err.konversi_gagal'));
         const m = d.masehi || {};
         const h = d.hijriyah || {};
-        let text = `📅 *Konversi Tanggal*\n\n`;
-        text += `🗓️ *Masehi:*\n`;
+        let text = T('tools.konversi.judul');
+        text += T('tools.konversi.masehi');
         text += `   ${m.format_panjang || m.tanggal || '-'}\n\n`;
-        text += `☪️ *Hijriyah:*\n`;
+        text += T('tools.konversi.hijriyah');
         text += `   ${h.format_panjang || h.tanggal || '-'}\n`;
-        if (h.hari) text += `   Hari: ${h.hari}`;
+        if (h.hari) text += T('tools.konversi.hari', { isi: h.hari });
         await reply(text.trim());
         await react(mess.reactSuccess);
       } catch (e) { await react(mess.reactError); await reply(`${mess.error}
@@ -3056,7 +3123,7 @@ ${rapikanError(e)}`); }
     // ── duolingo — Cari User Duolingo ─────────────────────────────────────
     case 'duolingo': {
       const qDuo = args.join(' ').trim();
-      if (!qDuo) { await reply(`Penggunaan: ${p}duolingo <username>\nContoh: ${p}duolingo duolingo`); return true; }
+      if (!qDuo) { await reply(T('tools.duolingo.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -3064,15 +3131,15 @@ ${rapikanError(e)}`); }
           params: { query: qDuo }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
         const d = (res.data?.result ?? res.data?.results);
-        if (!d) throw new Error('User tidak ditemukan');
+        if (!d) throw new Error(T('tools.err.user_tidak_ada'));
         const users = d.users || (Array.isArray(d) ? d : []);
-        if (!users.length) throw new Error('User tidak ditemukan');
-        let text = `🦜 *Duolingo: ${qDuo}*\n_Total: ${d.totalResults || users.length} hasil_\n\n`;
+        if (!users.length) throw new Error(T('tools.err.user_tidak_ada'));
+        let text = T('tools.duolingo.judul', { q: qDuo, n: d.totalResults || users.length });
         users.slice(0, 5).forEach((u, i) => {
           text += `*${i+1}. ${u.name || u.username}* (@${u.username})\n`;
           text += `   ⚡ XP: ${(u.totalXP || 0).toLocaleString()}\n`;
-          if (u.learningLanguage) text += `   🌐 Belajar: ${u.learningLanguage}\n`;
-          if (u.hasSubscription) text += `   ✨ Premium\n`;
+          if (u.learningLanguage) text += T('tools.duolingo.belajar', { isi: u.learningLanguage });
+          if (u.hasSubscription) text += T('tools.duolingo.premium');
           text += '\n';
         });
         await reply(text.trim());
@@ -3085,7 +3152,7 @@ ${rapikanError(e)}`); }
     // ── npm — Info Package NPM ────────────────────────────────────────────
     case 'npm': {
       const pkgNpm = args.join(' ').trim();
-      if (!pkgNpm) { await reply(`Penggunaan: ${p}npm <package>\nContoh: ${p}npm express`); return true; }
+      if (!pkgNpm) { await reply(T('tools.npm.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -3093,13 +3160,13 @@ ${rapikanError(e)}`); }
           params: { package: pkgNpm }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
         const d = (res.data?.result ?? res.data?.results);
-        if (!d) throw new Error('Package tidak ditemukan');
+        if (!d) throw new Error(T('tools.err.package_tidak_ada'));
         let text = `📦 *NPM: ${d.name || pkgNpm}*\n\n`;
         if (d.description) text += `📝 ${d.description}\n`;
-        if (d.version)     text += `🔖 Versi: ${d.version}\n`;
+        if (d.version)     text += T('tools.npm.versi', { isi: d.version });
         if (d.author)      text += `👤 Author: ${typeof d.author === 'object' ? d.author.name : d.author}\n`;
-        if (d.license)     text += `📄 Lisensi: ${d.license}\n`;
-        if (d.downloads)   text += `⬇️ Downloads: ${d.downloads}\n`;
+        if (d.license)     text += T('tools.npm.lisensi', { isi: d.license });
+        if (d.downloads)   text += T('tools.npm.downloads', { isi: d.downloads });
         if (d.homepage)    text += `🏠 ${d.homepage}\n`;
         if (d.repository)  text += `💻 ${typeof d.repository === 'object' ? d.repository.url : d.repository}\n`;
         if (d.keywords?.length) text += `🏷️ ${d.keywords.slice(0,8).join(', ')}\n`;
@@ -3113,7 +3180,7 @@ ${rapikanError(e)}`); }
     // ── resep — Cari Resep Masakan ────────────────────────────────────────
     case 'resep': {
       const qResep = args.join(' ').trim();
-      if (!qResep) { await reply(`Penggunaan: ${p}resep <nama masakan>\nContoh: ${p}resep nasi goreng`); return true; }
+      if (!qResep) { await reply(T('tools.resep.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -3121,22 +3188,22 @@ ${rapikanError(e)}`); }
           params: { q: qResep }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
         const d = (res.data?.result ?? res.data?.results);
-        if (!d) throw new Error('Resep tidak ditemukan');
+        if (!d) throw new Error(T('tools.err.resep_tidak_ada'));
         const item = Array.isArray(d) ? d[0] : d;
         let text = `🍳 *${item.judul || item.title || qResep}*\n\n`;
-        if (item.porsi)    text += `🍽️ Porsi: ${item.porsi}\n`;
-        if (item.waktu)    text += `⏱️ Waktu: ${item.waktu}\n`;
+        if (item.porsi)    text += T('tools.resep.porsi', { isi: item.porsi });
+        if (item.waktu)    text += T('tools.resep.waktu', { isi: item.waktu });
         if (item.bahan?.length) {
-          text += `\n🧂 *Bahan:*\n`;
+          text += T('tools.resep.bahan');
           item.bahan.forEach(b => { text += `• ${b}\n`; });
         }
         if (item.langkah?.length) {
-          text += `\n📋 *Langkah:*\n`;
+          text += T('tools.resep.langkah');
           item.langkah.slice(0, 8).forEach((l, i) => { text += `${i+1}. ${l}\n`; });
-          if (item.langkah.length > 8) text += `_...dan ${item.langkah.length - 8} langkah lagi_\n`;
+          if (item.langkah.length > 8) text += T('tools.resep.langkah_lagi', { n: item.langkah.length - 8 });
         }
         if (item.url) text += `\n🔗 ${item.url}`;
-        if (text.length > 4000) text = text.slice(0, 4000) + '\n_...terpotong_';
+        if (text.length > 4000) text = text.slice(0, 4000) + T('tools.umum.terpotong');
         await reply(text);
         await react(mess.reactSuccess);
       } catch (e) { await react(mess.reactError); await reply(`${mess.error}
@@ -3147,7 +3214,7 @@ ${rapikanError(e)}`); }
     // ── steam — Cari Game di Steam ────────────────────────────────────────
     case 'steam': {
       const qSteam = args.join(' ').trim();
-      if (!qSteam) { await reply(`Penggunaan: ${p}steam <nama game>\nContoh: ${p}steam counter strike`); return true; }
+      if (!qSteam) { await reply(T('tools.steam.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -3155,19 +3222,19 @@ ${rapikanError(e)}`); }
           params: { query: qSteam }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
         const d = (res.data?.result ?? res.data?.results);
-        if (!d) throw new Error('Game tidak ditemukan');
+        if (!d) throw new Error(T('tools.err.game_tidak_ada'));
         const item = Array.isArray(d) ? d[0] : (Array.isArray(d?.games) ? d.games[0] : d);
         let text = `🎮 *${item.nama || item.name || item.title || qSteam}*\n\n`;
-        if (item.harga || item.price)  text += `💰 Harga: ${item.harga || item.price}\n`;
+        if (item.harga || item.price)  text += T('tools.steam.harga', { isi: item.harga || item.price });
         if (item.developer)            text += `👨‍💻 Developer: ${item.developer}\n`;
         if (item.publisher)            text += `🏢 Publisher: ${item.publisher}\n`;
-        if (item.tanggal || item.release_date) text += `📅 Rilis: ${item.tanggal || item.release_date}\n`;
+        if (item.tanggal || item.release_date) text += T('tools.steam.rilis', { isi: item.tanggal || item.release_date });
         if (item.genre)                text += `🏷️ Genre: ${item.genre}\n`;
         if (item.rating)               text += `⭐ Rating: ${item.rating}\n`;
         if (item.deskripsi || item.description) text += `\n📝 ${(item.deskripsi || item.description).slice(0, 300)}...\n`;
         if (item.url || item.link)     text += `\n🔗 ${item.url || item.link}`;
         if (Array.isArray(d) && d.length > 1) {
-          text += `\n\n_Lainnya: ${d.slice(1,4).map(g => g.nama || g.name || g.title).join(', ')}_`;
+          text += T('tools.steam.lainnya', { isi: d.slice(1,4).map(g => g.nama || g.name || g.title).join(', ') });
         }
         await reply(text);
         await react(mess.reactSuccess);
@@ -3181,7 +3248,7 @@ ${rapikanError(e)}`); }
     // di VPS A, VPS B nggak bisa download (ditolak instan). yt-dlp lokal → URL pakai IP sendiri.
     case 'play': {
       const qPlay = args.join(' ').trim();
-      if (!qPlay) { await reply(`Penggunaan: ${p}play <judul lagu>\nContoh: ${p}play dalinda`); return true; }
+      if (!qPlay) { await reply(T('tools.play.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         // Jalur utama: Spotify (cepat). Kalau audionya gagal, yt-dlp jadi
@@ -3208,7 +3275,7 @@ ${rapikanError(e)}`); }
 
         // Detail lagu: cover + caption dulu, baru file audionya.
         const caption =
-          `🎵 *${lagu.title || qPlay}*${lagu.dur ? ` [${lagu.dur}]` : ''}\n` +
+          T('tools.play.judul', { judul: lagu.title || qPlay, dur: lagu.dur ? ` [${lagu.dur}]` : '' }) +
           `👤 ${lagu.artist || '-'}` +
           (lagu.album ? `\n💿 ${lagu.album}` : '') +
           (lagu.url ? `\n🔗 ${lagu.url}` : '') +
@@ -3234,7 +3301,7 @@ ${rapikanError(e)}`); }
       } catch (e) {
         await react(mess.reactError);
         const msgErr = rapikanError(e);
-        await reply(`❌ Gagal memutar lagu.\n${msgErr ? `_${msgErr}_` : 'Coba lagi nanti atau periksa link.'}`);
+        await reply(T('tools.play.gagal') + `\n${msgErr ? `_${msgErr}_` : T('tools.play.gagal_hint')}`);
       }
       return true;
     }
@@ -3251,7 +3318,7 @@ ${rapikanError(e)}`); }
         const d = (res.data?.result ?? res.data?.results);
         if (!d) throw new Error('Data tidak tersedia');
         const list = Array.isArray(d) ? d : (d.movies || d.films || []);
-        let text = `🎬 *Film Trending LK21*\n\n`;
+        let text = T('tools.lk21.judul');
         list.slice(0, 8).forEach((f, i) => {
           text += `*${i+1}. ${f.judul || f.title || '-'}*\n`;
           if (f.tahun || f.year) text += `📅 ${f.tahun || f.year}\n`;
@@ -3270,7 +3337,7 @@ ${rapikanError(e)}`); }
     case 'lk21search':
     case 'filmsearch': {
       const qLk21 = args.join(' ').trim();
-      if (!qLk21) { await reply(`Penggunaan: ${p}lk21search <judul>\nContoh: ${p}lk21search avengers`); return true; }
+      if (!qLk21) { await reply(T('tools.lk21search.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -3278,9 +3345,9 @@ ${rapikanError(e)}`); }
           params: { q: qLk21 }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
         const d = (res.data?.result ?? res.data?.results);
-        if (!d) throw new Error('Film tidak ditemukan');
+        if (!d) throw new Error(T('tools.err.film_tidak_ada'));
         const list = Array.isArray(d) ? d : (d.movies || d.results || [d]);
-        let text = `🎬 *Hasil Pencarian LK21: ${qLk21}*\n\n`;
+        let text = T('tools.lk21search.judul', { q: qLk21 });
         list.slice(0, 5).forEach((f, i) => {
           text += `*${i+1}. ${f.judul || f.title || '-'}*\n`;
           if (f.tahun || f.year) text += `📅 ${f.tahun || f.year}\n`;
@@ -3298,7 +3365,7 @@ ${rapikanError(e)}`); }
     // ── mcpedl — Cari Addon MCPE ──────────────────────────────────────────
     case 'mcpedl': {
       const qMcpe = args.join(' ').trim();
-      if (!qMcpe) { await reply(`Penggunaan: ${p}mcpedl <nama addon>\nContoh: ${p}mcpedl sword`); return true; }
+      if (!qMcpe) { await reply(T('tools.mcpedl.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -3306,9 +3373,9 @@ ${rapikanError(e)}`); }
           params: { query: qMcpe }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
         const d = (res.data?.result ?? res.data?.results);
-        if (!d) throw new Error('Addon tidak ditemukan');
+        if (!d) throw new Error(T('tools.err.addon_tidak_ada'));
         const list = Array.isArray(d) ? d : (d?.results || [d]);
-        let text = `⛏️ *Hasil MCPEDL: ${qMcpe}*\n\n`;
+        let text = T('tools.mcpedl.judul', { q: qMcpe });
         list.slice(0, 5).forEach((a, i) => {
           text += `*${i+1}. ${a.judul || a.title || a.nama || '-'}*\n`;
           if (a.kategori || a.category) text += `🏷️ ${a.kategori || a.category}\n`;
@@ -3334,7 +3401,7 @@ ${rapikanError(e)}`); }
       const sumberKey = args[0]?.toLowerCase().trim();
       if (!sumberKey || !sumberMap[sumberKey]) {
         const daftar = Object.entries(sumberMap).map(([k, v]) => `• ${p}berita ${k} — ${v}`).join('\n');
-        await reply(`Penggunaan: ${p}berita <sumber>\n\n*Sumber tersedia:*\n${daftar}`);
+        await reply(T('tools.berita.pakai', { p, daftar }));
         return true;
       }
       const sumberLabel = sumberMap[sumberKey];
@@ -3345,11 +3412,11 @@ ${rapikanError(e)}`); }
           params: { sumber: sumberKey }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
         const d = (res.data?.result ?? res.data?.results);
-        if (!d) throw new Error('Berita tidak tersedia');
+        if (!d) throw new Error(T('tools.err.berita_tidak_ada'));
         const list = Array.isArray(d.berita) ? d.berita : (Array.isArray(d) ? d : []);
-        if (!list.length) throw new Error('Tidak ada berita');
-        let text = `📰 *Berita Terkini — ${sumberLabel}*\n`;
-        text += `_Total: ${d.total || list.length} berita_\n\n`;
+        if (!list.length) throw new Error(T('tools.err.berita_kosong'));
+        let text = T('tools.berita.judul', { sumber: sumberLabel });
+        text += T('tools.berita.total', { n: d.total || list.length });
         list.slice(0, 5).forEach((n, i) => {
           text += `*${i+1}. ${n.berita || n.judul || n.title || '-'}*\n`;
           if (n.berita_diupload || n.tanggal) text += `⏰ ${n.berita_diupload || n.tanggal}\n`;
@@ -3368,14 +3435,14 @@ ${rapikanError(e)}`); }
     case 'pinterest':
     case 'pin': {
       const qPin = args.join(' ').trim();
-      if (!qPin) { await reply(`Penggunaan: ${p}pin <query>\nContoh: ${p}pin anime\nAtau: ${p}pin https://pin.it/xxxx`); return true; }
+      if (!qPin) { await reply(T('tools.pin.pakai', { p })); return true; }
       // Kalau yang dikirim tautan pin, langsung unduh medianya (bukan cari).
       if (/^https?:\/\//i.test(qPin) && /pin\.it|pinterest\./i.test(qPin)) {
         try {
           await react(mess.reactLoading);
           await kirimMediaPinterest({ client, jid, url: qPin, mess });
           await react(mess.reactSuccess);
-        } catch (e) { await react(mess.reactError); await reply(`❌ Gagal download Pinterest: ${rapikanError(e)}`); }
+        } catch (e) { await react(mess.reactError); await reply(T('tools.err.pin_download_gagal', { err: rapikanError(e) })); }
         return true;
       }
       try {
@@ -3385,22 +3452,22 @@ ${rapikanError(e)}`); }
           params: { q: qPin }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
         const d = (res.data?.result ?? res.data?.results);
-        if (!d) throw new Error('Tidak ada hasil');
+        if (!d) throw new Error(T('tools.err.tidak_ada_hasil'));
         const list = Array.isArray(d) ? d : [];
-        if (!list.length) throw new Error('Tidak ada hasil');
+        if (!list.length) throw new Error(T('tools.err.tidak_ada_hasil'));
         // Kirim gambar pertama
         const imgUrl = list[0]?.gambar || list[0]?.image || list[0]?.url || list[0];
         if (imgUrl && typeof imgUrl === 'string') {
           const imgRes = await axios.get(imgUrl, { responseType: 'arraybuffer', timeout: 10000 });
           const imgBuf = Buffer.from(imgRes.data);
           const thumb  = await genThumbnail(imgBuf, 'image/jpeg');
-          let caption  = `🖼️ *Pinterest: ${qPin}*\n_${list.length} hasil ditemukan_`;
+          let caption  = T('tools.pin.caption', { q: qPin, n: list.length });
           await client.message.send(jid, {
             type: 'image', media: imgBuf, mimetype: 'image/jpeg', caption,
             ...(thumb ? { jpegThumbnail: thumb } : {}),
           });
         } else {
-          await reply(`🖼️ *Pinterest: ${qPin}*\n_${list.length} hasil ditemukan_`);
+          await reply(T('tools.pin.caption', { q: qPin, n: list.length }));
         }
         await react(mess.reactSuccess);
       } catch (e) { await react(mess.reactError); await reply(`${mess.error}
@@ -3412,7 +3479,7 @@ ${rapikanError(e)}`); }
     case 'tokopedia':
     case 'toped': {
       const qToped = args.join(' ').trim();
-      if (!qToped) { await reply(`Penggunaan: ${p}tokopedia <nama produk>\nContoh: ${p}tokopedia vivo x300`); return true; }
+      if (!qToped) { await reply(T('tools.tokopedia.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -3420,19 +3487,19 @@ ${rapikanError(e)}`); }
           params: { q: qToped, page: '1', limit: '10' }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
         const d = (res.data?.result ?? res.data?.results);
-        if (!d) throw new Error('Produk tidak ditemukan');
+        if (!d) throw new Error(T('tools.err.produk_tidak_ada'));
         const list = Array.isArray(d) ? d : (d.value || d.products || d.data || []);
-        let text = `🛒 *Tokopedia: ${qToped}*\n\n`;
+        let text = T('tools.tokopedia.judul', { q: qToped });
         list.slice(0, 5).forEach((p, i) => {
           text += `*${i+1}. ${p.nama || p.name || p.Name || p.judul || '-'}*\n`;
           if (p.harga || p.price || p.Price)    text += `💰 ${p.harga || p.price || p.Price}\n`;
           if (p.toko || p.shop)      text += `🏪 ${p.toko || p.shop}\n`;
           if (p.rating)              text += `⭐ ${p.rating}\n`;
-          if (p.terjual || p.sold)   text += `📦 Terjual: ${p.terjual || p.sold}\n`;
+          if (p.terjual || p.sold)   text += T('tools.tokopedia.terjual', { isi: p.terjual || p.sold });
           if (p.url || p.link || p.Url)       text += `🔗 ${p.url || p.link || p.Url}\n`;
           text += '\n';
         });
-        if (text.length > 4000) text = text.slice(0, 4000) + '\n_...terpotong_';
+        if (text.length > 4000) text = text.slice(0, 4000) + T('tools.umum.terpotong');
         await reply(text.trim());
         await react(mess.reactSuccess);
       } catch (e) { await react(mess.reactError); await reply(`${mess.error}
@@ -3450,11 +3517,11 @@ ${rapikanError(e)}`); }
         });
         const d = (res.data?.result ?? res.data?.results);
         if (!d) throw new Error('Data tidak tersedia');
-        let text = `🎌 *Nimegami - Anime Terbaru*\n\n`;
+        let text = T('tools.nimegami.judul');
         const list = Array.isArray(d) ? d : (d.anime || d.list || []);
         list.slice(0, 8).forEach((a, i) => {
           text += `*${i+1}. ${a.judul || a.title || '-'}*\n`;
-          if (a.episode) text += `📺 Ep: ${a.episode}\n`;
+          if (a.episode) text += T('tools.nimegami.ep', { isi: a.episode });
           if (a.url || a.link) text += `🔗 ${a.url || a.link}\n`;
           text += '\n';
         });
@@ -3469,7 +3536,7 @@ ${rapikanError(e)}`); }
     case 'nimegamis':
     case 'animesearch': {
       const qNime = args.join(' ').trim();
-      if (!qNime) { await reply(`Penggunaan: ${p}nimegamis <judul anime>\nContoh: ${p}nimegamis naruto`); return true; }
+      if (!qNime) { await reply(T('tools.nimegamis.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -3477,9 +3544,9 @@ ${rapikanError(e)}`); }
           params: { query: qNime }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
         const d = (res.data?.result ?? res.data?.results);
-        if (!d) throw new Error('Anime tidak ditemukan');
+        if (!d) throw new Error(T('tools.err.anime_tidak_ada'));
         const list = Array.isArray(d) ? d : [d];
-        let text = `🎌 *Hasil Pencarian Anime: ${qNime}*\n\n`;
+        let text = T('tools.nimegamis.judul', { q: qNime });
         list.slice(0, 5).forEach((a, i) => {
           text += `*${i+1}. ${a.judul || a.title || '-'}*\n`;
           if (a.genre)   text += `🏷️ ${a.genre}\n`;
@@ -3504,14 +3571,14 @@ ${rapikanError(e)}`); }
           params: { q: qShini, page: '1', limit: '10' }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
         const d = (res.data?.result ?? res.data?.results);
-        if (!d) throw new Error('Manga tidak ditemukan');
+        if (!d) throw new Error(T('tools.err.manga_tidak_ada'));
         const list = Array.isArray(d) ? d : (d.results || d.data || d.manga || []);
-        let text = `📚 *Shinigami Manga: ${qShini}*\n\n`;
+        let text = T('tools.shinigami.judul', { q: qShini });
         list.slice(0, 5).forEach((m, i) => {
           text += `*${i+1}. ${m.judul || m.title || '-'}*\n`;
           if (m.genre)   text += `🏷️ ${Array.isArray(m.genre) ? m.genre.join(', ') : m.genre}\n`;
           if (m.status)  text += `📺 ${m.status}\n`;
-          if (m.chapter) text += `📖 Ch: ${m.chapter}\n`;
+          if (m.chapter) text += T('tools.shinigami.ch', { isi: m.chapter });
           if (m.url || m.link) text += `🔗 ${m.url || m.link}\n`;
           text += '\n';
         });
@@ -3527,7 +3594,7 @@ ${rapikanError(e)}`); }
     // Field dari BE: name / artist / album / duration / tid (bukan judul/artis).
     case 'spotify': {
       const qSpot = args.join(' ').trim();
-      if (!qSpot) { await reply(`Penggunaan: ${p}spotify <judul lagu>\nContoh: ${p}spotify alan walker faded`); return true; }
+      if (!qSpot) { await reply(T('tools.spotify.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -3542,8 +3609,8 @@ ${rapikanError(e)}`); }
             list = Array.isArray(d) ? d : (d?.tracks || []);
           } catch (e) { errTerakhir = e; }
         }
-        if (!list.length) throw new Error(errTerakhir?.response?.data?.message || 'Lagu tidak ditemukan');
-        let text = `🎵 *Hasil Spotify: ${qSpot}*\n\n`;
+        if (!list.length) throw new Error(errTerakhir?.response?.data?.message || T('tools.err.lagu_tidak_ditemukan'));
+        let text = T('tools.spotify.judul', { q: qSpot });
         list.slice(0, 5).forEach((s, i) => {
           const nm = s.name || s.judul || s.title || '-';
           const ar = s.artist || s.artis || '';
@@ -3556,18 +3623,18 @@ ${rapikanError(e)}`); }
           else if (s.url || s.link) text += `🔗 ${s.url || s.link}\n`;
           text += '\n';
         });
-        text += `_Download lagu lain: ${p}spotifydl <link>_`;
+        text += T('tools.spotify.hint', { p });
         await reply(text);
 
         // Rekomendasi #1 langsung dikirim jadi audio (artis+judul dari Spotify)
         const top  = list[0];
         const lagu = await ambilAudioLagu(`${top.name || qSpot} ${(top.artist || '').split(',')[0]}`.trim());
-        if (!lagu.ok) { await react(mess.reactError); await reply(`❌ Gagal ambil audionya.\n_${lagu.alasan || 'Coba lagi nanti.'}_`); return true; }
+        if (!lagu.ok) { await react(mess.reactError); await reply(T('tools.spotify.gagal_audio') + `\n_${lagu.alasan || T('tools.umum.coba_lagi')}_`); return true; }
         await client.message.send(jid, { type: 'audio', media: lagu.buf, mimetype: lagu.mime });
         await react(mess.reactSuccess);
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal cari di Spotify.\n_${rapikanError(e) || 'Coba lagi nanti.'}_`);
+        await reply(T('tools.spotify.gagal_cari') + `\n_${rapikanError(e) || T('tools.umum.coba_lagi')}_`);
       }
       return true;
     }
@@ -3575,7 +3642,7 @@ ${rapikanError(e)}`); }
     case 'spotifylyrics':
     case 'slyrics': {
       const slArgs = args.join(' ').trim();
-      if (!slArgs) { await reply(`Penggunaan: ${p}spotifylyrics <judul> - <artis>\nContoh: ${p}spotifylyrics Shape of You - Ed Sheeran`); return true; }
+      if (!slArgs) { await reply(T('tools.slyrics.pakai', { p })); return true; }
       const hasSep = slArgs.includes(' - ');
       const slQuery = hasSep ? slArgs.split(' - ')[0].trim() : slArgs;
       const slArtist = hasSep ? slArgs.split(' - ')[1].trim() : '';
@@ -3588,12 +3655,12 @@ ${rapikanError(e)}`); }
           params, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
         const d = (res.data?.result ?? res.data?.results);
-        if (!d) throw new Error('Lirik tidak ditemukan');
-        let text = `🎵 *${d.judul || d.title || slQuery}*\n`;
+        if (!d) throw new Error(T('tools.err.lirik_tidak_ada'));
+        let text = T('tools.slyrics.judul', { isi: d.judul || d.title || slQuery });
         if (d.artis || d.artist) text += `👤 ${d.artis || d.artist}\n`;
         text += '\n';
         if (d.lirik || d.lyrics) text += d.lirik || d.lyrics;
-        if (text.length > 4000) text = text.slice(0, 4000) + '\n_...terpotong_';
+        if (text.length > 4000) text = text.slice(0, 4000) + T('tools.umum.terpotong');
         await reply(text);
         await react(mess.reactSuccess);
       } catch (e) { await react(mess.reactError); await reply(`${mess.error}
@@ -3605,7 +3672,7 @@ ${rapikanError(e)}`); }
     case 'tiktokphoto':
     case 'ttkphoto': {
       const qTtk = args.join(' ').trim();
-      if (!qTtk) { await reply(`Penggunaan: ${p}tiktokphoto <query>\nContoh: ${p}tiktokphoto Bmw M4`); return true; }
+      if (!qTtk) { await reply(T('tools.ttkphoto.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -3613,15 +3680,15 @@ ${rapikanError(e)}`); }
           params: { q: qTtk, count: '6' }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
         const d = (res.data?.result ?? res.data?.results);
-        if (!d) throw new Error('Tidak ada hasil');
+        if (!d) throw new Error(T('tools.err.tidak_ada_hasil'));
         const list = Array.isArray(d) ? d : [d];
         const item = list[0];
         const imgList = Array.isArray(item?.images) ? item.images : [];
         const imgs = imgList.length > 0
           ? imgList
           : [item?.gambar || item?.image || item?.cover || item?.url].filter(Boolean);
-        if (imgs.length === 0) throw new Error('Tidak ada gambar');
-        let caption = `🎵 *TikTok Photo: ${qTtk}*\n`;
+        if (imgs.length === 0) throw new Error(T('tools.err.tidak_ada_gambar'));
+        let caption = T('tools.ttkphoto.caption', { q: qTtk });
         if (item?.title || item?.judul || item?.desc) caption += `📝 ${item.title || item.judul || item.desc}\n`;
         if (item?.author) caption += `👤 ${item.author}\n`;
 
@@ -3656,7 +3723,7 @@ ${rapikanError(e)}`); }
     // ── searchcode — Cari Kode di GitHub ──────────────────────────────────
     case 'searchcode': {
       const scArgs = args.join(' ').trim();
-      if (!scArgs) { await reply(`Penggunaan: ${p}searchcode <query> [repo]\nContoh: ${p}searchcode hello world`); return true; }
+      if (!scArgs) { await reply(T('tools.searchcode.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -3667,7 +3734,7 @@ ${rapikanError(e)}`); }
         const d = (res.data?.result ?? res.data?.results);
         if (!d) throw new Error('Tidak ada hasil');
         const list = Array.isArray(d) ? d : (d.results || [d]);
-        let text = `💻 *Hasil Pencarian Kode: ${scArgs}*\n\n`;
+        let text = T('tools.searchcode.judul', { q: scArgs });
         list.slice(0, 5).forEach((c, i) => {
           text += `*${i+1}. ${c.nama || c.name || c.filename || '-'}*\n`;
           if (c.repo || c.repository) text += `📁 ${c.repo || c.repository}\n`;
@@ -3686,7 +3753,7 @@ ${rapikanError(e)}`); }
     case 'lirik': {
       const qLirik = args.join(' ').trim();
       if (!qLirik) {
-        await reply(`Penggunaan: ${p}lirik <judul lagu>\nContoh: ${p}lirik Bawa Dia Kembali Mahalini`);
+        await reply(T('tools.lirik.pakai', { p }));
         return true;
       }
       try {
@@ -3698,13 +3765,13 @@ ${rapikanError(e)}`); }
           timeout: 15000,
         });
         const d = (res.data?.result ?? res.data?.results);
-        if (!d) throw new Error('Lirik tidak ditemukan');
+        if (!d) throw new Error(T('tools.err.lirik_tidak_ada'));
         let text = `🎵 *${d.judul}*\n`;
         text += `👤 ${d.artis}\n`;
         text += `🔗 ${d.url}\n\n`;
         text += d.lirik;
         // Potong jika terlalu panjang
-        if (text.length > 4000) text = text.slice(0, 4000) + '\n_...terpotong_';
+        if (text.length > 4000) text = text.slice(0, 4000) + T('tools.umum.terpotong');
         await reply(text);
         await react(mess.reactSuccess);
       } catch (e) {
@@ -3719,7 +3786,7 @@ ${rapikanError(e)}`);
     case 'genius': {
       const qGenius = args.join(' ').trim();
       if (!qGenius) {
-        await reply(`Penggunaan: ${p}genius <nama lagu/artis>\nContoh: ${p}genius yoasobi`);
+        await reply(T('tools.genius.pakai', { p }));
         return true;
       }
       try {
@@ -3731,14 +3798,14 @@ ${rapikanError(e)}`);
           timeout: 15000,
         });
         const sections = (res.data?.result ?? res.data?.results)?.sections || [];
-        let text = `🔍 *Hasil Pencarian Genius: ${qGenius}*\n\n`;
+        let text = T('tools.genius.judul', { q: qGenius });
         let hasResult = false;
         for (const section of sections) {
           const hits = section.hits?.filter(h => h.result) || [];
           if (!hits.length) continue;
-          const label = section.type === 'song' ? '🎵 Lagu' :
-                        section.type === 'artist' ? '👤 Artis' :
-                        section.type === 'album' ? '💿 Album' : section.type;
+          const label = section.type === 'song' ? T('tools.slyrics.lagu') :
+                        section.type === 'artist' ? T('tools.slyrics.artis') :
+                        section.type === 'album' ? T('tools.slyrics.album') : section.type;
           text += `*${label}*\n`;
           hits.slice(0, 3).forEach(h => {
             const r = h.result;
@@ -3750,7 +3817,7 @@ ${rapikanError(e)}`);
         }
         if (!hasResult) {
           await react(mess.reactError);
-          await reply(`Tidak ditemukan hasil untuk: *${qGenius}*`);
+          await reply(T('tools.genius.kosong', { q: qGenius }));
           return true;
         }
         await reply(text.trim());
@@ -3768,7 +3835,7 @@ ${rapikanError(e)}`);
     case 'spek': {
       const qHp = args.join(' ').trim();
       if (!qHp) {
-        await reply(`Penggunaan: ${p}gsmarena <nama HP>\nContoh: ${p}gsmarena Samsung Galaxy S24`);
+        await reply(T('tools.gsmarena.pakai', { p }));
         return true;
       }
       try {
@@ -3780,14 +3847,14 @@ ${rapikanError(e)}`);
           timeout: 20000,
         });
         const d = (res.data?.result ?? res.data?.results);
-        if (!d) throw new Error('HP tidak ditemukan');
+        if (!d) throw new Error(T('tools.err.hp_tidak_ada'));
         const spek = d.spesifikasi || {};
         let text = `📱 *${d.nama}*\n🔗 ${d.url}\n\n`;
         const fields = ['Announced','Status','OS','Chipset','CPU','GPU','Dimensions','Weight','Display','Size','Resolution','Internal','Triple','Single','Battery','Charging','WLAN','Bluetooth','NFC','USB','Price'];
         for (const f of fields) {
           if (spek[f]) text += `*${f}:* ${spek[f]}\n`;
         }
-        if (text.length > 4000) text = text.slice(0, 4000) + '\n_...terpotong_';
+        if (text.length > 4000) text = text.slice(0, 4000) + T('tools.umum.terpotong');
         if (d.gambar) {
           try {
             const imgRes = await axios.get(d.gambar, { responseType: 'arraybuffer', timeout: 10000 });
@@ -3814,12 +3881,12 @@ ${rapikanError(e)}`);
     case 'jarak': {
       const jarakArgs = args.join(' ').trim();
       if (!jarakArgs || !jarakArgs.includes('>')) {
-        await reply(`Penggunaan: ${p}jarak <kota asal> > <kota tujuan>\nContoh: ${p}jarak Jakarta > Bandung`);
+        await reply(T('tools.jarak.pakai', { p }));
         return true;
       }
       const [fromCity, toCity] = jarakArgs.split('>').map(s => s.trim());
       if (!fromCity || !toCity) {
-        await reply(`Penggunaan: ${p}jarak <kota asal> > <kota tujuan>\nContoh: ${p}jarak Jakarta > Bandung`);
+        await reply(T('tools.jarak.pakai', { p }));
         return true;
       }
       try {
@@ -3831,15 +3898,15 @@ ${rapikanError(e)}`);
           timeout: 20000,
         });
         const d = (res.data?.result ?? res.data?.results);
-        if (!d) throw new Error('Tidak dapat menghitung jarak');
-        let text = `🗺️ *Jarak & Estimasi Perjalanan*\n\n`;
-        text += `📍 Dari  : ${d.dari}\n`;
-        text += `📍 Ke    : ${d.ke}\n\n`;
-        text += `📏 Jarak : ${d.jarak?.km}\n`;
-        text += `⏱️ Waktu : ${d.durasi?.teks}\n\n`;
-        text += `💰 *Estimasi Biaya:*\n`;
-        text += `⛽ BBM   : ${d.estimasi_biaya?.bbm}\n`;
-        text += `🛣️ Tol   : ${d.estimasi_biaya?.tol_perkiraan}\n`;
+        if (!d) throw new Error(T('tools.err.jarak_gagal'));
+        let text = T('tools.jarak.judul');
+        text += T('tools.jarak.dari', { isi: d.dari });
+        text += T('tools.jarak.ke', { isi: d.ke });
+        text += T('tools.jarak.jarak', { isi: d.jarak?.km });
+        text += T('tools.jarak.waktu', { isi: d.durasi?.teks });
+        text += T('tools.jarak.biaya');
+        text += T('tools.jarak.bbm', { isi: d.estimasi_biaya?.bbm });
+        text += T('tools.jarak.tol', { isi: d.estimasi_biaya?.tol_perkiraan });
         if (d.estimasi_biaya?.catatan) text += `\n_${d.estimasi_biaya.catatan}_`;
         await reply(text);
         await react(mess.reactSuccess);
@@ -3855,7 +3922,7 @@ ${rapikanError(e)}`);
     case 'kbbi': {
       const kataKbbi = args.join(' ').trim();
       if (!kataKbbi) {
-        await reply(`Penggunaan: ${p}kbbi <kata>\nContoh: ${p}kbbi merdeka`);
+        await reply(T('tools.kbbi.pakai', { p }));
         return true;
       }
       try {
@@ -3867,11 +3934,11 @@ ${rapikanError(e)}`);
           timeout: 15000,
         });
         const d = (res.data?.result ?? res.data?.results);
-        if (!d || !d.arti?.length) throw new Error('Kata tidak ditemukan di KBBI');
-        let text = `📖 *KBBI: ${d.kata}*\n🔗 ${d.url}\n\n`;
+        if (!d || !d.arti?.length) throw new Error(T('tools.err.kata_kbbi'));
+        let text = T('tools.kbbi.judul', { isi: d.kata, url: d.url });
         d.arti.forEach((a, i) => { text += `${i + 1}. ${a}\n`; });
         if (d.lainnya?.length) {
-          text += `\n📝 *Contoh:*\n`;
+          text += T('tools.kbbi.contoh');
           d.lainnya.forEach(l => { text += `• ${l}\n`; });
         }
         await reply(text);
@@ -3888,7 +3955,7 @@ ${rapikanError(e)}`);
     case 'kodepos': {
       const daerahKp = args.join(' ').trim();
       if (!daerahKp) {
-        await reply(`Penggunaan: ${p}kodepos <nama daerah>\nContoh: ${p}kodepos cilacap`);
+        await reply(T('tools.kodepos.pakai', { p }));
         return true;
       }
       try {
@@ -3900,9 +3967,9 @@ ${rapikanError(e)}`);
           timeout: 15000,
         });
         const d = (res.data?.result ?? res.data?.results);
-        if (!d || !d.results?.length) throw new Error('Daerah tidak ditemukan');
-        let text = `📮 *Kode Pos: ${d.query}*\n`;
-        text += `_Total: ${d.total} hasil_\n\n`;
+        if (!d || !d.results?.length) throw new Error(T('tools.err.daerah_tidak_ada'));
+        let text = T('tools.kodepos.judul', { isi: d.query });
+        text += T('tools.kodepos.total', { n: d.total });
         // Group by kecamatan
         const grouped = {};
         d.results.slice(0, 15).forEach(r => {
@@ -3914,7 +3981,7 @@ ${rapikanError(e)}`);
           text += `🏘️ *${kec}*\n`;
           kels.forEach(k => { text += `  • ${k}\n`; });
         }
-        if (d.total > 15) text += `\n_...dan ${d.total - 15} hasil lainnya_`;
+        if (d.total > 15) text += T('tools.kodepos.lainnya', { n: d.total - 15 });
         await reply(text);
         await react(mess.reactSuccess);
       } catch (e) {
@@ -3928,15 +3995,15 @@ ${rapikanError(e)}`);
     // ── kalkulator ────────────────────────────────────────────────────────
     case 'kalkulator': {
       const expr = args.join(' ').replace(/[^0-9+\-*/().\s]/g, '');
-      if (!expr) { await reply(`Penggunaan: ${p}kalkulator <ekspresi>\nContoh: ${p}kalkulator 2 + 2 * 3`); return true; }
+      if (!expr) { await reply(T('tools.kalkulator.pakai', { p })); return true; }
       try {
         // Safe eval using Function constructor limited to math
         // eslint-disable-next-line no-new-func
         const result = Function(`"use strict"; return (${expr})`)();
-        if (typeof result !== 'number' || !isFinite(result)) throw new Error('Hasil bukan angka');
-        await reply(`🧮 *Kalkulator*\n\n${expr}\n= *${result}*`);
+        if (typeof result !== 'number' || !isFinite(result)) throw new Error(T('tools.err.hasil_bukan_angka'));
+        await reply(T('tools.kalkulator.judul', { expr, hasil: result }));
       } catch {
-        await reply('❌ Ekspresi matematika tidak valid');
+        await reply(T('tools.kalkulator.invalid'));
       }
       return true;
     }
@@ -3945,11 +4012,11 @@ ${rapikanError(e)}`);
     case 'pick': {
       const options = args.join(' ').split('|').map(s => s.trim()).filter(Boolean);
       if (options.length < 2) {
-        await reply(`Penggunaan: ${p}pick opsi1 | opsi2 | opsi3\nContoh: ${p}pick makan | tidur | main game`);
+        await reply(T('tools.pick.pakai', { p }));
         return true;
       }
       const chosen = options[Math.floor(Math.random() * options.length)];
-      await reply(`🎲 *Pick Random*\n\nPilihan: ${options.join(', ')}\n\n✅ Bot memilih: *${chosen}*`);
+      await reply(T('tools.pick.judul', { opsi: options.join(', '), pilihan: chosen }));
       return true;
     }
 
@@ -3966,7 +4033,7 @@ ${rapikanError(e)}`);
       const isQuotedMedia = quotedType && mediaTypes.includes(quotedType);
 
       if (!isDirectMedia && !isQuotedMedia) {
-        await reply(`Reply atau kirim media dengan ${p}tourl untuk mendapatkan URL`);
+        await reply(T('tools.tourl.instruksi', { p }));
         return true;
       }
 
@@ -3996,7 +4063,7 @@ ${rapikanError(e)}`);
         // Cek ukuran file max 50MB (uguu.se max 100MB)
         const MAX_TOURL_MB = 50;
         if (buffer.length > MAX_TOURL_MB * 1024 * 1024) {
-          await reply(`Ukuran media tidak boleh melebihi ${MAX_TOURL_MB}MB`);
+          await reply(T('tools.tourl.terlalu_besar', { mb: MAX_TOURL_MB }));
           return true;
         }
 
@@ -4008,14 +4075,14 @@ ${rapikanError(e)}`);
         const { url: fileUrl, expires, size } = await uploadInfo(buffer, filename, mime);
 
         const typeEmoji = {
-          imageMessage:    '🖼️ Gambar',
-          videoMessage:    '🎬 Video',
-          audioMessage:    '🎵 Audio',
-          stickerMessage:  '🎭 Sticker',
-          documentMessage: '📄 Dokumen',
+          imageMessage:    T('tools.tourl.gambar'),
+          videoMessage:    T('tools.tourl.video'),
+          audioMessage:    T('tools.tourl.audio'),
+          stickerMessage:  T('tools.tourl.sticker'),
+          documentMessage: T('tools.tourl.dokumen'),
         };
         const activeType = isDirectMedia ? msgType : quotedType;
-        const mediaLabel = typeEmoji[activeType] || '📎 Media';
+        const mediaLabel = typeEmoji[activeType] || T('tools.tourl.media');
 
         // Helper: kirim hasil — edit pesan loading jika bisa, fallback ke reply biasa
         const sendResult = async (text) => {
@@ -4031,10 +4098,10 @@ ${rapikanError(e)}`);
           await reply(text);
         };
 
-        const expiredText = expires || 'Tidak diketahui';
+        const expiredText = expires || T('tools.umum.tidak_diketahui');
         const sizeKb = size ? `${(size / 1024).toFixed(1)} KB` : `${(buffer.length / 1024).toFixed(1)} KB`;
 
-        await sendResult(`🔗 *URL Media*\n\n${fileUrl}\n\n📦 Ukuran: ${sizeKb}\n⏳ Expired: ${expiredText}\n🏷️ Tipe: ${mediaLabel}`);
+        await sendResult(T('tools.tourl.hasil', { url: fileUrl, ukuran: sizeKb, expired: expiredText, tipe: mediaLabel }));
       } catch (e) {
         await reply(`${mess.error}
 ${rapikanError(e)}`);
@@ -4055,7 +4122,7 @@ ${rapikanError(e)}`);
       const isQuotedMedia = quotedType && mediaTypes.includes(quotedType);
 
       if (!isDirectMedia && !isQuotedMedia) {
-        await reply(`Reply atau kirim media dengan ${p}tourl2 untuk mendapatkan URL (Permanen)`);
+        await reply(T('tools.tourl2.instruksi', { p }));
         return true;
       }
 
@@ -4086,7 +4153,7 @@ ${rapikanError(e)}`);
         // Cap bot 64MB biar aman di bawah keduanya.
         const MAX_TOURL2_MB = 64;
         if (buffer.length > MAX_TOURL2_MB * 1024 * 1024) {
-          await reply(`Ukuran media tidak boleh melebihi ${MAX_TOURL2_MB}MB (file ini ${(buffer.length / 1024 / 1024).toFixed(1)}MB)`);
+          await reply(T('tools.tourl2.terlalu_besar', { mb: MAX_TOURL2_MB, ukuran: (buffer.length / 1024 / 1024).toFixed(1) }));
           return true;
         }
 
@@ -4111,12 +4178,12 @@ ${rapikanError(e)}`);
         };
 
         const sizeKb = info.size ? `${(info.size / 1024).toFixed(1)} KB` : `${(buffer.length / 1024).toFixed(1)} KB`;
-        const providerText = info.provider ? `\n🏢 Provider: ${info.provider}` : '';
-        const expiredText = info.expires || 'Permanen';
+        const providerText = info.provider ? T('tools.tourl2.provider', { isi: info.provider }) : '';
+        const expiredText = info.expires || T('tools.tourl2.permanen');
 
-        await sendResult(`🔗 *URL Media (Permanen)*\n\n${info.url}\n\n📦 Ukuran: ${sizeKb}\n⏳ Expired: ${expiredText}${providerText}`);
+        await sendResult(T('tools.tourl2.hasil', { url: info.url, ukuran: sizeKb, expired: expiredText, provider: providerText }));
       } catch (e) {
-        await reply(`❌ Gagal upload: ${rapikanError(e)}`);
+        await reply(T('tools.tourl2.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -4126,7 +4193,7 @@ ${rapikanError(e)}`);
       // Prioritas: qris_url di botData (URL) → fallback ke QRIS_DEFAULT di env (bisa path lokal atau URL)
       const qrisSource = botData.qris_url || mess.qrisDefault || '';
       if (!qrisSource) {
-        await reply('❌ QRIS belum diset. Owner bisa set dengan `.setqris` atau melalui dashboard.');
+        await reply(T('tools.pay.belum_set'));
         return true;
       }
       try {
@@ -4145,14 +4212,14 @@ ${rapikanError(e)}`);
           const absPath = path.isAbsolute(qrisSource)
             ? qrisSource
             : path.resolve(__dirname, '..', '..', qrisSource);
-          if (!fs.existsSync(absPath)) throw new Error(`File tidak ditemukan: ${absPath}`);
+          if (!fs.existsSync(absPath)) throw new Error(T('tools.err.file_tidak_ada', { path: absPath }));
           buf  = fs.readFileSync(absPath);
           const ext  = path.extname(absPath).toLowerCase();
           const mimeMap = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
           mime = mimeMap[ext] || 'image/jpeg';
         }
 
-        const caption = `💳 *Pembayaran via QRIS*\n\nScan QR di atas untuk melakukan pembayaran.\n\n${botData.footer_text || ''}`.trim();
+        const caption = T('tools.pay.caption', { footer: botData.footer_text || '' }).trim();
         let terkirim = false, errAkhir = null;
 
         // Upload media ke WA kadang gagal sesaat — coba ulang sebelum nyerah.
@@ -4180,7 +4247,7 @@ ${rapikanError(e)}`);
 
         if (!terkirim) throw errAkhir;
       } catch (e) {
-        await reply(`❌ Gagal mengirim gambar QRIS: ${rapikanError(e)}`);
+        await reply(T('tools.pay.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -4194,7 +4261,7 @@ ${rapikanError(e)}`);
       const ci = contextInfoPesan(ctx.msg?.message);
       const quoted = ci?.quotedMessage;
       if (!quoted) {
-        await reply(`Penggunaan: Reply pesan view once lalu ketik *${p}rvo*`);
+        await reply(T('tools.rvo.pakai', { p }));
         return true;
       }
 
@@ -4226,7 +4293,7 @@ ${rapikanError(e)}`);
       const teksVo = typeof isi?.conversation === 'string' ? isi.conversation
         : (isi?.extendedTextMessage?.text || '');
       if (teksVo) {
-        await reply(`👁️ *Pesan sekali-lihat (teks)*\n\n${teksVo}`);
+        await reply(T('tools.rvo.teks', { isi: teksVo }));
         return true;
       }
 
@@ -4250,7 +4317,7 @@ ${rapikanError(e)}`);
       }
 
       if (!mediaType || !mediaMsg) {
-        await reply('❌ Pesan yang di-reply bukan media (gambar/video/audio)!');
+        await reply(T('tools.rvo.bukan_media'));
         return true;
       }
 
@@ -4284,7 +4351,7 @@ ${rapikanError(e)}`);
         }
 
         const buf = await client.message.downloadBytes({ [mediaType]: fixed });
-        if (!buf || !buf.length) { await reply('❌ Gagal mengunduh media!'); return true; }
+        if (!buf || !buf.length) { await reply(T('tools.rvo.gagal_unduh')); return true; }
 
         const mime = mediaMsg.mimetype || 'image/jpeg';
         const typeMap = {
@@ -4325,11 +4392,11 @@ ${rapikanError(e)}`);
         // Selama bot mengaku klien web, WhatsApp memang tidak mengirim media pesan
         // sekali-lihat ke bot — jadi jangan menyuruh user coba lagi tanpa guna.
         if (!keBufferPesan(mediaMsg?.mediaKey)) {
-          await reply(`❌ Media ini tidak bisa dibuka.\n`
-            + `WhatsApp tidak mengirim file media pesan sekali-lihat ke bot (perangkat tertaut biasa cuma dapat petunjuk kosong), `
-            + `jadi memang tidak ada yang bisa diunduh — buka saja di HP.`);
+          await reply(T('tools.rvo.tidak_bisa_dibuka'));
+            // penjelasan panjangnya ada di kamus (tools.rvo.tidak_bisa_dibuka)
+            // supaya pesan ikut bahasa user.
         } else {
-          await reply(`❌ Media gagal dimuat: ${rapikanError(e)}`);
+          await reply(T('tools.rvo.gagal_muat', { err: rapikanError(e) }));
         }
       }
       return true;
@@ -4339,7 +4406,7 @@ ${rapikanError(e)}`);
     case 'gpt': {
       const prompt = args.join(' ').trim();
       if (!prompt) {
-        await reply(`Penggunaan: *${p}chatgpt* <pertanyaan>\n\nContoh:\n• ${p}chatgpt siapa penemu listrik?\n\nKetik *${p}resetgpt* untuk reset sesi percakapan.`);
+        await reply(T('tools.chatgpt.pakai', { p }));
         return true;
       }
       try {
@@ -4360,7 +4427,7 @@ ${rapikanError(e)}`);
         const response = (data?.result ?? data?.results)?.response;
         const newConvId = (data?.result ?? data?.results)?.sessionId
                        || (data?.result ?? data?.results)?.conversationId;
-        if (!response) throw new Error('Tidak ada hasil dari API');
+        if (!response) throw new Error(T('tools.err.api_kosong'));
 
         // Simpan conversationId untuk sesi berikutnya
         if (newConvId) gptSessions.set(sessionKey, newConvId);
@@ -4371,10 +4438,10 @@ ${rapikanError(e)}`);
           .replace(/\[\s*\]/g, '')
           .trim();
         await react(mess.reactSuccess);
-        await reply(`🤖 *ChatGPT*\n\n${clean}`);
+        await reply(T('tools.chatgpt.judul', { isi: clean }));
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal: ${rapikanError(e)}`);
+        await reply(T('tools.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -4383,7 +4450,7 @@ ${rapikanError(e)}`);
     case 'aio': {
       const url = args[0];
       if (!url) {
-        await reply(`Penggunaan: *${p}aio* <url>\n\nContoh:\n• ${p}aio https://youtu.be/dQw4w9WgXcQ\n• ${p}aio https://www.tiktok.com/@user/video/xxx`);
+        await reply(T('tools.aio.pakai', { p }));
         return true;
       }
       try {
@@ -4396,10 +4463,10 @@ ${rapikanError(e)}`);
           timeout: 30000,
         });
 
-        if (!data?.success || !(data?.result ?? data?.results)) throw new Error('Gagal mengambil data');
+        if (!data?.success || !(data?.result ?? data?.results)) throw new Error(T('tools.err.gagal_ambil_data'));
 
         const r        = data.result ?? data.results;
-        const title    = r.title    || 'Tidak diketahui';
+        const title    = r.title    || T('tools.umum.tidak_diketahui');
         const platform = r.platform || 'Unknown';
         const duration = r.duration_string || '';
 
@@ -4416,7 +4483,7 @@ ${rapikanError(e)}`);
         const videoUrl = videos[0]?.url;
 
         // Info header
-        const info = `📥 *${title}*\n🌐 Platform: ${platform}${duration ? `\n⏱ Durasi: ${duration}` : ''}`;
+        const info = T('tools.aio.info', { judul: title, platform, durasi: duration ? T('tools.aio.durasi', { isi: duration }) : '' });
 
         // Headers umum untuk bypass CDN restriction
         const refererMap = {
@@ -4467,13 +4534,13 @@ ${rapikanError(e)}`);
             mimetype: 'audio/mp4',
           });
           audioBuf[0] = null; // hint GC untuk segera bebaskan memory
-          await reply(`${info}\n\n🎵 Hanya audio tersedia`);
+          await reply(T('tools.aio.audio_saja', { info }));
         } else {
-          throw new Error('Tidak ada format yang bisa didownload');
+          throw new Error(T('tools.err.tidak_ada_format'));
         }
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal download: ${rapikanError(e)}`);
+        await reply(T('tools.gagal_download', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -4482,7 +4549,7 @@ ${rapikanError(e)}`);
     case 'bratv2': {
       const text = args.join(' ').trim();
       if (!text) {
-        await reply(`Penggunaan: *${p}bratv2* <teks>\n\nContoh: ${p}bratv2 its not that deep`);
+        await reply(T('tools.bratv2.pakai', { p }));
         return true;
       }
       try {
@@ -4532,7 +4599,7 @@ ${rapikanError(e)}`);
         await client.message.send(jid, { type: 'sticker', media: finalBuf, mimetype: 'image/webp' }, { quoted: ctx.msg });
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal: ${rapikanError(e)}`);
+        await reply(T('tools.gagal_umum', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -4542,7 +4609,7 @@ ${rapikanError(e)}`);
     case 'stalkroblox': {
       const username = args[0];
       if (!username) {
-        await reply(`Penggunaan: *${p}cekroblox* <username>\n\nContoh:\n• ${p}cekroblox Builderman`);
+        await reply(T('tools.cekroblox.pakai', { p }));
         return true;
       }
       try {
@@ -4560,14 +4627,14 @@ ${rapikanError(e)}`);
         const r       = data.result ?? data.results;
         const created = r.created ? new Date(r.created).toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' }) : '-';
         const caption = [
-          `🎮 *Roblox User Info*`,
+          T('tools.roblox.judul'),
           ``,
-          `👤 Username    : ${r.username || '-'}`,
-          `📛 Display Name: ${r.display_name || '-'}`,
-          `🆔 ID          : ${r.id || '-'}`,
-          `📅 Bergabung   : ${created}`,
-          `✅ Verified    : ${r.has_verified_badge ? 'Ya' : 'Tidak'}`,
-          `🚫 Banned      : ${r.is_banned ? 'Ya' : 'Tidak'}`,
+          T('tools.roblox.username', { isi: r.username || '-' }),
+          T('tools.roblox.display', { isi: r.display_name || '-' }),
+          T('tools.roblox.id', { isi: r.id || '-' }),
+          T('tools.roblox.bergabung', { isi: created }),
+          T('tools.roblox.verified', { isi: r.has_verified_badge ? T('tools.umum.ya') : T('tools.umum.tidak') }),
+          T('tools.roblox.banned', { isi: r.is_banned ? T('tools.umum.ya') : T('tools.umum.tidak') }),
           ``,
           `👥 Friends     : ${(r.friends_count || 0).toLocaleString('id-ID')}`,
           `❤️ Followers   : ${(r.followers_count || 0).toLocaleString('id-ID')}`,
@@ -4596,7 +4663,7 @@ ${rapikanError(e)}`);
         }
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal: ${rapikanError(e)}`);
+        await reply(T('tools.gagal_umum', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -4606,7 +4673,7 @@ ${rapikanError(e)}`);
     case 'douyindl': {
       const dyUrl = args[0];
       if (!dyUrl) {
-        await reply(`Penggunaan: *${p}douyin* <url>\n\nContoh:\n• ${p}douyin https://v.douyin.com/if894Bb/`);
+        await reply(T('tools.douyin.pakai', { p }));
         return true;
       }
       try {
@@ -4619,15 +4686,15 @@ ${rapikanError(e)}`);
           timeout: 30000,
         });
 
-        if (!data?.success || !(data?.result ?? data?.results)) throw new Error('Gagal mengambil data');
+        if (!data?.success || !(data?.result ?? data?.results)) throw new Error(T('tools.err.gagal_ambil_data'));
 
         const r       = data.result ?? data.results;
-        const title   = r.title || 'Tidak diketahui';
-        const caption = `📥 *${title}*\n🌐 Platform: Douyin`;
+        const title   = r.title || T('tools.umum.tidak_diketahui');
+        const caption = T('tools.douyin.caption', { judul: title });
 
         const videos   = (r.videos || []).filter(v => v.url && !v.url.includes('.m3u8'));
         const videoUrl = videos[0]?.url;
-        if (!videoUrl) throw new Error('Tidak ada video yang bisa didownload');
+        if (!videoUrl) throw new Error(T('tools.err.tidak_ada_video'));
 
         const videoRes = await axios.get(videoUrl, {
           responseType:     'arraybuffer',
@@ -4650,7 +4717,7 @@ ${rapikanError(e)}`);
         videoBuf[0] = null;
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal download: ${rapikanError(e)}`);
+        await reply(T('tools.gagal_download', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -4660,7 +4727,7 @@ ${rapikanError(e)}`);
     case 'capcutdl': {
       const ccUrl = args[0];
       if (!ccUrl) {
-        await reply(`Penggunaan: *${p}capcut* <url>\n\nContoh:\n• ${p}capcut https://www.capcut.com/template-detail/7273798219329441025`);
+        await reply(T('tools.capcut.pakai', { p }));
         return true;
       }
       try {
@@ -4673,12 +4740,12 @@ ${rapikanError(e)}`);
           timeout: 30000,
         });
 
-        if (!data?.success || !(data?.result ?? data?.results)) throw new Error('Gagal mengambil data');
+        if (!data?.success || !(data?.result ?? data?.results)) throw new Error(T('tools.err.gagal_ambil_data'));
 
         const r       = data.result ?? data.results;
-        const title   = r.title || r.short_title || 'Tidak diketahui';
+        const title   = r.title || r.short_title || T('tools.umum.tidak_diketahui');
         const author  = r.author?.name || r.owner || 'Unknown';
-        const caption = `📥 *${title}*\n👤 Author: ${author}`;
+        const caption = T('tools.capcut.caption', { judul: title, author });
 
         const videoUrl = r.video;
         if (!videoUrl) throw new Error('Tidak ada video yang bisa didownload');
@@ -4704,7 +4771,7 @@ ${rapikanError(e)}`);
         videoBuf[0] = null;
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal download: ${rapikanError(e)}`);
+        await reply(T('tools.gagal_download', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -4714,7 +4781,7 @@ ${rapikanError(e)}`);
     case 'bilibildl': {
       const biliUrl = args[0];
       if (!biliUrl) {
-        await reply(`Penggunaan: *${p}bilibili* <url>\n\nContoh:\n• ${p}bilibili https://www.bilibili.com/video/BV1cB8B6dE9K`);
+        await reply(T('tools.bilibili.pakai', { p }));
         return true;
       }
       try {
@@ -4727,17 +4794,17 @@ ${rapikanError(e)}`);
           timeout: 30000,
         });
 
-        if (!data?.success || !(data?.result ?? data?.results)) throw new Error('Gagal mengambil data');
+        if (!data?.success || !(data?.result ?? data?.results)) throw new Error(T('tools.err.gagal_ambil_data'));
 
         const r        = data.result ?? data.results;
-        const title    = r.title    || 'Tidak diketahui';
+        const title    = r.title    || T('tools.umum.tidak_diketahui');
         const platform = r.platform || 'Bilibili';
 
         const videos = (r.videos || []).filter(v =>
           v.url && !v.url.includes('.m3u8') && !v.url.includes('.jpg')
         );
         const videoUrl = videos[0]?.url;
-        if (!videoUrl) throw new Error('Tidak ada video yang bisa didownload');
+        if (!videoUrl) throw new Error(T('tools.err.tidak_ada_video'));
 
         const videoRes = await axios.get(videoUrl, {
           responseType:     'arraybuffer',
@@ -4755,12 +4822,12 @@ ${rapikanError(e)}`);
           type:     'video',
           media:    videoBuf,
           mimetype: 'video/mp4',
-          caption:  `📥 *${title}*\n🌐 Platform: ${platform}`,
+          caption:  T('tools.bilibili.caption', { judul: title, platform }),
         });
         videoBuf[0] = null;
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal download: ${rapikanError(e)}`);
+        await reply(T('tools.gagal_download', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -4769,7 +4836,7 @@ ${rapikanError(e)}`);
     case 'deepai': {
       const message = args.join(' ').trim();
       if (!message) {
-        await reply(`Penggunaan: *${p}deepai* <pesan>\n\nContoh:\n• ${p}deepai halo, apa kabar?\n\nKetik *${p}resetdeepai* untuk reset sesi.`);
+        await reply(T('tools.deepai.pakai', { p }));
         return true;
       }
       try {
@@ -4790,16 +4857,16 @@ ${rapikanError(e)}`);
         const _aiStd    = data?.result ?? data?.results ?? {};
         const text      = _aiStd.message ?? _aiStd.response;
         const newUuid   = _aiStd.sessionUuid ?? _aiStd.sessionId;
-        if (!text) throw new Error('Tidak ada hasil dari API');
+        if (!text) throw new Error(T('tools.err.api_kosong'));
 
         // Simpan sessionUuid untuk sesi berikutnya
         if (newUuid) deepaiSessions.set(sessionKey, newUuid);
 
         await react(mess.reactSuccess);
-        await reply(`🧠 *DeepAI*\n\n${text}`);
+        await reply(T('tools.deepai.judul', { isi: text }));
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal: ${rapikanError(e)}`);
+        await reply(T('tools.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -4809,9 +4876,9 @@ ${rapikanError(e)}`);
       const sessionKey = `${botData.id}:${sender}`;
       if (deepaiSessions.has(sessionKey)) {
         deepaiSessions.delete(sessionKey);
-        await reply('🔄 Sesi DeepAI kamu berhasil direset.');
+        await reply(T('tools.resetdeepai.sukses'));
       } else {
-        await reply('Kamu belum punya sesi aktif.');
+        await reply(T('tools.resetdeepai.kosong'));
       }
       return true;
     }
@@ -4830,8 +4897,8 @@ ${rapikanError(e)}`);
         try {
           const axios    = require('axios');
           const FormData = require('form-data');
-          const userPrompt = args.join(' ').trim() || 'Deskripsikan dan analisis gambar ini';
-          const prompt = `${userPrompt}. Jawab langsung dan ringkas.`;
+          const userPrompt = args.join(' ').trim() || T('tools.ai.prompt_default');
+          const prompt = T('tools.ai.prompt_suffix', { isi: userPrompt });
           await react(mess.reactLoading);
 
           let buffer, mime, filename;
@@ -4862,7 +4929,7 @@ ${rapikanError(e)}`);
             timeout: 20000,
           });
           const imageUrl = await urlGambar(uploadRes);
-          if (!imageUrl) throw new Error('Gagal upload gambar');
+          if (!imageUrl) throw new Error(T('tools.err.upload_gambar'));
 
           const aiRes = await axios.get(`${process.env.BASE_API}api/ai/ai-image-read`, {
             params: { url: imageUrl, prompt },
@@ -4870,21 +4937,21 @@ ${rapikanError(e)}`);
             timeout: 30000,
           });
           const answer = (aiRes.data?.result ?? aiRes.data?.results)?.answer;
-          if (!answer) throw new Error('Tidak ada respon dari AI Vision');
+          if (!answer) throw new Error(T('tools.err.ai_vision_kosong'));
 
           await react(mess.reactSuccess);
-          await reply(`🤖 *AI Vision*\n\n${answer}`);
+          await reply(T('tools.ai.vision_judul', { isi: answer }));
           return true;
         } catch (err) {
           await react(mess.reactError);
-          await reply(`❌ Gagal membaca gambar: ${rapikanError(err)}`);
+          await reply(T('tools.ai.gagal_baca', { err: rapikanError(err) }));
           return true;
         }
       }
 
       const message = args.join(' ').trim();
       if (!message) {
-        await reply(`Penggunaan: *${p}ai* <pesan / reply gambar>\n\nContoh:\n• ${p}ai jelaskan apa itu gravitasi\n• Kirim foto + caption *${p}ai apa ini?*`);
+        await reply(T('tools.ai.pakai', { p }));
         return true;
       }
       try {
@@ -4911,9 +4978,9 @@ ${rapikanError(e)}`);
             await new Promise((r) => setTimeout(r, 1200));
           }
         }
-        if (!data) throw errAkhir || new Error('Tidak ada hasil dari API');
+        if (!data) throw errAkhir || new Error(T('tools.err.api_kosong'));
         if (data?.success === false) {
-          throw new Error(data?.message || data?.error?.message || 'Tidak ada hasil dari API');
+          throw new Error(data?.message || data?.error?.message || T('tools.err.api_kosong'));
         }
         const hasil = data?.result;
         const text = typeof hasil?.response === 'string'
@@ -4921,12 +4988,12 @@ ${rapikanError(e)}`);
           : Array.isArray(hasil?.responses)
             ? hasil.responses.map((r) => r.response).filter(Boolean).join('\n')
             : '';
-        if (!text) throw new Error('Tidak ada hasil dari API');
+        if (!text) throw new Error(T('tools.err.api_kosong'));
         await react(mess.reactSuccess);
-        await reply(`🤖 *AI*\n\n${text}`);
+        await reply(T('tools.ai.judul', { isi: text }));
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal: ${rapikanError(e)}`);
+        await reply(T('tools.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -4948,7 +5015,7 @@ ${rapikanError(e)}`);
         const isQuotedImg = quotedType && imgTypes.includes(quotedType);
 
         if (!isDirectImg && !isQuotedImg) {
-          await reply(`Kirim atau reply gambar dengan *${p}toghibli*\n\nContoh: kirim foto selfie + caption *${p}toghibli*`);
+          await reply(T('tools.toghibli.instruksi', { p }));
           return true;
         }
 
@@ -4984,7 +5051,7 @@ ${rapikanError(e)}`);
           timeout: 20000,
         });
         const imageUrl = await urlGambar(uploadRes);
-        if (!imageUrl) throw new Error('Gagal upload gambar');
+        if (!imageUrl) throw new Error(T('tools.err.upload_gambar'));
 
         // Kirim ke Ghibli Style API (bisa lama ~30-40 detik)
         const aiRes = await axios.get(`${process.env.BASE_API}api/ai/ghibli-style`, {
@@ -4993,7 +5060,7 @@ ${rapikanError(e)}`);
           timeout: 60000,
         });
         const resultUrl = (aiRes.data?.result ?? aiRes.data?.results)?.uploaded_url || (aiRes.data?.result ?? aiRes.data?.results)?.result_url;
-        if (!resultUrl) throw new Error('Tidak ada hasil dari API');
+        if (!resultUrl) throw new Error(T('tools.err.api_kosong'));
 
         // Download hasil gambar Ghibli
         const resultRes = await axios.get(resultUrl, { responseType: 'arraybuffer', timeout: 20000 });
@@ -5009,7 +5076,7 @@ ${rapikanError(e)}`);
       } catch (e) {
         await react(mess.reactError);
         console.error(`[bilibili debug] status: ${e.response?.status} url: ${e.config?.url?.slice(0,80)} msg: ${e.message}`);
-        await reply(`❌ Gagal download: ${rapikanError(e)}`);
+        await reply(T('tools.gagal_download', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -5017,7 +5084,7 @@ ${rapikanError(e)}`);
     case 'gemini': {
       const prompt = args.join(' ').trim();
       if (!prompt) {
-        await reply(`Penggunaan: *${p}gemini* <pertanyaan>\n\nContoh:\n• ${p}gemini apa itu fotosintesis?\n\nKetik *${p}resetgemini* untuk reset sesi percakapan.`);
+        await reply(T('tools.gemini.pakai', { p }));
         return true;
       }
       try {
@@ -5038,16 +5105,16 @@ ${rapikanError(e)}`);
         const _aiGem    = data?.result ?? data?.results ?? {};
         const text = _aiGem.text ?? _aiGem.response;
         const newId = _aiGem.id ?? _aiGem.sessionId;
-        if (!text) throw new Error('Tidak ada hasil dari API');
+        if (!text) throw new Error(T('tools.err.api_kosong'));
 
         // Simpan id untuk sesi berikutnya
         if (newId) geminiSessions.set(sessionKey, newId);
 
         await react(mess.reactSuccess);
-        await reply(`✨ *Gemini*\n\n${text}`);
+        await reply(T('tools.gemini.judul', { isi: text }));
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal: ${rapikanError(e)}`);
+        await reply(T('tools.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -5057,9 +5124,9 @@ ${rapikanError(e)}`);
       const sessionKey = `${botData.id}:${sender}`;
       if (geminiSessions.has(sessionKey)) {
         geminiSessions.delete(sessionKey);
-        await reply('🔄 Sesi Gemini kamu berhasil direset. Percakapan mulai dari awal.');
+        await reply(T('tools.resetgemini.sukses'));
       } else {
-        await reply('Kamu belum punya sesi aktif.');
+        await reply(T('tools.resetdeepai.kosong'));
       }
       return true;
     }
@@ -5069,9 +5136,9 @@ ${rapikanError(e)}`);
       const sessionKey = `${botData.id}:${sender}`;
       if (gptSessions.has(sessionKey)) {
         gptSessions.delete(sessionKey);
-        await reply('🔄 Sesi ChatGPT kamu berhasil direset. Percakapan mulai dari awal.');
+        await reply(T('tools.resetgpt.sukses'));
       } else {
-        await reply('Kamu belum punya sesi aktif.');
+        await reply(T('tools.resetdeepai.kosong'));
       }
       return true;
     }
@@ -5092,14 +5159,14 @@ ${rapikanError(e)}`);
         const isQuotedImg = quotedType && imgTypes.includes(quotedType);
 
         if (!isDirectImg && !isQuotedImg) {
-          await reply(`Kirim atau reply gambar dengan *${p}tanyaimg* [pertanyaan]\n\nContoh:\n• ${p}tanyaimg apa yang ada di gambar ini?\n• ${p}tanyaimg describe this image`);
+          await reply(T('tools.tanyaimg.pakai', { p }));
           return true;
         }
 
         // Ambil prompt dari args, default ke pertanyaan umum
         // Tambah instruksi supaya AI langsung jawab tanpa balik tanya
-        const userPrompt = args.join(' ').trim() || 'Deskripsikan gambar ini secara detail';
-        const prompt = `${userPrompt}. Jawab langsung dan ringkas, jangan balik bertanya ke user.`;
+        const userPrompt = args.join(' ').trim() || T('tools.tanyaimg.prompt_default');
+        const prompt = T('tools.tanyaimg.prompt_suffix', { isi: userPrompt });
 
         await react(mess.reactLoading);
 
@@ -5133,7 +5200,7 @@ ${rapikanError(e)}`);
           timeout: 20000,
         });
         const imageUrl = await urlGambar(uploadRes);
-        if (!imageUrl) throw new Error('Gagal upload gambar, URL tidak ditemukan');
+        if (!imageUrl) throw new Error(T('tools.err.upload_gambar_url'));
 
         // Kirim ke AI Image Reader
         const aiRes = await axios.get(`${process.env.BASE_API}api/ai/ai-image-read`, {
@@ -5143,13 +5210,13 @@ ${rapikanError(e)}`);
         });
 
         const answer = (aiRes.data?.result ?? aiRes.data?.results)?.answer;
-        if (!answer) throw new Error('Tidak ada jawaban dari AI');
+        if (!answer) throw new Error(T('tools.err.ai_jawaban_kosong'));
 
         await react(mess.reactSuccess);
-        await reply(`🔍 *AI Image Reader*\n\n${answer}`);
+        await reply(T('tools.tanyaimg.judul', { isi: answer }));
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal membaca gambar: ${rapikanError(e)}`);
+        await reply(T('tools.ai.gagal_baca', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -5159,7 +5226,7 @@ ${rapikanError(e)}`);
     case 'mfdl': {
       const url = args[0];
       if (!url) {
-        await reply(`Masukkan link MediaFire.\nContoh: *${p}mediafire https://mediafire.com/...*`);
+        await reply(T('tools.mediafire.link', { p }));
         return true;
       }
       try {
@@ -5172,7 +5239,7 @@ ${rapikanError(e)}`);
         });
         const _mf      = data?.result ?? data?.results ?? {};
         const dl = _mf.downloadUrl || _mf.url;
-        if (!dl) throw new Error('Tidak ada link download dari API');
+        if (!dl) throw new Error(T('tools.err.link_download_kosong'));
         const res = await axios.get(dl, { responseType: 'arraybuffer', timeout: 60000 });
         const buf = Buffer.from(res.data);
         const ct  = res.headers['content-type'] || 'application/octet-stream';
@@ -5180,18 +5247,18 @@ ${rapikanError(e)}`);
         await react(mess.reactSuccess);
         if (ct.startsWith('video/')) {
           const thumb = await genThumbnail(buf, ct);
-          await client.message.send(jid, { type: 'video', media: buf, mimetype: ct, caption: `📁 *MediaFire*\n${dl}`, ...(thumb ? { jpegThumbnail: thumb } : {}) });
+          await client.message.send(jid, { type: 'video', media: buf, mimetype: ct, caption: T('tools.mediafire.caption', { isi: dl }), ...(thumb ? { jpegThumbnail: thumb } : {}) });
         } else if (ct.startsWith('audio/')) {
           await client.message.send(jid, { type: 'audio', media: buf, mimetype: ct });
         } else if (ct.startsWith('image/')) {
           const thumb = await genThumbnail(buf, ct);
-          await client.message.send(jid, { type: 'image', media: buf, mimetype: ct, caption: `📁 *MediaFire*`, ...(thumb ? { jpegThumbnail: thumb } : {}) });
+          await client.message.send(jid, { type: 'image', media: buf, mimetype: ct, caption: T('tools.mediafire.judul'), ...(thumb ? { jpegThumbnail: thumb } : {}) });
         } else {
-          await reply(`📁 *MediaFire*\n\nLink download:\n${dl}`);
+          await reply(T('tools.mediafire.link_dl', { isi: dl }));
         }
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal download MediaFire: ${rapikanError(e)}`);
+        await reply(T('tools.mediafire.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -5201,7 +5268,7 @@ ${rapikanError(e)}`);
     case 'likeedl': {
       const url = args[0];
       if (!url) {
-        await reply(`Masukkan link Likee.\nContoh: *${p}likee https://likee.video/...*`);
+        await reply(T('tools.likee.link', { p }));
         return true;
       }
       try {
@@ -5213,18 +5280,18 @@ ${rapikanError(e)}`);
           timeout: 30000,
         });
         const videos = (data?.result ?? data?.results)?.videos;
-        if (!videos || !videos.length) throw new Error('Tidak ada video dari API');
+        if (!videos || !videos.length) throw new Error(T('tools.err.video_api_kosong'));
         await react(mess.reactSuccess);
         for (const v of videos) {
           const dlUrl = v.url || v.download_url || v;
           if (!dlUrl) continue;
           const res = await axios.get(dlUrl, { responseType: 'arraybuffer', timeout: 60000 });
           const thumb = await genThumbnail(Buffer.from(res.data), 'video/mp4');
-          await client.message.send(jid, { type: 'video', media: Buffer.from(res.data), mimetype: 'video/mp4', caption: `🎵 *Likee*`, ...(thumb ? { jpegThumbnail: thumb } : {}) });
+          await client.message.send(jid, { type: 'video', media: Buffer.from(res.data), mimetype: 'video/mp4', caption: T('tools.likee.caption'), ...(thumb ? { jpegThumbnail: thumb } : {}) });
         }
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal download Likee: ${rapikanError(e)}`);
+        await reply(T('tools.likee.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -5234,7 +5301,7 @@ ${rapikanError(e)}`);
     case 'moddroiddl': {
       const query = args.join(' ');
       if (!query) {
-        await reply(`Masukkan nama aplikasi/game.\nContoh: *${p}moddroid minecraft*`);
+        await reply(T('tools.moddroid.link', { p }));
         return true;
       }
       try {
@@ -5246,19 +5313,19 @@ ${rapikanError(e)}`);
           timeout: 30000,
         });
         const results = (data?.result ?? data?.results)?.results;
-        if (!results || !results.length) throw new Error('Tidak ada hasil dari API');
+        if (!results || !results.length) throw new Error(T('tools.err.api_kosong'));
         await react(mess.reactSuccess);
-        let txt = `🤖 *ModDroid Results*\n\n`;
+        let txt = T('tools.moddroid.judul');
         for (const r of results.slice(0, 5)) {
           txt += `*${r.nama || r.title || r.name || 'Unknown'}*\n`;
-          if (r.version) txt += `Versi: ${r.version}\n`;
-          if (r.download_url || r.url) txt += `Link: ${r.download_url || r.url}\n`;
+          if (r.version) txt += T('tools.moddroid.versi', { isi: r.version });
+          if (r.download_url || r.url) txt += T('tools.moddroid.link_dl', { isi: r.download_url || r.url });
           txt += '\n';
         }
         await reply(txt.trim());
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal search ModDroid: ${rapikanError(e)}`);
+        await reply(T('tools.moddroid.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -5269,7 +5336,7 @@ ${rapikanError(e)}`);
     case 'fb': {
       const url = args[0];
       if (!url) {
-        await reply(`Masukkan link Facebook video.\nContoh: *${p}fb https://fb.com/...*`);
+        await reply(T('tools.facebook.link', { p }));
         return true;
       }
       try {
@@ -5281,22 +5348,22 @@ ${rapikanError(e)}`);
           timeout: 30000,
         });
         const videos = (data?.result ?? data?.results)?.videos;
-        if (!videos || !videos.length) throw new Error('Tidak ada video dari API');
+        if (!videos || !videos.length) throw new Error(T('tools.err.video_api_kosong'));
         // Prefer HD, fallback ke SD
         const vid = videos.find(v => v.quality === 'hd') || videos[0];
         const dlUrl = vid.url || vid.download_url;
-        if (!dlUrl) throw new Error('URL video tidak ditemukan');
+        if (!dlUrl) throw new Error(T('tools.err.url_video_kosong'));
         const res = await axios.get(dlUrl, { responseType: 'arraybuffer', timeout: 90000 });
         await react(mess.reactSuccess);
         const thumb = await genThumbnail(Buffer.from(res.data), 'video/mp4');
         await client.message.send(jid, {
           type: 'video', media: Buffer.from(res.data), mimetype: 'video/mp4',
-          caption: `📘 *Facebook*\nKualitas: ${vid.quality || 'unknown'}`,
+          caption: T('tools.facebook.caption', { isi: vid.quality || 'unknown' }),
           ...(thumb ? { jpegThumbnail: thumb } : {}),
         });
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal download Facebook: ${rapikanError(e)}`);
+        await reply(T('tools.facebook.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -5307,7 +5374,7 @@ ${rapikanError(e)}`);
     case 'stele': {
       const url = args[0];
       if (!url) {
-        await reply(`Masukkan link sticker pack Telegram.\nContoh: *${p}telesticker https://t.me/addstickers/...*`);
+        await reply(T('tools.tgsticker.link', { p }));
         return true;
       }
       try {
@@ -5320,12 +5387,12 @@ ${rapikanError(e)}`);
         });
         const hasil = (data?.result ?? data?.results) || {};
         const stickers = hasil.stickers;
-        if (!stickers || !stickers.length) throw new Error('Tidak ada sticker dari API');
+        if (!stickers || !stickers.length) throw new Error(T('tools.err.sticker_api_kosong'));
 
         const webp = stickers.filter(s => !s.format || s.format === 'webp');
-        if (!webp.length) throw new Error('Pack ini cuma sticker animasi/video, belum didukung');
+        if (!webp.length) throw new Error(T('tools.err.sticker_animasi'));
 
-        const nama = hasil.title || 'Sticker Telegram';
+        const nama = hasil.title || T('tools.tgsticker.nama_default');
         let terkirim = 0;
         for (const s of webp) {
           const sUrl = s.url || s.file_url || s;
@@ -5342,12 +5409,12 @@ ${rapikanError(e)}`);
           }
         }
 
-        if (!terkirim) throw new Error('Gagal mengirim stiker');
+        if (!terkirim) throw new Error(T('tools.err.gagal_kirim_stiker'));
         await react(mess.reactSuccess);
-        await reply(`✅ Berhasil mengirim *${terkirim} stiker* dari pack *${nama}*!`);
+        await reply(T('tools.tgsticker.sukses', { n: terkirim, nama }));
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal download Telegram Sticker: ${rapikanError(e)}`);
+        await reply(T('tools.tgsticker.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -5358,13 +5425,13 @@ ${rapikanError(e)}`);
     case 'spotifydl': {
       const url = args[0];
       if (!url) {
-        await reply(`Masukkan link Spotify.\nContoh: *${p}spotifydl https://open.spotify.com/track/...*`);
+        await reply(T('tools.spotifydl.link', { p }));
         return true;
       }
       const axios = require('axios');
       const kirimAudio = async (buf, mime, judul, artis) => {
         await client.message.send(jid, { type: 'audio', media: buf, mimetype: mime || 'audio/mpeg' });
-        await reply(`🎵 *${judul || 'Spotify'}*${artis ? `\n👤 ${artis}` : ''}`);
+        await reply(T('tools.audio.caption', { judul: judul || 'Spotify', artis: artis ? T('tools.audio.artis', { isi: artis }) : '' }));
       };
       const kueriDariLink = async () => {
         // oEmbed resmi Spotify → judul + artis tanpa API key
@@ -5389,10 +5456,10 @@ ${rapikanError(e)}`);
           });
           const _sp      = data?.result ?? data?.results ?? {};
           const downloads = _sp.downloads;
-          if (!downloads || !downloads.length) throw new Error('Tidak ada hasil dari API');
+          if (!downloads || !downloads.length) throw new Error(T('tools.err.api_kosong'));
           const dl = downloads[0];
           const dlUrl = dl.url || dl.download_url;
-          if (!dlUrl) throw new Error('URL download tidak ditemukan');
+          if (!dlUrl) throw new Error(T('tools.err.url_download_kosong'));
           const res = await axios.get(dlUrl, { responseType: 'arraybuffer', timeout: 60000 });
           await kirimAudio(Buffer.from(res.data), 'audio/mpeg',
                            _sp.title || _sp.name, _sp.artist || _sp.artists?.[0]?.name);
@@ -5406,11 +5473,11 @@ ${rapikanError(e)}`);
           await kirimAudio(lagu.buf, lagu.mime, lagu.title || judul, lagu.artist || artis);
           terkirim = true;
         }
-        if (!terkirim) throw new Error('Tidak ada audio yang bisa dikirim');
+        if (!terkirim) throw new Error(T('tools.err.audio_kosong'));
         await react(mess.reactSuccess);
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal download Spotify: ${rapikanError(e)}`);
+        await reply(T('tools.spotifydl.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -5420,7 +5487,7 @@ ${rapikanError(e)}`);
     case 'scdl': {
       const url = args[0];
       if (!url) {
-        await reply(`Masukkan link SoundCloud.\nContoh: *${p}soundcloud https://soundcloud.com/...*`);
+        await reply(T('tools.soundcloud.link', { p }));
         return true;
       }
       try {
@@ -5432,7 +5499,7 @@ ${rapikanError(e)}`);
           timeout: 60000,
         });
         const dlUrl = (data?.result ?? data?.results)?.best_download?.url;
-        if (!dlUrl) throw new Error('URL download tidak ditemukan');
+        if (!dlUrl) throw new Error(T('tools.err.url_download_kosong'));
         const res = await axios.get(dlUrl, { responseType: 'arraybuffer', timeout: 60000 });
         await react(mess.reactSuccess);
         const title  = (data?.result ?? data?.results)?.title  || 'SoundCloud';
@@ -5440,10 +5507,10 @@ ${rapikanError(e)}`);
         await client.message.send(jid, {
           type: 'audio', media: Buffer.from(res.data), mimetype: 'audio/mpeg',
         });
-        await reply(`🎵 *${title}*${artist ? `\n👤 ${artist}` : ''}`);
+        await reply(T('tools.audio.caption', { judul: title, artis: artist ? T('tools.audio.artis', { isi: artist }) : '' }));
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal download SoundCloud: ${rapikanError(e)}`);
+        await reply(T('tools.soundcloud.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -5453,7 +5520,7 @@ ${rapikanError(e)}`);
     case 'sfile': {
       const query = args.join(' ');
       if (!query) {
-        await reply(`Masukkan kata kunci pencarian.\nContoh: *${p}sfile minecraft apk*`);
+        await reply(T('tools.sfilemobi.link', { p }));
         return true;
       }
       try {
@@ -5465,19 +5532,19 @@ ${rapikanError(e)}`);
           timeout: 30000,
         });
         const results = (data?.result ?? data?.results)?.results;
-        if (!results || !results.length) throw new Error('Tidak ada hasil dari API');
+        if (!results || !results.length) throw new Error(T('tools.err.api_kosong'));
         await react(mess.reactSuccess);
-        let txt = `📦 *Sfile.mobi Results*\n\n`;
+        let txt = T('tools.sfilemobi.judul');
         for (const r of results.slice(0, 5)) {
           txt += `*${r.nama || r.title || r.name || 'Unknown'}*\n`;
-          if (r.ukuran || r.size) txt += `Ukuran: ${r.ukuran || r.size}\n`;
-          if (r.url || r.link) txt += `Link: ${r.url || r.link}\n`;
+          if (r.ukuran || r.size) txt += T('tools.sfilemobi.ukuran', { isi: r.ukuran || r.size });
+          if (r.url || r.link) txt += T('tools.moddroid.link_dl', { isi: r.url || r.link });
           txt += '\n';
         }
         await reply(txt.trim());
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal search Sfile.mobi: ${rapikanError(e)}`);
+        await reply(T('tools.sfilemobi.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -5486,7 +5553,7 @@ ${rapikanError(e)}`);
     case 'sfileco': {
       const url = args[0];
       if (!url) {
-        await reply(`Masukkan link Sfile.co.\nContoh: *${p}sfileco https://sfile.co/...*`);
+        await reply(T('tools.sfileco.link', { p }));
         return true;
       }
       try {
@@ -5498,12 +5565,12 @@ ${rapikanError(e)}`);
           timeout: 30000,
         });
         const dlUrl = (data?.result ?? data?.results)?.download_url;
-        if (!dlUrl) throw new Error('URL download tidak ditemukan');
+        if (!dlUrl) throw new Error(T('tools.err.url_download_kosong'));
         await react(mess.reactSuccess);
-        await reply(`📦 *Sfile.co*\n\nLink download:\n${dlUrl}`);
+        await reply(T('tools.sfileco.link_dl', { isi: dlUrl }));
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal download Sfile.co: ${rapikanError(e)}`);
+        await reply(T('tools.sfileco.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -5513,7 +5580,7 @@ ${rapikanError(e)}`);
     case 'redditdl': {
       const url = args[0];
       if (!url) {
-        await reply(`Masukkan link Reddit.\nContoh: *${p}reddit https://reddit.com/r/...*`);
+        await reply(T('tools.reddit.link', { p }));
         return true;
       }
       try {
@@ -5525,7 +5592,7 @@ ${rapikanError(e)}`);
           timeout: 30000,
         });
         const videos = (data?.result ?? data?.results)?.videos;
-        if (!videos || !videos.length) throw new Error('Tidak ada video dari API');
+        if (!videos || !videos.length) throw new Error(T('tools.err.video_api_kosong'));
         await react(mess.reactSuccess);
         const v = videos[0];
         const dlUrl = v.url || v.download_url || v;
@@ -5534,12 +5601,12 @@ ${rapikanError(e)}`);
         const thumb = await genThumbnail(Buffer.from(res.data), 'video/mp4');
         await client.message.send(jid, {
           type: 'video', media: Buffer.from(res.data), mimetype: 'video/mp4',
-          caption: `🤖 *Reddit*${title ? `\n${title}` : ''}`,
+          caption: T('tools.reddit.caption', { judul: title ? `\n${title}` : '' }),
           ...(thumb ? { jpegThumbnail: thumb } : {}),
         });
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal download Reddit: ${rapikanError(e)}`);
+        await reply(T('tools.reddit.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -5550,7 +5617,7 @@ ${rapikanError(e)}`);
     case 'xdl': {
       const url = args[0];
       if (!url) {
-        await reply(`Masukkan link Twitter/X.\nContoh: *${p}twitter https://x.com/...*`);
+        await reply(T('tools.twitter.link', { p }));
         return true;
       }
       try {
@@ -5578,12 +5645,12 @@ ${rapikanError(e)}`);
         const thumb = await genThumbnail(bersih, 'video/mp4');
         await client.message.send(jid, {
           type: 'video', media: bersih, mimetype: 'video/mp4',
-          caption: `🐦 *Twitter/X*`,
+          caption: T('tools.twitter.caption'),
           ...(thumb ? { jpegThumbnail: thumb } : {}),
         });
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal download Twitter: ${rapikanError(e)}`);
+        await reply(T('tools.twitter.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -5595,7 +5662,7 @@ ${rapikanError(e)}`);
     case 'tt': {
       const url = args[0];
       if (!url) {
-        await reply(`Masukkan link TikTok.\nContoh: *${p}tiktok https://vt.tiktok.com/...*`);
+        await reply(T('tools.tiktok.link', { p }));
         return true;
       }
       try {
@@ -5661,7 +5728,7 @@ ${rapikanError(e)}`);
         }
         const title   = res.title  || res.description || '';
         const author  = res.author?.nickname || res.author?.uniqueId || '';
-        const caption = `🎵 *TikTok*${title ? `\n${title}` : ''}${author ? `\n👤 ${author}` : ''}`;
+        const caption = T('tools.tiktok.caption', { judul: title ? `\n${title}` : '', artis: author ? T('tools.audio.artis', { isi: author }) : '' });
 
         // ── Header download TikTok (CDN TikTok wajib Referer & User-Agent) ──
         const ttHeaders = {
@@ -5731,7 +5798,7 @@ ${rapikanError(e)}`);
               const thumb  = await genThumbnail(buf, ct);
               await client.message.send(jid, {
                 type: 'image', media: buf, mimetype: ct,
-                caption: `${caption}${images.length > 1 ? `\n🖼️ ${i + 1}/${images.length}` : ''}`,
+                caption: `${caption}${images.length > 1 ? T('tools.tiktok.foto_progress', { i: i + 1, n: images.length }) : ''}`,
                 ...(thumb ? { jpegThumbnail: thumb } : {}),
               });
               terkirim++;
@@ -5744,11 +5811,11 @@ ${rapikanError(e)}`);
             await react(mess.reactSuccess);
             return true;
           }
-          throw new Error('Gagal mengunduh atau mengirim slide foto TikTok');
+          throw new Error(T('tools.err.slide_foto_gagal'));
         }
 
         // ── Video (video biasa & live_photo) ──────────────────────────────────
-        if (!uniqueCandidateUrls.length) throw new Error(alasanBe || 'Media tidak ditemukan di response API');
+        if (!uniqueCandidateUrls.length) throw new Error(alasanBe || T('tools.err.media_tidak_ada'));
 
         let vbuf = null;
         let lastErr = null;
@@ -5763,7 +5830,7 @@ ${rapikanError(e)}`);
             lastErr = err;
           }
         }
-        if (!vbuf) throw lastErr || new Error(alasanBe || 'Gagal mengunduh video TikTok');
+        if (!vbuf) throw lastErr || new Error(alasanBe || T('tools.err.video_tiktok_gagal'));
 
         const thumb = await genThumbnail(vbuf, 'video/mp4');
         await client.message.send(jid, {
@@ -5775,7 +5842,7 @@ ${rapikanError(e)}`);
         await react(mess.reactSuccess);
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal download TikTok: ${rapikanError(e)}`);
+        await reply(T('tools.tiktok.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -5793,11 +5860,11 @@ ${rapikanError(e)}`);
       }
       const qTt = argsTt.join(' ').trim();
       if (!qTt) {
-        await reply(`Penggunaan: *${p}ttsearch* <kata kunci> [region]\n`
-          + `Contoh: *${p}ttsearch McQueen kece*\n`
-          + `Contoh: *${p}ttsearch mcqueen edit indo id* → video dari Indonesia\n\n`
-          + `_Kode region: ID MY SG US GB JP KR TH VN PH IN BR MX TR SA AU CA DE FR IT ES NL RU CN TW HK_\n`
-          + `_Tanpa kode region = hasil global (umumnya video luar)._`);
+        await reply(T('tools.ttsearch.pakai1', { p })
+          + T('tools.ttsearch.pakai2', { p })
+          + T('tools.ttsearch.pakai3', { p })
+          + T('tools.ttsearch.pakai4')
+          + T('tools.ttsearch.pakai5'));
         return true;
       }
       try {
@@ -5809,7 +5876,7 @@ ${rapikanError(e)}`);
           timeout: 45000,
         });
         const list = Array.isArray((data?.result ?? data?.results)) ? data.results : [];
-        if (!list.length) throw new Error('Tidak ada video yang cocok');
+        if (!list.length) throw new Error(T('tools.err.tidak_ada_cocok'));
 
         // Hasil API udah urut relevansi, jadi kalau nggak ada satu pun judul
         // yang cocok dengan kata kunci, jangan diacak — pakai peringkat API apa
@@ -5851,7 +5918,7 @@ ${rapikanError(e)}`);
 
         for (let n = 0; n < top.length; n++) {
           const v = top[n];
-          const cap = `🎵 *TikTok Search* ${n + 1}/${top.length}${argRegion ? ` · 🌏 ${argRegion}` : ''}\n📝 ${String(v.title || '-').slice(0, 220)}\n👤 ${v.author || '-'}${v.duration ? ` · ⏱️ ${v.duration}` : ''}`;
+          const cap = T('tools.ttsearch.caption', { i: n + 1, total: top.length, wilayah: argRegion ? ` · 🌏 ${argRegion}` : '', judul: String(v.title || '-').slice(0, 220), artis: v.author || '-', durasi: v.duration ? ` · ⏱️ ${v.duration}` : '' });
           try {
             const vbuf  = await ambilVideo(v);
             const thumb = await genThumbnail(vbuf, 'video/mp4');
@@ -5867,7 +5934,7 @@ ${rapikanError(e)}`);
         }
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal cari video TikTok: ${rapikanError(e)}`);
+        await reply(T('tools.ttsearch.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -5876,16 +5943,16 @@ ${rapikanError(e)}`);
     case 'pindl': {
       const url = args[0];
       if (!url) {
-        await reply(`Masukkan link Pinterest.\nContoh: *${p}pindl https://pinterest.com/pin/...*`);
+        await reply(T('tools.pindl.link', { p }));
         return true;
       }
       try {
         await react(mess.reactLoading);
-        await kirimMediaPinterest({ client, jid, url, mess });
+        await kirimMediaPinterest({ client, jid, url, mess, T });
         await react(mess.reactSuccess);
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal download Pinterest: ${rapikanError(e)}`);
+        await reply(T('tools.pindl.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -5895,7 +5962,7 @@ ${rapikanError(e)}`);
     case 'threadsdl': {
       const url = args[0];
       if (!url) {
-        await reply(`Masukkan link Threads.\nContoh: *${p}threads https://www.threads.net/...*`);
+        await reply(T('tools.threads.link', { p }));
         return true;
       }
       try {
@@ -5907,7 +5974,7 @@ ${rapikanError(e)}`);
           timeout: 30000,
         });
         const medias = (data?.result ?? data?.results)?.medias;
-        if (!medias || !medias.length) throw new Error('Tidak ada media dari API');
+        if (!medias || !medias.length) throw new Error(T('tools.err.media_api_kosong'));
         await react(mess.reactSuccess);
         for (const m of medias) {
           const dlUrl = m.url || m.download_url || m;
@@ -5916,16 +5983,16 @@ ${rapikanError(e)}`);
           const ct  = res.headers['content-type'] || 'image/jpeg';
           if (ct.startsWith('video/')) {
             const thumb = await genThumbnail(Buffer.from(res.data), ct);
-            await client.message.send(jid, { type: 'video', media: Buffer.from(res.data), mimetype: ct, caption: `🧵 *Threads*`, ...(thumb ? { jpegThumbnail: thumb } : {}) });
+            await client.message.send(jid, { type: 'video', media: Buffer.from(res.data), mimetype: ct, caption: T('tools.threads.caption'), ...(thumb ? { jpegThumbnail: thumb } : {}) });
           } else {
             const { buf, ct } = await jpegkan(Buffer.from(res.data), ct);
             const thumb = await genThumbnail(buf, ct);
-            await client.message.send(jid, { type: 'image', media: buf, mimetype: ct, caption: `🧵 *Threads*`, ...(thumb ? { jpegThumbnail: thumb } : {}) });
+            await client.message.send(jid, { type: 'image', media: buf, mimetype: ct, caption: T('tools.threads.caption'), ...(thumb ? { jpegThumbnail: thumb } : {}) });
           }
         }
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal download Threads: ${rapikanError(e)}`);
+        await reply(T('tools.threads.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -5934,7 +6001,7 @@ ${rapikanError(e)}`);
     case 'ytmp3': {
       const url = args[0];
       if (!url) {
-        await reply(`Masukkan link YouTube.\nContoh: *${p}ytmp3 https://youtu.be/...*`);
+        await reply(T('tools.ytmp3.link', { p }));
         return true;
       }
       try {
@@ -5949,7 +6016,7 @@ ${rapikanError(e)}`);
           }));
           const d = (data?.result ?? data?.results) ?? data?.result;
           const a = (Array.isArray(d?.audios) ? d.audios.find(x => x.format === 'm4a') : null) || d?.audio;
-          if (!a?.url) throw new Error('Tidak ada audio dari API');
+          if (!a?.url) throw new Error(T('tools.err.audio_api_kosong'));
           const dlUrl = `${process.env.BASE_API}api/download/ytfile?url=${encodeURIComponent(a.url)}`;
           const res = await axios.get(dlUrl, { responseType: 'arraybuffer', timeout: 120000, headers: { 'X-API-Key': process.env.KEY_API } });
           judul = d?.title || 'YouTube';
@@ -5972,10 +6039,10 @@ ${rapikanError(e)}`);
           try { fs.unlinkSync(filePath); } catch {}
         }
         await react(mess.reactSuccess);
-        await reply(`🎵 *${judul}*${durasi ? ` (${durasi})` : ''}`);
+        await reply(T('tools.ytmp3.caption', { judul, durasi: durasi ? ` (${durasi})` : '' }));
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal download audio YouTube: ${rapikanError(e)}`);
+        await reply(T('tools.ytmp3.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -5986,7 +6053,7 @@ ${rapikanError(e)}`);
     case 'yt': {
       const url  = args[0];
       if (!url) {
-        await reply(`Masukkan link YouTube.\nContoh:\n• *${p}ytmp4 https://youtu.be/...* (video)\n• *${p}ytmp3 https://youtu.be/...* (audio)`);
+        await reply(T('tools.youtube.link', { p }));
         return true;
       }
       try {
@@ -6017,11 +6084,11 @@ ${rapikanError(e)}`);
             const dlUrl = `${process.env.BASE_API}api/download/ytfile?url=${encodeURIComponent(rawUrl)}`;
             const res = await axios.get(dlUrl, { responseType: 'arraybuffer', timeout: 120000, headers: { 'X-API-Key': process.env.KEY_API } });
             const buf = Buffer.from(res.data);
-            if (buf.length < 1000) throw new Error('File video dari server kosong');
+            if (buf.length < 1000) throw new Error(T('tools.err.file_video_kosong'));
             const thumb = await genThumbnail(buf, 'video/mp4');
             await client.message.send(jid, {
               type: 'video', media: buf, mimetype: 'video/mp4',
-              caption: `▶️ *${judul}*${kualitas ? ` [${kualitas}]` : ''}`,
+              caption: T('tools.youtube.caption', { judul, kualitas: kualitas ? ` [${kualitas}]` : '' }),
               ...(thumb ? { jpegThumbnail: thumb } : {}),
             });
           }
@@ -6043,14 +6110,14 @@ ${rapikanError(e)}`);
           const thumb = await genThumbnail(buf, 'video/mp4');
           await client.message.send(jid, {
             type: 'video', media: buf, mimetype: 'video/mp4',
-            caption: `▶️ *${judul}*`,
+            caption: T('tools.youtube.caption', { judul, kualitas: '' }),
             ...(thumb ? { jpegThumbnail: thumb } : {}),
           });
         }
         await react(mess.reactSuccess);
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal download YouTube: ${rapikanError(e)}`);
+        await reply(T('tools.youtube.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -6060,7 +6127,7 @@ ${rapikanError(e)}`);
     case 'gdrivedl': {
       const url = args[0];
       if (!url) {
-        await reply(`Masukkan link Google Drive.\nContoh: *${p}gdrive https://drive.google.com/...*`);
+        await reply(T('tools.gdrive.link', { p }));
         return true;
       }
       try {
@@ -6074,10 +6141,10 @@ ${rapikanError(e)}`);
         const dlUrl = (data?.result ?? data?.results)?.download_url;
         if (!dlUrl) throw new Error('URL download tidak ditemukan');
         await react(mess.reactSuccess);
-        await reply(`📂 *Google Drive*\n\nLink download:\n${dlUrl}`);
+        await reply(T('tools.gdrive.link_dl', { isi: dlUrl }));
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal download Google Drive: ${rapikanError(e)}`);
+        await reply(T('tools.gdrive.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -6088,7 +6155,7 @@ ${rapikanError(e)}`);
     case 'ig': {
       const url = args[0];
       if (!url) {
-        await reply(`Masukkan link Instagram.\nContoh: *${p}ig https://www.instagram.com/p/...*`);
+        await reply(T('tools.ig.link', { p }));
         return true;
       }
       try {
@@ -6129,7 +6196,7 @@ ${rapikanError(e)}`);
           else if (img) items.push({ url: img, isVideo: false });
         }
         items = items.filter(it => it.url);
-        if (!items.length) throw new Error('Tidak ada media dari API');
+        if (!items.length) throw new Error(T('tools.err.media_api_kosong'));
 
         // CDN Instagram (scontent) kadang nolak connect sesaat (ETIMEDOUT), dan VPS ini
         // nggak punya rute IPv6 (ENETUNREACH) -> kunci IPv4 + ulang sekali.
@@ -6165,8 +6232,8 @@ ${rapikanError(e)}`);
           }
           const thumb = await genThumbnail(sendBuf, isVid ? 'video/mp4' : sendCt);
           const cap = n === 1
-            ? `📷 *Instagram*` + (metaTxt ? `\n\n${metaTxt}` : '') + (total > 1 ? `\n📷 1 / ${total}` : '') + (caption ? `\n\n${caption}` : '')
-            : `📷 ${n} / ${total}`;
+            ? T('tools.ig.caption', { meta: metaTxt ? `\n\n${metaTxt}` : '', slide: total > 1 ? T('tools.ig.slide', { i: 1, n: total }) : '', deskripsi: caption ? `\n\n${caption}` : '' })
+            : T('tools.ig.slide', { i: n, n: total });
           try {
             await client.message.send(jid, {
               type: isVid ? 'video' : 'image',
@@ -6184,11 +6251,11 @@ ${rapikanError(e)}`);
         } else {
           await react(mess.reactError);
           const uniq = [...new Set(gagal.map(g => g.replace(/^#\d+ /, '')))];
-          await reply(`❌ Gagal download Instagram (${total} media):\n${uniq.join('\n')}`);
+          await reply(T('tools.ig.gagal_semua', { n: total, isi: uniq.join('\n') }));
         }
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal download Instagram: ${rapikanError(e)}`);
+        await reply(T('tools.ig.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -6198,7 +6265,7 @@ ${rapikanError(e)}`);
     case 'stalktt':
     case 'tiktokstalk': {
       const username = args[0]?.replace('@', '');
-      if (!username) { await reply(`Penggunaan: ${p}stalktiktok <username>`); return true; }
+      if (!username) { await reply(T('tools.stalktiktok.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -6206,16 +6273,16 @@ ${rapikanError(e)}`);
           params: { username }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
         const d = (data?.result ?? data?.results);
-        if (!d) throw new Error('User tidak ditemukan');
-        let text = `🎵 *TikTok Stalker*\n\n`;
-        text += `👤 *Username:* @${d.username}\n`;
-        text += `📛 *Nama:* ${d.name || '-'}\n`;
-        text += `👥 *Followers:* ${d.followers || '-'}\n`;
-        text += `➡️ *Following:* ${d.following || '-'}\n`;
-        text += `❤️ *Hearts:* ${d.hearts || '-'}\n`;
-        text += `🎬 *Videos:* ${d.videos || '-'}\n`;
-        text += `🫂 *Friends:* ${d.friends || '-'}\n`;
-        if (d.accountCreated) text += `📅 *Dibuat:* ${d.accountCreated}\n`;
+        if (!d) throw new Error(T('tools.err.user_tidak_ada'));
+        let text = T('tools.stalktiktok.judul');
+        text += T('tools.stalktiktok.username', { isi: d.username });
+        text += T('tools.stalktiktok.nama', { isi: d.name || '-' });
+        text += T('tools.stalktiktok.followers', { isi: d.followers || '-' });
+        text += T('tools.stalktiktok.following', { isi: d.following || '-' });
+        text += T('tools.stalktiktok.hearts', { isi: d.hearts || '-' });
+        text += T('tools.stalktiktok.videos', { isi: d.videos || '-' });
+        text += T('tools.stalktiktok.friends', { isi: d.friends || '-' });
+        if (d.accountCreated) text += T('tools.stalktiktok.dibuat', { isi: d.accountCreated });
         if (d.photoProfile) {
           const res = await axios.get(d.photoProfile, { responseType: 'arraybuffer', timeout: 15000 });
           await client.message.send(jid, { type: 'image', media: Buffer.from(res.data), mimetype: 'image/jpeg', caption: text.trim() });
@@ -6231,7 +6298,7 @@ ${rapikanError(e)}`); }
     // ── roblox — Stalk Roblox Profile ───────────────────────────────────────
     case 'roblox': {
       const username = args[0];
-      if (!username) { await reply(`Penggunaan: ${p}roblox <username>`); return true; }
+      if (!username) { await reply(T('tools.roblox.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -6239,17 +6306,17 @@ ${rapikanError(e)}`); }
           params: { username }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
         const d = (data?.result ?? data?.results);
-        if (!d) throw new Error('User tidak ditemukan');
-        let text = `🎮 *Roblox Stalker*\n\n`;
-        text += `👤 *Username:* ${d.username}\n`;
-        text += `📛 *Display Name:* ${d.display_name || '-'}\n`;
-        text += `🆔 *ID:* ${d.id}\n`;
-        text += `👥 *Followers:* ${(d.followers_count || 0).toLocaleString()}\n`;
-        text += `➡️ *Following:* ${(d.following_count || 0).toLocaleString()}\n`;
-        text += `🫂 *Friends:* ${(d.friends_count || 0).toLocaleString()}\n`;
-        text += `🟢 *Status:* ${d.presence || '-'}\n`;
-        text += `🚫 *Banned:* ${d.is_banned ? 'Ya' : 'Tidak'}\n`;
-        if (d.created) text += `📅 *Dibuat:* ${new Date(d.created).toLocaleDateString('id-ID')}\n`;
+        if (!d) throw new Error(T('tools.err.user_tidak_ada'));
+        let text = T('tools.roblox.judul');
+        text += T('tools.stalk.username', { isi: d.username });
+        text += T('tools.roblox.display_name', { isi: d.display_name || '-' });
+        text += T('tools.stalk.id', { isi: d.id });
+        text += T('tools.stalk.followers', { isi: (d.followers_count || 0).toLocaleString() });
+        text += T('tools.stalk.following', { isi: (d.following_count || 0).toLocaleString() });
+        text += T('tools.roblox.friends', { isi: (d.friends_count || 0).toLocaleString() });
+        text += T('tools.roblox.status', { isi: d.presence || '-' });
+        text += T('tools.stalk.banned', { isi: d.is_banned ? T('tools.umum.ya') : T('tools.umum.tidak') });
+        if (d.created) text += T('tools.stalk.dibuat', { isi: new Date(d.created).toLocaleDateString('id-ID') });
         if (d.profile_url) text += `🔗 ${d.profile_url}\n`;
         const avatarUrl = d.avatar_headshot || d.avatar_full;
         if (avatarUrl) {
@@ -6269,7 +6336,7 @@ ${rapikanError(e)}`); }
     case 'mc':
     case 'stalkmc': {
       const username = args[0];
-      if (!username) { await reply(`Penggunaan: ${p}minecraft <username>`); return true; }
+      if (!username) { await reply(T('tools.mc.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -6277,12 +6344,12 @@ ${rapikanError(e)}`); }
           params: { username }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
         const d = (data?.result ?? data?.results);
-        if (!d) throw new Error('User tidak ditemukan');
-        let text = `⛏️ *Minecraft Stalker*\n\n`;
-        text += `👤 *Username:* ${d.username}\n`;
-        text += `🆔 *UUID:* ${d.uuid || '-'}\n`;
-        text += `🎨 *Skin Model:* ${d.skin_model || '-'}\n`;
-        if (d.body_url) text += `🔗 *Body:* ${d.body_url}\n`;
+        if (!d) throw new Error(T('tools.err.user_tidak_ada'));
+        let text = T('tools.mc.judul');
+        text += T('tools.stalk.username', { isi: d.username });
+        text += T('tools.mc.uuid', { isi: d.uuid || '-' });
+        text += T('tools.mc.skin_model', { isi: d.skin_model || '-' });
+        if (d.body_url) text += T('tools.mc.body', { isi: d.body_url });
         const imgUrl = d.body_url || d.head_url || d.skin_render_url;
         if (imgUrl) {
           const res = await axios.get(imgUrl, { responseType: 'arraybuffer', timeout: 15000 });
@@ -6301,7 +6368,7 @@ ${rapikanError(e)}`); }
     case 'stalkgithub':
     case 'ghstalk': {
       const username = args[0];
-      if (!username) { await reply(`Penggunaan: ${p}ghstalk <username>`); return true; }
+      if (!username) { await reply(T('tools.github.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -6309,21 +6376,21 @@ ${rapikanError(e)}`); }
           params: { username }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
         const d = (data?.result ?? data?.results)?.profile;
-        if (!d) throw new Error('User tidak ditemukan');
+        if (!d) throw new Error(T('tools.err.user_tidak_ada'));
         const repos = (data?.result ?? data?.results)?.repos || [];
-        let text = `🐙 *GitHub Stalker*\n\n`;
-        text += `👤 *Username:* ${d.login}\n`;
-        if (d.name) text += `📛 *Nama:* ${d.name}\n`;
-        if (d.bio) text += `📝 *Bio:* ${d.bio}\n`;
-        if (d.location) text += `📍 *Lokasi:* ${d.location}\n`;
-        text += `👥 *Followers:* ${d.followersFormatted || d.followers}\n`;
-        text += `➡️ *Following:* ${d.followingFormatted || d.following}\n`;
-        text += `📦 *Public Repos:* ${d.publicReposFormatted || d.publicRepos}\n`;
-        if (d.type) text += `🏷️ *Tipe:* ${d.type}\n`;
-        if (d.createdAt) text += `📅 *Dibuat:* ${new Date(d.createdAt).toLocaleDateString('id-ID')}\n`;
+        let text = T('tools.github.judul');
+        text += T('tools.stalk.username', { isi: d.login });
+        if (d.name) text += T('tools.stalk.nama', { isi: d.name });
+        if (d.bio) text += T('tools.stalk.bio', { isi: d.bio });
+        if (d.location) text += T('tools.github.lokasi', { isi: d.location });
+        text += T('tools.stalk.followers', { isi: d.followersFormatted || d.followers });
+        text += T('tools.stalk.following', { isi: d.followingFormatted || d.following });
+        text += T('tools.github.repos', { isi: d.publicReposFormatted || d.publicRepos });
+        if (d.type) text += T('tools.github.tipe', { isi: d.type });
+        if (d.createdAt) text += T('tools.stalk.dibuat', { isi: new Date(d.createdAt).toLocaleDateString('id-ID') });
         if (d.url) text += `🔗 ${d.url}\n`;
         if (repos.length) {
-          text += `\n📂 *Repo Terbaru:*\n`;
+          text += T('tools.github.repo_judul');
           repos.slice(0, 3).forEach(r => {
             text += `• ${r.name}${r.language ? ` (${r.language})` : ''} ⭐${r.stars}\n`;
           });
@@ -6344,7 +6411,7 @@ ${rapikanError(e)}`); }
     case 'genshin':
     case 'stalkgenshin': {
       const uid = args[0];
-      if (!uid) { await reply(`Penggunaan: ${p}genshin <uid>`); return true; }
+      if (!uid) { await reply(T('tools.genshin.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -6352,20 +6419,20 @@ ${rapikanError(e)}`); }
           params: { uid }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 20000,
         });
         const d = (data?.result ?? data?.results);
-        if (!d) throw new Error('UID tidak ditemukan');
+        if (!d) throw new Error(T('tools.err.uid_tidak_ada'));
         const p2 = d.profil || {};
-        let text = `🌟 *Genshin Impact Stalker*\n\n`;
-        text += `🆔 *UID:* ${d.uid}\n`;
-        text += `👤 *Nickname:* ${p2.nickname || '-'}\n`;
-        text += `⚡ *Level:* ${p2.level || '-'}\n`;
-        text += `🌍 *World Level:* ${p2.world_level || '-'}\n`;
-        text += `🏆 *Achievement:* ${p2.achievement || '-'}\n`;
-        text += `⚔️ *Spiral Abyss:* ${p2.abyss || '-'}\n`;
-        text += `👥 *Total Karakter:* ${p2.karakter_total || '-'}\n`;
-        if (p2.signature) text += `📝 *Bio:* ${p2.signature}\n`;
+        let text = T('tools.genshin.judul');
+        text += T('tools.genshin.uid', { isi: d.uid });
+        text += T('tools.genshin.nickname', { isi: p2.nickname || '-' });
+        text += T('tools.genshin.level', { isi: p2.level || '-' });
+        text += T('tools.genshin.world', { isi: p2.world_level || '-' });
+        text += T('tools.genshin.achievement', { isi: p2.achievement || '-' });
+        text += T('tools.genshin.abyss', { isi: p2.abyss || '-' });
+        text += T('tools.genshin.karakter_total', { isi: p2.karakter_total || '-' });
+        if (p2.signature) text += T('tools.stalk.bio', { isi: p2.signature });
         const showcase = d.karakter_showcase || [];
         if (showcase.length) {
-          text += `\n🎭 *Showcase (${showcase.length} karakter):*\n`;
+          text += T('tools.genshin.showcase', { n: showcase.length });
           showcase.slice(0, 4).forEach(k => {
             text += `• ID ${k.avatar_id} | Lv.${k.level} | C${k.constellation} | ❤️${k.friendship}\n`;
           });
@@ -6382,7 +6449,7 @@ ${rapikanError(e)}`); }
     case 'ff':
     case 'stalkff': {
       const uid = args[0];
-      if (!uid) { await reply(`Penggunaan: ${p}freefire <uid>`); return true; }
+      if (!uid) { await reply(T('tools.ff.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -6390,19 +6457,19 @@ ${rapikanError(e)}`); }
           params: { uid }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 20000,
         });
         const d = (data?.result ?? data?.results)?.player;
-        if (!d) throw new Error('UID tidak ditemukan');
+        if (!d) throw new Error(T('tools.err.uid_tidak_ada'));
         const ban = (data?.result ?? data?.results)?.ban || {};
         const pet = (data?.result ?? data?.results)?.pet || {};
-        let text = `🔫 *Free Fire Stalker*\n\n`;
-        text += `👤 *Nickname:* ${d.nickname || '-'}\n`;
-        text += `🆔 *ID:* ${d.accountId}\n`;
-        text += `🌍 *Region:* ${d.region || '-'}\n`;
-        text += `⚡ *Level:* ${d.level || '-'}\n`;
-        text += `🏆 *Rank:* ${d.rank || '-'} (${d.rankingPoints || 0} pts)\n`;
-        text += `❤️ *Liked:* ${(d.liked || 0).toLocaleString()}\n`;
-        text += `🚫 *Banned:* ${ban.isBanned ? `Ya (${ban.status})` : 'Tidak'}\n`;
-        if (d.equippedCharacter) text += `🎭 *Karakter:* ${d.equippedCharacter.name}\n`;
-        if (pet.name) text += `🐾 *Pet:* ${pet.name} (${pet.speciesName})\n`;
+        let text = T('tools.ff.judul');
+        text += T('tools.genshin.nickname', { isi: d.nickname || '-' });
+        text += T('tools.stalk.id', { isi: d.accountId });
+        text += T('tools.ff.region', { isi: d.region || '-' });
+        text += T('tools.genshin.level', { isi: d.level || '-' });
+        text += T('tools.ff.rank', { isi: d.rank || '-', poin: d.rankingPoints || 0 });
+        text += T('tools.ff.liked', { isi: (d.liked || 0).toLocaleString() });
+        text += T('tools.stalk.banned', { isi: ban.isBanned ? T('tools.umum.ya_status', { isi: ban.status }) : T('tools.umum.tidak') });
+        if (d.equippedCharacter) text += T('tools.ff.karakter', { isi: d.equippedCharacter.name });
+        if (pet.name) text += T('tools.ff.pet', { isi: pet.name, spesies: pet.speciesName });
         await reply(text.trim());
         await react(mess.reactSuccess);
       } catch (e) { await react(mess.reactError); await reply(`${mess.error}
@@ -6414,7 +6481,7 @@ ${rapikanError(e)}`); }
     case 'discord':
     case 'stalkdiscord': {
       const userid = args[0];
-      if (!userid) { await reply(`Penggunaan: ${p}discord <user_id>`); return true; }
+      if (!userid) { await reply(T('tools.discord.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -6422,13 +6489,13 @@ ${rapikanError(e)}`); }
           params: { id: userid }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
         const d = (data?.result ?? data?.results);
-        if (!d) throw new Error('User tidak ditemukan');
-        let text = `💬 *Discord Stalker*\n\n`;
-        text += `🆔 *User ID:* ${d.user_id}\n`;
-        text += `👤 *Username:* ${d.global_name || '-'}\n`;
-        text += `📛 *Display Name:* ${d.display_name || '-'}\n`;
-        text += `🏅 *Badges:* ${d.badges || '-'}\n`;
-        if (d.created) text += `📅 *Dibuat:* ${d.created}\n`;
+        if (!d) throw new Error(T('tools.err.user_tidak_ada'));
+        let text = T('tools.discord.judul');
+        text += T('tools.discord.user_id', { isi: d.user_id });
+        text += T('tools.stalk.username', { isi: d.global_name || '-' });
+        text += T('tools.roblox.display_name', { isi: d.display_name || '-' });
+        text += T('tools.discord.badges', { isi: d.badges || '-' });
+        if (d.created) text += T('tools.stalk.dibuat', { isi: d.created });
         if (d.avatar) {
           const res = await axios.get(d.avatar, { responseType: 'arraybuffer', timeout: 15000 });
           await client.message.send(jid, { type: 'image', media: Buffer.from(res.data), mimetype: 'image/png', caption: text.trim() });
@@ -6445,7 +6512,7 @@ ${rapikanError(e)}`); }
     case 'chess':
     case 'stalkchess': {
       const username = args[0];
-      if (!username) { await reply(`Penggunaan: ${p}chess <username>`); return true; }
+      if (!username) { await reply(T('tools.chess.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -6453,19 +6520,19 @@ ${rapikanError(e)}`); }
           params: { username }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
         const d = (data?.result ?? data?.results);
-        if (!d) throw new Error('User tidak ditemukan');
+        if (!d) throw new Error(T('tools.err.user_tidak_ada'));
         const r = d.ratings || {};
-        let text = `♟️ *Chess.com Stalker*\n\n`;
-        text += `👤 *Username:* ${d.username}\n`;
-        if (d.name) text += `📛 *Nama:* ${d.name}\n`;
-        if (d.title) text += `🏅 *Title:* ${d.title}\n`;
-        if (d.location) text += `📍 *Lokasi:* ${d.location}\n`;
-        text += `👥 *Followers:* ${(d.followers || 0).toLocaleString()}\n`;
-        text += `📅 *Joined:* ${d.joined || '-'}\n`;
-        text += `🟢 *Last Online:* ${d.last_online || '-'}\n`;
-        if (r.chess_blitz?.last?.rating) text += `⚡ *Blitz:* ${r.chess_blitz.last.rating}\n`;
-        if (r.chess_rapid?.last?.rating) text += `🕐 *Rapid:* ${r.chess_rapid.last.rating}\n`;
-        if (r.chess_bullet?.last?.rating) text += `🚀 *Bullet:* ${r.chess_bullet.last.rating}\n`;
+        let text = T('tools.chess.judul');
+        text += T('tools.stalk.username', { isi: d.username });
+        if (d.name) text += T('tools.stalk.nama', { isi: d.name });
+        if (d.title) text += T('tools.chess.title', { isi: d.title });
+        if (d.location) text += T('tools.github.lokasi', { isi: d.location });
+        text += T('tools.stalk.followers', { isi: (d.followers || 0).toLocaleString() });
+        text += T('tools.chess.joined', { isi: d.joined || '-' });
+        text += T('tools.chess.last_online', { isi: d.last_online || '-' });
+        if (r.chess_blitz?.last?.rating) text += T('tools.chess.blitz', { isi: r.chess_blitz.last.rating });
+        if (r.chess_rapid?.last?.rating) text += T('tools.chess.rapid', { isi: r.chess_rapid.last.rating });
+        if (r.chess_bullet?.last?.rating) text += T('tools.chess.bullet', { isi: r.chess_bullet.last.rating });
         if (d.url) text += `🔗 ${d.url}\n`;
         if (d.avatar) {
           const res = await axios.get(d.avatar, { responseType: 'arraybuffer', timeout: 15000 });
@@ -6485,7 +6552,7 @@ ${rapikanError(e)}`); }
     case 'kuaishoudl': {
       const url = args[0];
       if (!url) {
-        await reply(`Masukkan link Kuaishou/Kwai.\nContoh: *${p}kuaishou https://v.kuaishou.com/...*`);
+        await reply(T('tools.kuaishou.link', { p }));
         return true;
       }
       try {
@@ -6497,7 +6564,7 @@ ${rapikanError(e)}`); }
           timeout: 30000,
         });
         const videos = (data?.result ?? data?.results)?.videos;
-        if (!videos || !videos.length) throw new Error('Tidak ada video dari API');
+        if (!videos || !videos.length) throw new Error(T('tools.err.video_api_kosong'));
         await react(mess.reactSuccess);
         const v = videos[0];
         const dlUrl = v.url || v.download_url || v;
@@ -6506,12 +6573,12 @@ ${rapikanError(e)}`); }
         const thumb = await genThumbnail(Buffer.from(res.data), 'video/mp4');
         await client.message.send(jid, {
           type: 'video', media: Buffer.from(res.data), mimetype: 'video/mp4',
-          caption: `⚡ *Kuaishou*${title ? `\n${title}` : ''}`,
+          caption: T('tools.kuaishou.caption', { judul: title ? `\n${title}` : '' }),
           ...(thumb ? { jpegThumbnail: thumb } : {}),
         });
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal download Kuaishou: ${rapikanError(e)}`);
+        await reply(T('tools.kuaishou.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -6531,10 +6598,10 @@ ${rapikanError(e)}`); }
         });
         const r = (data?.result ?? data?.results);
         await react(mess.reactSuccess);
-        await reply(`🏝️ *Kata Bijak Aceh*\n\n_"${r?.kata}"_\n\n📖 ${r?.arti}`);
+        await reply(T('tools.aceh.judul', { kata: r?.kata, arti: r?.arti }));
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal ambil kata Aceh: ${rapikanError(e)}`);
+        await reply(T('tools.aceh.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -6550,10 +6617,10 @@ ${rapikanError(e)}`); }
         });
         const r = (data?.result ?? data?.results);
         await react(mess.reactSuccess);
-        await reply(`⛰️ *Kata Bijak Batak*\n\n_"${r}"_`);
+        await reply(T('tools.batak.judul', { isi: r }));
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal ambil kata Batak: ${rapikanError(e)}`);
+        await reply(T('tools.batak.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -6569,10 +6636,10 @@ ${rapikanError(e)}`); }
         });
         const r = (data?.result ?? data?.results);
         await react(mess.reactSuccess);
-        await reply(`💡 *Kata Bijak*\n\n_"${r?.kata}"_${r?.penulis ? `\n\n— ${r.penulis}` : ''}`);
+        await reply(T('tools.bijak.judul', { kata: r?.kata, penulis: r?.penulis ? `\n\n— ${r.penulis}` : '' }));
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal ambil kata bijak: ${rapikanError(e)}`);
+        await reply(T('tools.bijak.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -6589,10 +6656,10 @@ ${rapikanError(e)}`); }
         });
         const r = (data?.result ?? data?.results);
         await react(mess.reactSuccess);
-        await reply(`🇨🇳 *Peribahasa China*\n\n${r?.china}\n_${r?.latin}_\n\n📖 ${r?.arti}`);
+        await reply(T('tools.china.judul', { china: r?.china, latin: r?.latin, arti: r?.arti }));
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal ambil kata China: ${rapikanError(e)}`);
+        await reply(T('tools.china.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -6608,10 +6675,10 @@ ${rapikanError(e)}`); }
         });
         const r = (data?.result ?? data?.results);
         await react(mess.reactSuccess);
-        await reply(`🎯 *Dare / Tantangan*\n\n${r}`);
+        await reply(T('tools.dare.judul', { isi: r }));
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal ambil dare: ${rapikanError(e)}`);
+        await reply(T('tools.dare.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -6627,10 +6694,10 @@ ${rapikanError(e)}`); }
         });
         const r = (data?.result ?? data?.results);
         await react(mess.reactSuccess);
-        await reply(`🧠 *Fakta Unik*\n\n${r}`);
+        await reply(T('tools.fakta.judul', { isi: r }));
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal ambil fakta: ${rapikanError(e)}`);
+        await reply(T('tools.fakta.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -6646,10 +6713,10 @@ ${rapikanError(e)}`); }
         });
         const r = (data?.result ?? data?.results);
         await react(mess.reactSuccess);
-        await reply(`✍️ *Fiersa Besari*\n\n_"${r}"_`);
+        await reply(T('tools.fiersa.judul', { isi: r }));
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal ambil quote Fiersa: ${rapikanError(e)}`);
+        await reply(T('tools.fiersa.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -6666,10 +6733,10 @@ ${rapikanError(e)}`); }
         });
         const r = (data?.result ?? data?.results);
         await react(mess.reactSuccess);
-        await reply(`🏔️ *Pepatah Jawa*${r?.jenis ? ` _(${r.jenis})_` : ''}\n\n_"${r?.kata}"_\n\n📖 ${r?.arti}`);
+        await reply(T('tools.jawa.judul', { jenis: r?.jenis ? ` _(${r.jenis})_` : '', kata: r?.kata, arti: r?.arti }));
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal ambil kata Jawa: ${rapikanError(e)}`);
+        await reply(T('tools.jawa.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -6686,12 +6753,12 @@ ${rapikanError(e)}`); }
         const r = (data?.result ?? data?.results);
         await react(mess.reactSuccess);
         const txt = r?.indonesia
-          ? `💕 *Kata Bucin*\n\n🇮🇩 ${r.indonesia}${r?.jawa ? `\n\n☕ _${r.jawa}_` : ''}`
-          : `💕 *Kata Bucin*\n\n${r}`;
+          ? T('tools.bucin.judul', { isi: r.indonesia, jawa: r?.jawa ? `\n\n☕ _${r.jawa}_` : '' })
+          : T('tools.bucin.judul_plain', { isi: r });
         await reply(txt);
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal ambil kata bucin: ${rapikanError(e)}`);
+        await reply(T('tools.bucin.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -6707,10 +6774,10 @@ ${rapikanError(e)}`); }
         });
         const r = (data?.result ?? data?.results);
         await react(mess.reactSuccess);
-        await reply(`🌅 *Kata Sore*\n\n_"${r}"_`);
+        await reply(T('tools.sore.judul', { isi: r }));
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal ambil kata sore: ${rapikanError(e)}`);
+        await reply(T('tools.sore.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -6727,10 +6794,10 @@ ${rapikanError(e)}`); }
         });
         const r = (data?.result ?? data?.results);
         await react(mess.reactSuccess);
-        await reply(`🏡 *Kata Minangkabau*\n\n_"${r?.kata}"_\n\n📖 ${r?.arti}`);
+        await reply(T('tools.minang.judul', { kata: r?.kata, arti: r?.arti }));
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal ambil kata Minang: ${rapikanError(e)}`);
+        await reply(T('tools.minang.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -6746,10 +6813,10 @@ ${rapikanError(e)}`); }
         });
         const r = (data?.result ?? data?.results);
         await react(mess.reactSuccess);
-        await reply(`🔥 *Motivasi*\n\n_"${r}"_`);
+        await reply(T('tools.motivasi.judul', { isi: r }));
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal ambil motivasi: ${rapikanError(e)}`);
+        await reply(T('tools.motivasi.gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -6765,10 +6832,10 @@ ${rapikanError(e)}`); }
         });
         const r = (data?.result ?? data?.results);
         await react(mess.reactSuccess);
-        await reply(`😅 *Kata Ngeles*\n\n_"${r?.kata || r}"_`);
+        await reply(T('tools.ngeles.judul', { isi: r?.kata || r }));
       } catch (e) {
         await react(mess.reactError);
-        await reply(`❌ Gagal ambil kata ngeles: ${rapikanError(e)}`);
+        await reply(T('tools.ngeles.gagal', { err: rapikanError(e) }));
       }
       return true;
     }

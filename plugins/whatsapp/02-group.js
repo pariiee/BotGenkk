@@ -302,6 +302,9 @@ function isAntideleteActive(groupJid) {
 }
 
 module.exports = async function groupHandler(ctx) {
+  // ctx.t terikat ke bahasa user; fallback aman untuk jalur lama tanpa i18n.
+  const T = typeof ctx.t === 'function' ? ctx.t : (k, v) => k;
+
   if (!ctx.isCmd || !ctx.isGroup) {
     if (ctx.isGroup) {
       const rawMsg = ctx.msg;
@@ -360,7 +363,7 @@ module.exports = async function groupHandler(ctx) {
             const deleterJid = rawMsg.key?.participant || rawMsg.key?.remoteJid || '';
             const deleterPhone = deleterJid.split('@')[0];
             try {
-              const headerText = `🛡️ *Anti-Delete*\n@${deleterPhone} ngapain di hapus bang 😹`;
+              const headerText = T('group.ad_header', { phone: deleterPhone });
               // Satu pesan berkutip: isi aslinya jadi kutipan, header jadi balasannya.
               // Jadinya jelas "ini lho pesan yang dihapus" — dulu cuma teks mentah.
               const bodyOf = () => isiRekaman(stored);
@@ -373,7 +376,7 @@ module.exports = async function groupHandler(ctx) {
                 // cuma nampilin header.
                 await ctx.client.message.send(ctx.jid, {
                   type: 'text',
-                  text: cap('\n\n_(media — cuma teksnya yang bisa ditampilkan)_'),
+                  text: cap(T('group.ad_media_teks')),
                   mentions: [deleterJid],
                 });
               } else if (storedType === 'stickerMessage') {
@@ -410,7 +413,7 @@ module.exports = async function groupHandler(ctx) {
                 } catch (dlErr) {
                   console.log(`[Antidelete] media gagal diunduh: ${dlErr.message}`);
                   await ctx.client.message.send(ctx.jid, {
-                    type: 'text', text: cap('\n\n⚠️ Medianya udah nggak bisa diunduh'),
+                    type: 'text', text: cap(T('group.ad_media_gagal')),
                     mentions: [deleterJid],
                   }).catch(() => {});
                   return false;
@@ -448,7 +451,7 @@ module.exports = async function groupHandler(ctx) {
               try {
                 await ctx.client.message.send(ctx.jid, {
                   type: 'text',
-                  text: `🛡️ *Anti-Delete*\n@${deleterPhone} hapus pesan, tapi gagal dikirim ulang (${e.message})`,
+                  text: T('group.ad_gagal_kirim', { phone: deleterPhone, error: e.message }),
                   mentions: [deleterJid],
                 });
               } catch { /* dua-duanya gagal */ }
@@ -470,7 +473,9 @@ module.exports = async function groupHandler(ctx) {
           const { reason, since } = afkStore.get(key);
           afkStore.delete(key);
           const dur = Math.floor((Date.now() - since) / 1000);
-          await ctx.reply(`Selamat datang kembali *${ctx.pushName}*!\nKamu telah AFK selama ${dur} detik.\nAlasan: ${reason || '-'}`);
+          await ctx.reply(T('group.afk_kembali', {
+            nama: ctx.pushName, detik: dur, alasan: reason || '-',
+          }));
         }
       }
 
@@ -587,8 +592,8 @@ module.exports = async function groupHandler(ctx) {
       // Hanya admin grup dan owner bot. Member biasa ditolak sebelum work apa pun.
       if (!ctx.isOwner && !await isAdmin()) { await reply(mess.GrupAdmin); return true; }
       const meta = await getMeta();
-      if (!meta) { await reply('Gagal mengambil data grup'); return true; }
-      const text = args.join(' ') || 'Perhatian semua!';
+      if (!meta) { await reply(T('group.gagal_meta')); return true; }
+      const text = args.join(' ') || T('group.tagall_default');
       // Kumpulkan semua JID — jid dan lid sekaligus untuk mention
       const mentionJids = [];
       meta.participants.forEach(p => {
@@ -599,7 +604,7 @@ module.exports = async function groupHandler(ctx) {
       const tags = meta.participants.map(p => `@${resolveMentionTag(p)}`).join('\n');
       await client.message.send(jid, {
         type: 'text',
-        text: `📢 *${text}*\n\n${tags}\n\n_Total: ${meta.participants.length} member_`,
+        text: T('group.tagall_hasil', { teks: text, tags, total: meta.participants.length }),
         mentions: mentionJids,
       });
       return true;
@@ -608,10 +613,10 @@ module.exports = async function groupHandler(ctx) {
     // ── tagadmin ─────────────────────────────────────────────────────────────
     case 'tagadmin': {
       const meta = await getMeta();
-      if (!meta) { await reply('Gagal mengambil data grup'); return true; }
+      if (!meta) { await reply(T('group.gagal_meta')); return true; }
       const admins = meta.participants.filter(p => p.isAdmin);
-      if (admins.length === 0) { await reply('Tidak ada admin di grup ini'); return true; }
-      const text = args.join(' ') || 'Panggilan untuk admin!';
+      if (admins.length === 0) { await reply(T('group.listadmin_kosong')); return true; }
+      const text = args.join(' ') || T('group.tagadmin_default');
       const mentionJids = [];
       admins.forEach(p => {
         if (p.jid) mentionJids.push(p.jid);
@@ -621,7 +626,7 @@ module.exports = async function groupHandler(ctx) {
       const tags = admins.map(a => `@${resolveMentionTag(a)}`).join('\n');
       await client.message.send(jid, {
         type: 'text',
-        text: `👑 *${text}*\n\n${tags}`,
+        text: T('group.tagadmin_hasil', { teks: text, tags }),
         mentions: mentionJids,
       });
       return true;
@@ -643,7 +648,7 @@ module.exports = async function groupHandler(ctx) {
       if (!await isBotAdmin()) { await reply(mess.BotAdmin); return true; }
       if (!await isAdmin()) { await reply(mess.GrupAdmin); return true; }
       const meta = await getMeta();
-      if (!meta) { await reply('Gagal mengambil data grup'); return true; }
+      if (!meta) { await reply(T('group.gagal_meta')); return true; }
 
       const mentionJids = [];
       meta.participants.forEach(p => {
@@ -720,17 +725,14 @@ module.exports = async function groupHandler(ctx) {
         || ['all', 'semua', 'ya', 'yes'].includes(arg0);
       const minta = /^\d+$/.test(arg0) && Number(arg0) > 0 ? Number(arg0) : 0;
       if (arg0 && !setujuSemua && !minta) {
-        await reply(`Penggunaan: *${p}acc [jumlah|all]*\n\n`
-          + `• *${p}acc* — lihat daftar yang menunggu\n`
-          + `• *${p}acc 10* — setujui 10 permintaan terbaru\n`
-          + `• *${p}acc all* — setujui semuanya`);
+        await reply(T('group.acc_pakai', { p }));
         return true;
       }
 
       try {
         const daftar = await client.group.queryMembershipApprovalRequests(jid);
         if (!daftar.length) {
-          await reply('✅ Tidak ada permintaan gabung yang menunggu di grup ini.');
+          await reply(T('group.acc_kosong'));
           return true;
         }
 
@@ -742,22 +744,27 @@ module.exports = async function groupHandler(ctx) {
           : [...daftar].reverse();
         const cuplik = urut.slice(0, 30).map((r, i) =>
           `${i + 1}. +${r.nomor || String(r.jid).split('@')[0].split(':')[0]}${r.nama ? ` (${r.nama})` : ''}`);
-        const sisaTampil = urut.length > cuplik.length ? `\n… dan ${urut.length - cuplik.length} lainnya` : '';
+        const sisaTampil = urut.length > cuplik.length
+          ? T('group.acc_sisa', { jumlah: urut.length - cuplik.length }) : '';
 
         if (!setujuSemua && !minta) {
-          await reply(`📋 *${daftar.length} permintaan gabung* menunggu (terbaru dulu):\n\n${cuplik.join('\n')}${sisaTampil}`
-            + `\n\nSetujui 10 terbaru: *${p}acc 10*`
-            + `\nSetujui semua: *${p}acc all*`);
+          await reply(T('group.acc_daftar', {
+            jumlah: daftar.length, list: cuplik.join('\n'), sisa: sisaTampil, p,
+          }));
           return true;
         }
 
         const pilih = setujuSemua ? daftar : urut.slice(0, minta);
         await client.group.approveMembershipRequests(jid, pilih.map((r) => r.jid));
         const sisa = daftar.length - pilih.length;
-        await reply(`✅ *${pilih.length} permintaan gabung* disetujui${setujuSemua ? '' : ' (yang terbaru dulu)'}.`
-          + (sisa > 0 ? `\nMasih ada *${sisa}* menunggu — lihat *${p}acc*.` : ''));
+        await reply(
+          T('group.acc_setuju', {
+            jumlah: pilih.length,
+            catatan: setujuSemua ? '' : T('group.acc_setuju_catatan'),
+          })
+          + (sisa > 0 ? T('group.acc_setuju_sisa', { sisa, p }) : ''));
       } catch (e) {
-        await reply(`❌ Gagal memproses permintaan gabung: ${rapikanError(e)}`);
+        await reply(T('group.acc_gagal', { error: rapikanError(e) }));
       }
       return true;
     }
@@ -768,7 +775,7 @@ module.exports = async function groupHandler(ctx) {
       if (!await isBotAdmin()) { await reply(mess.BotAdmin); return true; }
       if (!await isAdmin()) { await reply(mess.GrupAdmin); return true; }
       const mentioned = ctx.msg.message?.extendedTextMessage?.contextInfo?.mentionedJid || [];
-      if (mentioned.length === 0) { await reply(`Penggunaan: ${p}kick @mention`); return true; }
+      if (mentioned.length === 0) { await reply(T('group.kick_pakai', { p })); return true; }
       try {
         const results = await client.group.removeParticipants(jid, mentioned);
         const failed = (Array.isArray(results) ? results : []).filter(r => r && r.status !== 'ok');
@@ -777,14 +784,14 @@ module.exports = async function groupHandler(ctx) {
           // dan angka itu nggak ada artinya buat manusia.
           const reasons = (await Promise.all(failed.map(async (r) => {
             const shown = (await lidToPnAsync(client, r.jid)).split('@')[0] || '?';
-            return `${shown} (kode ${r.code || 'error'})`;
+            return T('group.kick_sebab', { nomor: shown, kode: r.code || 'error' });
           }))).join(', ');
-          await reply(`⚠️ Sebagian gagal dikick: ${reasons}`);
+          await reply(T('group.kick_sebagian_gagal', { list: reasons }));
         } else {
-          await reply(`✅ Berhasil kick ${mentioned.length} member`);
+          await reply(T('group.kick_ok', { jumlah: mentioned.length }));
         }
       } catch (e) {
-        await reply(`❌ Gagal kick: ${rapikanError(e)}`);
+        await reply(T('group.kick_gagal', { error: rapikanError(e) }));
       }
       return true;
     }
@@ -803,7 +810,7 @@ module.exports = async function groupHandler(ctx) {
       let target;
       if (!isAi) {
         if (!numArg) {
-          await reply(`Penggunaan: ${p}add <nomor>\n\nContoh: ${p}add 6281234567890`);
+          await reply(T('group.add_pakai', { p }));
           return true;
         }
         // Normalisasi nomor: hapus +, spasi, dash
@@ -817,21 +824,21 @@ module.exports = async function groupHandler(ctx) {
         // client adapter return array hasil per-jid: { jid, status: 'ok'|'error', code }
         const res = (Array.isArray(results) ? results : [])[0];
         if (!res) {
-          await reply(`⚠️ Tidak ada respon dari WhatsApp saat menambahkan *${nama}*. Pastikan bot admin grup.`);
+          await reply(T('group.add_tanpa_respon', { nama }));
         } else if (res.status === 'ok') {
-          await reply(`✅ Sukses add *${nama}* ke grup!`);
+          await reply(T('group.add_ok', { nama }));
         } else {
           const reason = {
-            403: 'nomor ini belum pernah chat bot / privasi nomor, coba minta dia chat bot dulu',
-            404: 'nomor tidak terdaftar di WhatsApp',
-            408: 'timeout, coba lagi',
-            409: 'sudah menjadi member grup',
-            429: 'kecepatan ditahan WhatsApp, coba beberapa menit lagi',
-          }[res.code] || `kode error ${res.code}`;
-          await reply(`❌ Gagal menambahkan *${nama}*\nAlasan: ${reason}`);
+            403: T('group.add_alasan_403'),
+            404: T('group.add_alasan_404'),
+            408: T('group.add_alasan_408'),
+            409: T('group.add_alasan_409'),
+            429: T('group.add_alasan_429'),
+          }[res.code] || T('group.add_alasan_kode', { kode: res.code });
+          await reply(T('group.add_gagal', { nama, alasan: reason }));
         }
       } catch (e) {
-        await reply(`❌ Gagal menambahkan *${nama}*\nAlasan: ${rapikanError(e)}`);
+        await reply(T('group.add_gagal', { nama, alasan: rapikanError(e) }));
       }
       return true;
     }
@@ -847,18 +854,20 @@ module.exports = async function groupHandler(ctx) {
         .filter(p => !p.isAdmin)
         .map(p => p.jid || p.lid)
         .filter(m => m && m !== sender && m !== botJid);
-      if (members.length === 0) { await reply('Tidak ada member yang bisa dikick'); return true; }
+      if (members.length === 0) { await reply(T('group.kickall_kosong')); return true; }
       try {
         const results = await client.group.removeParticipants(jid, members);
         const failed = (Array.isArray(results) ? results : []).filter(r => r && r.status !== 'ok');
         const okCount = members.length - failed.length;
         if (failed.length > 0) {
-          await reply(`⚠️ ${okCount} dikick, ${failed.length} gagal (${failed[0]?.code || 'error'})`);
+          await reply(T('group.kickall_sebagian', {
+            ok: okCount, gagal: failed.length, kode: failed[0]?.code || 'error',
+          }));
         } else {
-          await reply(`✅ ${members.length} member berhasil dikick`);
+          await reply(T('group.kickall_ok', { jumlah: members.length }));
         }
       } catch (e) {
-        await reply(`❌ Gagal kickall: ${rapikanError(e)}`);
+        await reply(T('group.kickall_gagal', { error: rapikanError(e) }));
       }
       return true;
     }
@@ -871,9 +880,9 @@ module.exports = async function groupHandler(ctx) {
       const mentionedPromote = ctx.msg.message?.extendedTextMessage?.contextInfo?.mentionedJid || [];
       const quotedSenderPromote = ctx.msg.message?.extendedTextMessage?.contextInfo?.participant;
       const targetsPromote = mentionedPromote.length > 0 ? mentionedPromote : (quotedSenderPromote ? [quotedSenderPromote] : []);
-      if (targetsPromote.length === 0) { await reply(`Penggunaan: ${p}promote @mention atau reply pesan`); return true; }
+      if (targetsPromote.length === 0) { await reply(T('group.promote_pakai', { p })); return true; }
       await client.group.promoteParticipants(jid, targetsPromote);
-      await reply(`👑 Berhasil promote ${targetsPromote.length} member menjadi admin`);
+      await reply(T('group.promote_ok', { jumlah: targetsPromote.length }));
       return true;
     }
 
@@ -884,9 +893,9 @@ module.exports = async function groupHandler(ctx) {
       const mentionedDemote = ctx.msg.message?.extendedTextMessage?.contextInfo?.mentionedJid || [];
       const quotedSenderDemote = ctx.msg.message?.extendedTextMessage?.contextInfo?.participant;
       const targetsDemote = mentionedDemote.length > 0 ? mentionedDemote : (quotedSenderDemote ? [quotedSenderDemote] : []);
-      if (targetsDemote.length === 0) { await reply(`Penggunaan: ${p}demote @mention atau reply pesan`); return true; }
+      if (targetsDemote.length === 0) { await reply(T('group.demote_pakai', { p })); return true; }
       await client.group.demoteParticipants(jid, targetsDemote);
-      await reply(`⬇️ Berhasil demote ${targetsDemote.length} admin menjadi member`);
+      await reply(T('group.demote_ok', { jumlah: targetsDemote.length }));
       return true;
     }
 
@@ -911,9 +920,7 @@ module.exports = async function groupHandler(ctx) {
       if (!await isBotAdmin()) { await reply(mess.BotAdmin); return true; }
       const sudahBuka = (await getMeta())?.announce === false;
       await client.group.setSetting(jid, 'open');
-      await reply(sudahBuka
-        ? '🔓 *Lah, grupnya udah kebuka dari tadi.*\n\nNgapain jir? Mau ngobrol tinggal ketik aja, nggak usah izin 🗿'
-        : '🔓 *Grup dibuka!*\n\nUdah, pada bisa ngomong sekarang. Ramein dikit jangan pada ngumpet 🗿');
+      await reply(sudahBuka ? T('group.open_sudah') : T('group.open_ok'));
       return true;
     }
     case 'close': {
@@ -921,9 +928,7 @@ module.exports = async function groupHandler(ctx) {
       if (!await isBotAdmin()) { await reply(mess.BotAdmin); return true; }
       const sudahTutup = (await getMeta())?.announce === true;
       await client.group.setSetting(jid, 'close');
-      await reply(sudahTutup
-        ? '🔒 *Grupnya udah ketutup, bang.*\n\nMau ngekunci dua kali? Sabar, jangan drama 🗿'
-        : '🔒 *Grup ditutup!*\n\nSekarang cuma admin yang bisa ngomong. Yang lain sini mah pada sunyi 🗿');
+      await reply(sudahTutup ? T('group.close_sudah') : T('group.close_ok'));
       return true;
     }
 
@@ -939,31 +944,27 @@ module.exports = async function groupHandler(ctx) {
     case 'mute': {
       if (!await isAdmin()) { await reply(mess.GrupAdmin); return true; }
       if (getMuteGrup(botData.id, jid)) {
-        await reply('🔇 *Bot udah dibisukan di grup ini bang.* Nggak usah dipencet lagi 🗿');
+        await reply(T('group.mute_sudah'));
         return true;
       }
       setMuteGrup(botData.id, jid, true);
-      await reply(
-        '🔇 *Bot dibisukan di grup ini.*\n\n' +
-        'Bot berhenti ngebalas di sini — grup tetap normal, semua orang tetap bisa ngobrol.\n' +
-        `Nyalain lagi: *${p}unmute*`
-      );
+      await reply(T('group.mute_ok', { p }));
       return true;
     }
     case 'unmute': {
       if (!await isAdmin()) { await reply(mess.GrupAdmin); return true; }
       if (!getMuteGrup(botData.id, jid)) {
-        await reply('🔊 *Bot nggak lagi dibisukan di grup ini kok, bang.* 🗿');
+        await reply(T('group.unmute_sudah'));
         return true;
       }
       setMuteGrup(botData.id, jid, false);
-      await reply('🔊 *Bot aktif lagi di grup ini!*\n\nSilakan pakai command, yang lain jangan diem aja 🗿');
+      await reply(T('group.unmute_ok'));
       return true;
     }
     case 'listmute': {
       if (!ctx.isOwner) { await reply(mess.ownerOnly); return true; }
       const grupMute = daftarMuteGrup(botData.id);
-      if (!grupMute.length) { await reply('✅ Nggak ada grup yang dibisukan.'); return true; }
+      if (!grupMute.length) { await reply(T('group.listmute_kosong')); return true; }
       // Nama grup diambil dari metadata — bot masih "kenal" grup walau lagi
       // dibisukan, karena guard mute cuma nahan dispatch plugin, bukan koneksi.
       const nama = await Promise.all(grupMute.map(async (g) => {
@@ -972,8 +973,10 @@ module.exports = async function groupHandler(ctx) {
           return meta?.subject || null;
         } catch { return null; }
       }));
-      const baris = grupMute.map((g, i) => `${i + 1}. ${nama[i] || '(nama nggak kebaca)'}\n   ${g}`).join('\n');
-      await reply(`🔇 *Grup yang dibisukan*\n\n${baris}\n\nTotal: *${grupMute.length}*`);
+      const baris = grupMute.map((g, i) => T('group.listmute_baris', {
+        no: i + 1, nama: nama[i] || T('group.listmute_tanpa_nama'), jid: g,
+      })).join('\n');
+      await reply(T('group.listmute_hasil', { list: baris, total: grupMute.length }));
       return true;
     }
 
@@ -982,10 +985,10 @@ module.exports = async function groupHandler(ctx) {
       if (!await isAdmin()) { await reply(mess.GrupAdmin); return true; }
       if (!await isBotAdmin()) { await reply(mess.BotAdmin); return true; }
       const name = args.join(' ');
-      if (!name) { await reply(`Penggunaan: ${p}setname <nama baru>`); return true; }
-      if (name.length > 25) { await reply('❌ Maksimal 25 karakter'); return true; }
+      if (!name) { await reply(T('group.setname_pakai', { p })); return true; }
+      if (name.length > 25) { await reply(T('group.setname_maks')); return true; }
       await client.group.setSubject(jid, name);
-      await reply(`✅ Nama grup diubah ke: ${name}`);
+      await reply(T('group.setname_ok', { nama: name }));
       return true;
     }
 
@@ -994,10 +997,10 @@ module.exports = async function groupHandler(ctx) {
       if (!await isAdmin()) { await reply(mess.GrupAdmin); return true; }
       if (!await isBotAdmin()) { await reply(mess.BotAdmin); return true; }
       const desc = args.join(' ');
-      if (!desc) { await reply(`Penggunaan: ${p}setdesc <deskripsi baru>`); return true; }
+      if (!desc) { await reply(T('group.setdesc_pakai', { p })); return true; }
       const meta = await getMeta();
       await client.group.setDescription(jid, desc, meta?.descId);
-      await reply(`✅ Deskripsi grup diperbarui`);
+      await reply(T('group.setdesc_ok'));
       return true;
     }
 
@@ -1006,7 +1009,7 @@ module.exports = async function groupHandler(ctx) {
       if (!await isAdmin()) { await reply(mess.GrupAdmin); return true; }
       if (!await isBotAdmin()) { await reply(mess.BotAdmin); return true; }
       const inviteCode = await client.group.queryInviteCode(jid);
-      await reply(`🔗 *Link Grup*\nhttps://chat.whatsapp.com/${inviteCode}`);
+      await reply(T('group.link_hasil', { link: `https://chat.whatsapp.com/${inviteCode}` }));
       return true;
     }
 
@@ -1014,20 +1017,21 @@ module.exports = async function groupHandler(ctx) {
     case 'groupinfo':
     case 'infogc': {
       const meta = await getMeta();
-      if (!meta) { await reply('Gagal mengambil data grup'); return true; }
+      if (!meta) { await reply(T('group.gagal_meta')); return true; }
       const admins  = meta.participants.filter(p => p.isAdmin).length;
       const members = meta.participants.length;
-      const status  = await proteksi.statusGrup(botData.id, jid, botData.main_groups);
+      const status  = await proteksi.statusGrup(botData.id, jid, botData.main_groups, T);
       const hdr =
-        `📊 *Info Grup*\n\n` +
-        `Nama    : ${meta.subject}\n` +
-        `JID     : ${jid}\n` +
-        `Status  : ${status}\n` +
-        `Member  : ${members}\n` +
-        `Admin   : ${admins}\n` +
-        `Dibuat  : ${new Date(meta.creation * 1000).toLocaleDateString('id-ID')}\n\n` +
-        `📝 *Deskripsi*\n${meta.desc || '_belum ada deskripsi_'}\n\n` +
-        await proteksi.statusFitur(botData.id, jid);
+        T('group.info_header', {
+          nama: meta.subject,
+          jid,
+          status,
+          member: members,
+          admin: admins,
+          dibuat: new Date(meta.creation * 1000).toLocaleDateString('id-ID'),
+          deskripsi: meta.desc || T('group.info_desc_kosong'),
+        }) +
+        await proteksi.statusFitur(botData.id, jid, T);
 
       // PP grup dikirim sebagai gambar, caption-nya info + status di atas.
       // Gagal ambil PP = kirim teks aja, jangan bikin command-nya mati.
@@ -1052,26 +1056,21 @@ module.exports = async function groupHandler(ctx) {
     // ── idgc — ID grup dengan tombol copy ────────────────────────────────────
     case 'idgc': {
       const meta    = await getMeta();
-      const nama    = meta?.subject || 'Grup ini';
+      const nama    = meta?.subject || T('group.idgc_nama_default');
       const invCode = await client.group.queryInviteCode(jid).catch(() => null);
       const link    = invCode ? `https://chat.whatsapp.com/${invCode}` : '-';
       const admins  = meta?.participants.filter(p => p.isAdmin || p.isSuperAdmin).length || 0;
       const members = meta?.participants.length || 0;
-      await reply(
-        `🆔 *ID Grup*\n\n` +
-        `Nama   : ${nama}\n` +
-        `JID    : \`${jid}\`\n` +
-        `Member : ${members}\n` +
-        `Admin  : ${admins}\n` +
-        `Link   : ${link}`
-      );
+      await reply(T('group.idgc_hasil', {
+        nama, jid, member: members, admin: admins, link,
+      }));
       return true;
     }
 
     // ── leavegc ───────────────────────────────────────────────────────────────
     case 'leavegc': {
       if (!await isAdmin()) { await reply(mess.GrupAdmin); return true; }
-      await reply('Bot akan keluar dari grup ini...');
+      await reply(T('group.leavegc_ok'));
       await client.group.leaveGroup([jid]);
       return true;
     }
@@ -1079,14 +1078,14 @@ module.exports = async function groupHandler(ctx) {
     // ── listadmin ─────────────────────────────────────────────────────────────
     case 'listadmin': {
       const meta   = await getMeta();
-      if (!meta) { await reply('Gagal mengambil data grup'); return true; }
+      if (!meta) { await reply(T('group.gagal_meta')); return true; }
       const admins = meta.participants.filter(p => p.isAdmin);
-      if (admins.length === 0) { await reply('Tidak ada admin di grup ini'); return true; }
+      if (admins.length === 0) { await reply(T('group.listadmin_kosong')); return true; }
       const list   = admins.map((a, i) => `${i + 1}. @${resolveMentionTag(a)}`).join('\n');
       const mentionJids = admins.flatMap(a => [a.jid, a.lid].filter(Boolean));
       await client.message.send(jid, {
         type: 'text',
-        text: `👑 *Daftar Admin*\n\n${list}`,
+        text: T('group.listadmin_hasil', { list }),
         mentions: mentionJids,
       });
       return true;
@@ -1119,7 +1118,7 @@ module.exports = async function groupHandler(ctx) {
       let target = mentioned[0] || ci.participant
         || (nomorArg ? nomorArg.replace(/[\s-]/g, '').replace(/^\+/, '') + '@s.whatsapp.net' : null);
       if (!target) {
-        await reply(`📸 *Foto profil*\n\nTag orangnya, reply pesannya, atau tulis nomornya.\nContoh: \`${p}pp @user\` / \`${p}pp 6285876902820\``);
+        await reply(T('group.pp_pakai', { p }));
         return true;
       }
       // Nomor HP mentah: jangan di-resolve LID (toLid nolak nomor non-member)
@@ -1167,12 +1166,14 @@ module.exports = async function groupHandler(ctx) {
           media: imgBuffer,
           mimetype: 'image/jpeg',
           // Non-member: mention-nya nggak bakal ke-render, jadi tulis nomor polos.
-          caption: dariNomor ? `📸 Foto profil ${tagNum}` : `📸 Foto profil @${tagNum}`,
+          caption: dariNomor
+            ? T('group.pp_caption_nomor', { nomor: tagNum })
+            : T('group.pp_caption_tag', { nomor: tagNum }),
           ...(dariNomor ? {} : { mentions: [target] }),
           ...(thumb ? { jpegThumbnail: thumb } : {}),
         });
       } else {
-        await reply(`❌ @${tagNum} nggak pasang foto profil (atau diprivasi).`);
+        await reply(T('group.pp_kosong', { nomor: tagNum }));
       }
       return true;
     }
@@ -1190,11 +1191,11 @@ module.exports = async function groupHandler(ctx) {
           type: 'image',
           media: gcImgBuffer,
           mimetype: 'image/jpeg',
-          caption: '✅ Foto profil grup',
+          caption: T('group.ppgc_caption'),
           ...(thumb ? { jpegThumbnail: thumb } : {}),
         });
       } else {
-        await reply('❌ Foto profil grup tidak ada atau diprivasi.');
+        await reply(T('group.ppgc_kosong'));
       }
       return true;
     }
@@ -1204,7 +1205,7 @@ module.exports = async function groupHandler(ctx) {
       if (!await isAdmin()) { await reply(mess.GrupAdmin); return true; }
       const quotedCtxInfo = ctx.msg.message?.extendedTextMessage?.contextInfo;
       const quoted = quotedCtxInfo?.quotedMessage;
-      if (!quoted) { await reply(`Reply pesan yang ingin diteruskan ke semua`); return true; }
+      if (!quoted) { await reply(T('group.totag_reply_dulu')); return true; }
       const meta    = await getMeta();
       const members = meta?.participants.map(p => p.jid || p.lid).filter(Boolean) || [];
       const fwdCtx  = { forwardingScore: 1, isForwarded: true, mentionedJids: members };
@@ -1250,7 +1251,7 @@ module.exports = async function groupHandler(ctx) {
           await client.message.send(jid, { text, mentions: members, contextInfo: fwdCtx });
         }
       } catch (e) {
-        await reply(`Error: ${rapikanError(e)}`);
+        await reply(T('group.totag_error', { error: rapikanError(e) }));
       }
       return true;
     }
@@ -1259,7 +1260,7 @@ module.exports = async function groupHandler(ctx) {
     case 'delete': {
       if (!await isAdmin()) { await reply(mess.GrupAdmin); return true; }
       const quotedCtx = ctx.msg.message?.extendedTextMessage?.contextInfo;
-      if (!quotedCtx?.stanzaId) { await reply('Reply pesan yang ingin dihapus'); return true; }
+      if (!quotedCtx?.stanzaId) { await reply(T('group.delete_reply_dulu')); return true; }
       const botJid = client.authState?.creds?.me?.id || '';
       const fromMe = quotedCtx.participant === botJid || quotedCtx.participant?.split(':')[0] === botJid.split(':')[0];
       const target = {
@@ -1275,89 +1276,89 @@ module.exports = async function groupHandler(ctx) {
     // ── cekasalmember ────────────────────────────────────────────────────────
     case 'cekasalmember': {
       const COUNTRY_MAP = [
-        { prefix: '1',    flag: '🇺🇸', name: 'Amerika Serikat' },
-        { prefix: '7',    flag: '🇷🇺', name: 'Rusia / Kazakhstan' },
-        { prefix: '20',   flag: '🇪🇬', name: 'Mesir' },
-        { prefix: '27',   flag: '🇿🇦', name: 'Afrika Selatan' },
-        { prefix: '30',   flag: '🇬🇷', name: 'Yunani' },
-        { prefix: '31',   flag: '🇳🇱', name: 'Belanda' },
-        { prefix: '32',   flag: '🇧🇪', name: 'Belgia' },
-        { prefix: '33',   flag: '🇫🇷', name: 'Prancis' },
-        { prefix: '34',   flag: '🇪🇸', name: 'Spanyol' },
-        { prefix: '36',   flag: '🇭🇺', name: 'Hungaria' },
-        { prefix: '39',   flag: '🇮🇹', name: 'Italia' },
-        { prefix: '40',   flag: '🇷🇴', name: 'Romania' },
-        { prefix: '41',   flag: '🇨🇭', name: 'Swiss' },
-        { prefix: '43',   flag: '🇦🇹', name: 'Austria' },
-        { prefix: '44',   flag: '🇬🇧', name: 'Inggris' },
-        { prefix: '45',   flag: '🇩🇰', name: 'Denmark' },
-        { prefix: '46',   flag: '🇸🇪', name: 'Swedia' },
-        { prefix: '47',   flag: '🇳🇴', name: 'Norwegia' },
-        { prefix: '48',   flag: '🇵🇱', name: 'Polandia' },
-        { prefix: '49',   flag: '🇩🇪', name: 'Jerman' },
-        { prefix: '51',   flag: '🇵🇪', name: 'Peru' },
-        { prefix: '52',   flag: '🇲🇽', name: 'Meksiko' },
-        { prefix: '54',   flag: '🇦🇷', name: 'Argentina' },
-        { prefix: '55',   flag: '🇧🇷', name: 'Brasil' },
-        { prefix: '56',   flag: '🇨🇱', name: 'Chile' },
-        { prefix: '57',   flag: '🇨🇴', name: 'Kolombia' },
-        { prefix: '58',   flag: '🇻🇪', name: 'Venezuela' },
-        { prefix: '60',   flag: '🇲🇾', name: 'Malaysia' },
-        { prefix: '61',   flag: '🇦🇺', name: 'Australia' },
-        { prefix: '62',   flag: '🇮🇩', name: 'Indonesia' },
-        { prefix: '63',   flag: '🇵🇭', name: 'Filipina' },
-        { prefix: '64',   flag: '🇳🇿', name: 'Selandia Baru' },
-        { prefix: '65',   flag: '🇸🇬', name: 'Singapura' },
-        { prefix: '66',   flag: '🇹🇭', name: 'Thailand' },
-        { prefix: '81',   flag: '🇯🇵', name: 'Jepang' },
-        { prefix: '82',   flag: '🇰🇷', name: 'Korea Selatan' },
-        { prefix: '84',   flag: '🇻🇳', name: 'Vietnam' },
-        { prefix: '86',   flag: '🇨🇳', name: 'China' },
-        { prefix: '90',   flag: '🇹🇷', name: 'Turki' },
-        { prefix: '91',   flag: '🇮🇳', name: 'India' },
-        { prefix: '92',   flag: '🇵🇰', name: 'Pakistan' },
-        { prefix: '93',   flag: '🇦🇫', name: 'Afghanistan' },
-        { prefix: '94',   flag: '🇱🇰', name: 'Sri Lanka' },
-        { prefix: '95',   flag: '🇲🇲', name: 'Myanmar' },
-        { prefix: '98',   flag: '🇮🇷', name: 'Iran' },
-        { prefix: '212',  flag: '🇲🇦', name: 'Maroko' },
-        { prefix: '213',  flag: '🇩🇿', name: 'Aljazair' },
-        { prefix: '216',  flag: '🇹🇳', name: 'Tunisia' },
-        { prefix: '218',  flag: '🇱🇾', name: 'Libya' },
-        { prefix: '220',  flag: '🇬🇲', name: 'Gambia' },
-        { prefix: '221',  flag: '🇸🇳', name: 'Senegal' },
-        { prefix: '234',  flag: '🇳🇬', name: 'Nigeria' },
-        { prefix: '251',  flag: '🇪🇹', name: 'Ethiopia' },
-        { prefix: '254',  flag: '🇰🇪', name: 'Kenya' },
-        { prefix: '255',  flag: '🇹🇿', name: 'Tanzania' },
-        { prefix: '256',  flag: '🇺🇬', name: 'Uganda' },
-        { prefix: '260',  flag: '🇿🇲', name: 'Zambia' },
-        { prefix: '263',  flag: '🇿🇼', name: 'Zimbabwe' },
-        { prefix: '966',  flag: '🇸🇦', name: 'Arab Saudi' },
-        { prefix: '967',  flag: '🇾🇪', name: 'Yaman' },
-        { prefix: '968',  flag: '🇴🇲', name: 'Oman' },
-        { prefix: '971',  flag: '🇦🇪', name: 'Uni Emirat Arab' },
-        { prefix: '972',  flag: '🇮🇱', name: 'Israel' },
-        { prefix: '973',  flag: '🇧🇭', name: 'Bahrain' },
-        { prefix: '974',  flag: '🇶🇦', name: 'Qatar' },
-        { prefix: '975',  flag: '🇧🇹', name: 'Bhutan' },
-        { prefix: '976',  flag: '🇲🇳', name: 'Mongolia' },
-        { prefix: '977',  flag: '🇳🇵', name: 'Nepal' },
-        { prefix: '992',  flag: '🇹🇯', name: 'Tajikistan' },
-        { prefix: '993',  flag: '🇹🇲', name: 'Turkmenistan' },
-        { prefix: '994',  flag: '🇦🇿', name: 'Azerbaijan' },
-        { prefix: '995',  flag: '🇬🇪', name: 'Georgia' },
-        { prefix: '996',  flag: '🇰🇬', name: 'Kirgizstan' },
-        { prefix: '998',  flag: '🇺🇿', name: 'Uzbekistan' },
+        { prefix: '1',    flag: '🇺🇸', kunci: 'group.negara.us' },
+        { prefix: '7',    flag: '🇷🇺', kunci: 'group.negara.ru' },
+        { prefix: '20',   flag: '🇪🇬', kunci: 'group.negara.eg' },
+        { prefix: '27',   flag: '🇿🇦', kunci: 'group.negara.za' },
+        { prefix: '30',   flag: '🇬🇷', kunci: 'group.negara.gr' },
+        { prefix: '31',   flag: '🇳🇱', kunci: 'group.negara.nl' },
+        { prefix: '32',   flag: '🇧🇪', kunci: 'group.negara.be' },
+        { prefix: '33',   flag: '🇫🇷', kunci: 'group.negara.fr' },
+        { prefix: '34',   flag: '🇪🇸', kunci: 'group.negara.es' },
+        { prefix: '36',   flag: '🇭🇺', kunci: 'group.negara.hu' },
+        { prefix: '39',   flag: '🇮🇹', kunci: 'group.negara.it' },
+        { prefix: '40',   flag: '🇷🇴', kunci: 'group.negara.ro' },
+        { prefix: '41',   flag: '🇨🇭', kunci: 'group.negara.ch' },
+        { prefix: '43',   flag: '🇦🇹', kunci: 'group.negara.at' },
+        { prefix: '44',   flag: '🇬🇧', kunci: 'group.negara.gb' },
+        { prefix: '45',   flag: '🇩🇰', kunci: 'group.negara.dk' },
+        { prefix: '46',   flag: '🇸🇪', kunci: 'group.negara.se' },
+        { prefix: '47',   flag: '🇳🇴', kunci: 'group.negara.no' },
+        { prefix: '48',   flag: '🇵🇱', kunci: 'group.negara.pl' },
+        { prefix: '49',   flag: '🇩🇪', kunci: 'group.negara.de' },
+        { prefix: '51',   flag: '🇵🇪', kunci: 'group.negara.pe' },
+        { prefix: '52',   flag: '🇲🇽', kunci: 'group.negara.mx' },
+        { prefix: '54',   flag: '🇦🇷', kunci: 'group.negara.ar' },
+        { prefix: '55',   flag: '🇧🇷', kunci: 'group.negara.br' },
+        { prefix: '56',   flag: '🇨🇱', kunci: 'group.negara.cl' },
+        { prefix: '57',   flag: '🇨🇴', kunci: 'group.negara.co' },
+        { prefix: '58',   flag: '🇻🇪', kunci: 'group.negara.ve' },
+        { prefix: '60',   flag: '🇲🇾', kunci: 'group.negara.my' },
+        { prefix: '61',   flag: '🇦🇺', kunci: 'group.negara.au' },
+        { prefix: '62',   flag: '🇮🇩', kunci: 'group.negara.id' },
+        { prefix: '63',   flag: '🇵🇭', kunci: 'group.negara.ph' },
+        { prefix: '64',   flag: '🇳🇿', kunci: 'group.negara.nz' },
+        { prefix: '65',   flag: '🇸🇬', kunci: 'group.negara.sg' },
+        { prefix: '66',   flag: '🇹🇭', kunci: 'group.negara.th' },
+        { prefix: '81',   flag: '🇯🇵', kunci: 'group.negara.jp' },
+        { prefix: '82',   flag: '🇰🇷', kunci: 'group.negara.kr' },
+        { prefix: '84',   flag: '🇻🇳', kunci: 'group.negara.vn' },
+        { prefix: '86',   flag: '🇨🇳', kunci: 'group.negara.cn' },
+        { prefix: '90',   flag: '🇹🇷', kunci: 'group.negara.tr' },
+        { prefix: '91',   flag: '🇮🇳', kunci: 'group.negara.in' },
+        { prefix: '92',   flag: '🇵🇰', kunci: 'group.negara.pk' },
+        { prefix: '93',   flag: '🇦🇫', kunci: 'group.negara.af' },
+        { prefix: '94',   flag: '🇱🇰', kunci: 'group.negara.lk' },
+        { prefix: '95',   flag: '🇲🇲', kunci: 'group.negara.mm' },
+        { prefix: '98',   flag: '🇮🇷', kunci: 'group.negara.ir' },
+        { prefix: '212',  flag: '🇲🇦', kunci: 'group.negara.ma' },
+        { prefix: '213',  flag: '🇩🇿', kunci: 'group.negara.dz' },
+        { prefix: '216',  flag: '🇹🇳', kunci: 'group.negara.tn' },
+        { prefix: '218',  flag: '🇱🇾', kunci: 'group.negara.ly' },
+        { prefix: '220',  flag: '🇬🇲', kunci: 'group.negara.gm' },
+        { prefix: '221',  flag: '🇸🇳', kunci: 'group.negara.sn' },
+        { prefix: '234',  flag: '🇳🇬', kunci: 'group.negara.ng' },
+        { prefix: '251',  flag: '🇪🇹', kunci: 'group.negara.et' },
+        { prefix: '254',  flag: '🇰🇪', kunci: 'group.negara.ke' },
+        { prefix: '255',  flag: '🇹🇿', kunci: 'group.negara.tz' },
+        { prefix: '256',  flag: '🇺🇬', kunci: 'group.negara.ug' },
+        { prefix: '260',  flag: '🇿🇲', kunci: 'group.negara.zm' },
+        { prefix: '263',  flag: '🇿🇼', kunci: 'group.negara.zw' },
+        { prefix: '966',  flag: '🇸🇦', kunci: 'group.negara.sa' },
+        { prefix: '967',  flag: '🇾🇪', kunci: 'group.negara.ye' },
+        { prefix: '968',  flag: '🇴🇲', kunci: 'group.negara.om' },
+        { prefix: '971',  flag: '🇦🇪', kunci: 'group.negara.ae' },
+        { prefix: '972',  flag: '🇮🇱', kunci: 'group.negara.il' },
+        { prefix: '973',  flag: '🇧🇭', kunci: 'group.negara.bh' },
+        { prefix: '974',  flag: '🇶🇦', kunci: 'group.negara.qa' },
+        { prefix: '975',  flag: '🇧🇹', kunci: 'group.negara.bt' },
+        { prefix: '976',  flag: '🇲🇳', kunci: 'group.negara.mn' },
+        { prefix: '977',  flag: '🇳🇵', kunci: 'group.negara.np' },
+        { prefix: '992',  flag: '🇹🇯', kunci: 'group.negara.tj' },
+        { prefix: '993',  flag: '🇹🇲', kunci: 'group.negara.tm' },
+        { prefix: '994',  flag: '🇦🇿', kunci: 'group.negara.az' },
+        { prefix: '995',  flag: '🇬🇪', kunci: 'group.negara.ge' },
+        { prefix: '996',  flag: '🇰🇬', kunci: 'group.negara.kg' },
+        { prefix: '998',  flag: '🇺🇿', kunci: 'group.negara.uz' },
       ];
 
       function getCountry(num) {
         // sort by prefix length descending untuk match paling spesifik duluan
         const sorted = [...COUNTRY_MAP].sort((a, b) => b.prefix.length - a.prefix.length);
         for (const c of sorted) {
-          if (num.startsWith(c.prefix)) return `${c.flag} ${c.name}`;
+          if (num.startsWith(c.prefix)) return `${c.flag} ${T(c.kunci)}`;
         }
-        return '🌍 Tidak diketahui';
+        return T('group.negara_tidak_diketahui');
       }
 
       const meta    = await getMeta();
@@ -1371,31 +1372,31 @@ module.exports = async function groupHandler(ctx) {
         const num = isPhone
           ? rawJid.split('@')[0]
           : (p.phoneNumber ? p.phoneNumber.replace(/\D/g, '') : null);
-        const country = num ? getCountry(num) : '🌍 Tidak diketahui';
+        const country = num ? getCountry(num) : T('group.negara_tidak_diketahui');
         counts[country] = (counts[country] || 0) + 1;
       }
 
       const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
       const lines  = sorted.map(([country, count]) => `${country}: ${count}`).join('\n');
-      await reply(`┌─⊷ *ASAL NEGARA*\nJumlah anggota berdasarkan negara:\n${lines}\n👥 Total: ${members.length}\n└──────────────`);
+      await reply(T('group.asal_header', { list: lines, total: members.length }));
       return true;
     }
 
     // ── mulaiabsen ───────────────────────────────────────────────────────────
     case 'mulaiabsen': {
       if (!await isAdmin()) { await reply(mess.GrupAdmin); return true; }
-      const title = args.join(' ') || 'Absensi';
+      const title = args.join(' ') || T('group.absen_judul_default');
       absenStore.set(jid, { title, members: new Set() });
-      await reply(`📝 *Absensi "${title}" dimulai!*\nKetik ${p}absen untuk hadir`);
+      await reply(T('group.absen_mulai', { judul: title, p }));
       return true;
     }
 
     // ── absen ─────────────────────────────────────────────────────────────────
     case 'absen': {
-      if (!absenStore.has(jid)) { await reply(`Belum ada absensi aktif. Admin ketik ${p}mulaiabsen`); return true; }
+      if (!absenStore.has(jid)) { await reply(T('group.absen_belum_aktif', { p })); return true; }
       const session = absenStore.get(jid);
       if (session.members.has(sender)) {
-        await reply(`✅ ${ctx.pushName} sudah absen sebelumnya`);
+        await reply(T('group.absen_sudah', { nama: ctx.pushName }));
       } else {
         session.members.add(sender);
         // Resolve phone number dari metadata untuk display
@@ -1404,14 +1405,16 @@ module.exports = async function groupHandler(ctx) {
         const phoneNum = participant?.phoneNumber
           ? String(participant.phoneNumber).replace(/\D/g, '')
           : sender.split('@')[0];
-        await reply(`✅ *${ctx.pushName}* (+${phoneNum}) telah absen!\nTotal hadir: ${session.members.size}`);
+        await reply(T('group.absen_ok', {
+          nama: ctx.pushName, nomor: phoneNum, total: session.members.size,
+        }));
       }
       return true;
     }
 
     // ── cekabsen ──────────────────────────────────────────────────────────────
     case 'cekabsen': {
-      if (!absenStore.has(jid)) { await reply('Tidak ada absensi aktif'); return true; }
+      if (!absenStore.has(jid)) { await reply(T('group.cekabsen_kosong')); return true; }
       const session = absenStore.get(jid);
       const meta    = await getMeta();
       const memberList = [...session.members];
@@ -1426,7 +1429,11 @@ module.exports = async function groupHandler(ctx) {
       }).join('\n');
       await client.message.send(jid, {
         type: 'text',
-        text: `📋 *Absensi: ${session.title}*\nTotal: ${session.members.size}\n\n${list || 'Belum ada yang absen'}`,
+        text: T('group.cekabsen_hasil', {
+          judul: session.title,
+          total: session.members.size,
+          list: list || T('group.cekabsen_belum_ada'),
+        }),
         mentions: mentionJids,
       });
       return true;
@@ -1436,15 +1443,15 @@ module.exports = async function groupHandler(ctx) {
     case 'hapusabsen': {
       if (!await isAdmin()) { await reply(mess.GrupAdmin); return true; }
       absenStore.delete(jid);
-      await reply('🗑️ Sesi absensi dihapus');
+      await reply(T('group.hapusabsen_ok'));
       return true;
     }
 
     // ── afk ───────────────────────────────────────────────────────────────────
     case 'afk': {
-      const reason = args.join(' ') || 'Tidak ada alasan';
+      const reason = args.join(' ') || T('group.afk_alasan_default');
       afkStore.set(`${jid}:${sender}`, { reason, since: Date.now() });
-      await reply(`💤 *${ctx.pushName}* sekarang AFK\nAlasan: ${reason}`);
+      await reply(T('group.afk_ok', { nama: ctx.pushName, alasan: reason }));
       return true;
     }
 
@@ -1453,11 +1460,13 @@ module.exports = async function groupHandler(ctx) {
       const afkList = [...afkStore.entries()]
         .filter(([k]) => k.startsWith(jid))
         .map(([k, v]) => `• @${k.split(':')[1].split('@')[0]} — ${v.reason}`);
-      if (afkList.length === 0) { await reply('Tidak ada member AFK saat ini'); return true; }
+      if (afkList.length === 0) { await reply(T('group.listafk_kosong')); return true; }
       const mentions = [...afkStore.keys()]
         .filter(k => k.startsWith(jid))
         .map(k => k.split(':')[1]);
-      await client.message.send(jid, { type: 'text', text: `💤 *Daftar AFK*\n\n${afkList.join('\n')}`, mentions: mentions });
+      await client.message.send(jid, {
+        type: 'text', text: T('group.listafk_hasil', { list: afkList.join('\n') }), mentions,
+      });
       return true;
     }
 
@@ -1467,10 +1476,10 @@ module.exports = async function groupHandler(ctx) {
       const hariIni = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
       const kunciKuota = `${bare(ctx.sender)}|${hariIni}`;
       const sudahPakai = topchatKuota.get(kunciKuota) || 0;
-      if (sudahPakai >= 3) { await reply('⏳ Limit `.topchat` habis: maksimal 3x sehari per orang. Coba lagi besok ya.'); return true; }
+      if (sudahPakai >= 3) { await reply(T('group.topchat_limit')); return true; }
 
       const tc = topchatStore.get(jid);
-      if (!tc || tc.size === 0) { await reply('Belum ada data chat'); return true; }
+      if (!tc || tc.size === 0) { await reply(T('group.topchat_kosong')); return true; }
 
       const sorted = [...tc.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
       const mauTag = true; // selalu mention
@@ -1503,14 +1512,14 @@ module.exports = async function groupHandler(ctx) {
       const labels = mauTag ? sorted.map(([num]) => '@' + num) : await Promise.all(sorted.map(([num]) => namaOrang(num)));
 
       const list = sorted
-        .map(([ num, count ], i) => `${i + 1}. ${labels[i]} — ${count} pesan`)
+        .map(([ , count ], i) => T('group.baris_pesan', { no: i + 1, nama: labels[i], jumlah: count }))
         .join('\n');
 
       // mentionsForChat nyertain bentuk LID-nya — di grup LID, tag cuma nyantol
       // kalau `mentionedJid` bawa LID, bukan cuma nomor polos.
       await client.message.send(jid, {
         type: 'text',
-        text: `🏆 *Top Chat*\n\n${list}`,
+        text: T('group.topchat_hasil', { list }),
         mentions: mentionsForChat(jid, sorted.map(([num]) => toPn(num))),
       });
       return true;
@@ -1527,32 +1536,18 @@ module.exports = async function groupHandler(ctx) {
       const [colMsg, colOn] = isWelcome
         ? ['welcome_msg', 'welcome_on']
         : ['bye_msg',     'bye_on'];
-      const judul = isWelcome ? 'Welcome' : 'Bye';
       const teks = args.join(' ').trim();
       if (!teks) {
-        await reply(
-          `⚠️ *Teks ${judul.toLowerCase()} belum dimasukkan!*\n\n` +
-          `*Cara Penggunaan:*\n${p}${command} <teks>\n\n` +
-          `*Contoh:*\n${p}${command} ${isWelcome ? 'Halo @user, selamat datang di @namegc!' : 'Selamat tinggal @user, semoga sukses!'}\n\n` +
-          `┌─ *VARIABEL TERSEDIA*\n` +
-          `▢ *@user* : Tag ${isWelcome ? 'member baru' : 'member yang keluar'}\n` +
-          `▢ *@namegc* : Nama grup\n` +
-          `▢ *@desc* : Deskripsi grup\n` +
-          `▢ *@jam* *@menit* *@detik* *@hari* *@tanggal* *@bulan* *@tahun* *@namabulan*\n` +
-          `▢ *@tagdiri* *@tagreply* *@pesanan*\n` +
-          `└──────────────\n\n_Daftar lengkap: ${p}catatan_\n_Matikan: ${p}off ${isWelcome ? 'welcome' : 'left'}_`
-        );
+        await reply(isWelcome
+          ? T('group.setwelcome_pakai', { p, cmd: command })
+          : T('group.setbye_pakai', { p, cmd: command }));
         return true;
       }
       // Sekalian nyalain — admin yang barusan nulis pesannya nggak mungkin niat matiin.
       await db.groupSettings.setPesan(botData.id, jid, isWelcome ? 'welcome' : 'bye', teks);
-      await reply(
-        `✅ *Pesan ${judul} Berhasil Diatur!*\n\n` +
-        (isWelcome
-          ? 'Pesan ini akan otomatis dikirim ketika ada anggota baru yang bergabung ke dalam grup.'
-          : 'Pesan ini akan otomatis dikirim ketika ada anggota yang keluar dari grup.') +
-        `\n\n_Matikan: ${p}off ${isWelcome ? 'welcome' : 'left'}_`
-      );
+      await reply(isWelcome
+        ? T('group.setwelcome_ok', { p })
+        : T('group.setbye_ok', { p }));
       return true;
     }
 
@@ -1563,7 +1558,7 @@ module.exports = async function groupHandler(ctx) {
       // Saklarnya sekalian dimatiin: kalau cuma di-NULL, engine jatuh balik ke
       // teks default .env dan sambutan tetep kekirim — padahal niatnya berhenti.
       await db.groupSettings.hapusPesan(botData.id, jid, 'welcome');
-      await reply(`✅ Pesan welcome dihapus & sambutan dimatikan.\n\n_Nyalain lagi: ${p}on welcome_`);
+      await reply(T('group.delwelcome_ok', { p }));
       return true;
     }
 
@@ -1572,7 +1567,7 @@ module.exports = async function groupHandler(ctx) {
       if (!await isAdmin()) { await reply(mess.GrupAdmin); return true; }
       const { db } = require('../../engine/store');
       await db.groupSettings.hapusPesan(botData.id, jid, 'bye');
-      await reply(`✅ Pesan bye dihapus & ucapan keluar dimatikan.\n\n_Nyalain lagi: ${p}on left_`);
+      await reply(T('group.delbye_ok', { p }));
       return true;
     }
 
@@ -1583,7 +1578,7 @@ module.exports = async function groupHandler(ctx) {
       const mentionedBan = ctx.msg.message?.extendedTextMessage?.contextInfo?.mentionedJid
         || ctx.mentioned || [];
       if (!mentionedBan[0]) {
-        await reply(`Penggunaan: ${p}banmember @target\n\nKick member dan larang masuk kembali ke grup ini.`);
+        await reply(T('group.banmember_pakai', { p }));
         return true;
       }
       const { db } = require('../../engine/store');
@@ -1596,7 +1591,7 @@ module.exports = async function groupHandler(ctx) {
       }
       await client.message.send(jid, {
         type: 'text',
-        text: `🚫 *BAN MEMBER*\n\n${banned.join(', ')} telah dikick & dilarang masuk grup ini!`,
+        text: T('group.banmember_ok', { list: banned.join(', ') }),
         mentions: mentionedBan,
       });
       return true;
@@ -1608,7 +1603,7 @@ module.exports = async function groupHandler(ctx) {
       const mentionedUnban = ctx.msg.message?.extendedTextMessage?.contextInfo?.mentionedJid
         || ctx.mentioned || [];
       if (!mentionedUnban[0]) {
-        await reply(`Penggunaan: ${p}unbanmember @target`);
+        await reply(T('group.unbanmember_pakai', { p }));
         return true;
       }
       const { db } = require('../../engine/store');
@@ -1619,7 +1614,7 @@ module.exports = async function groupHandler(ctx) {
       }
       await client.message.send(jid, {
         type: 'text',
-        text: `✅ *UNBAN MEMBER*\n\n${unbanned.join(', ')} dihapus dari daftar ban grup ini!`,
+        text: T('group.unbanmember_ok', { list: unbanned.join(', ') }),
         mentions: mentionedUnban,
       });
       return true;
@@ -1637,7 +1632,7 @@ module.exports = async function groupHandler(ctx) {
       const quotedMsg = ctx.msg?.message?.extendedTextMessage?.contextInfo?.quotedMessage;
       const imgMsg    = quotedMsg?.imageMessage || ctx.msg?.message?.imageMessage;
       if (!imgMsg) {
-        await reply(`Kirim gambar dengan caption ${p}setppgc, atau reply gambar lalu ketik ${p}setppgc`);
+        await reply(T('group.setppgc_pakai', { p }));
         return true;
       }
       try {
@@ -1645,8 +1640,8 @@ module.exports = async function groupHandler(ctx) {
           quotedMsg ? { imageMessage: imgMsg } : ctx.msg.message
         );
         await client.profile.setProfilePicture(jid, buffer);
-        await reply('✅ Foto profil grup berhasil diubah!');
-      } catch (e) { await reply(`❌ Gagal ubah foto grup: ${rapikanError(e)}`); }
+        await reply(T('group.setppgc_ok'));
+      } catch (e) { await reply(T('group.setppgc_gagal', { error: rapikanError(e) })); }
       return true;
     }
 
@@ -1654,10 +1649,10 @@ module.exports = async function groupHandler(ctx) {
     case 'sider': {
       const tc = topchatStore.get(jid);
       const meta = await getMeta();
-      if (!meta) { await reply('Gagal ambil data grup.'); return true; }
+      if (!meta) { await reply(T('group.sider_gagal_meta')); return true; }
 
       if (!tc || tc.size === 0) {
-        await reply('Belum ada data chat sejak bot nyala. Tunggu beberapa saat lagi.');
+        await reply(T('group.sider_kosong'));
         return true;
       }
 
@@ -1672,7 +1667,7 @@ module.exports = async function groupHandler(ctx) {
       const pasif   = semua.filter(m => !aktif.has(m));
 
       if (pasif.length === 0) {
-        await reply('✅ Semua member aktif sejak bot nyala!');
+        await reply(T('group.sider_semua_aktif'));
         return true;
       }
 
@@ -1680,8 +1675,8 @@ module.exports = async function groupHandler(ctx) {
       const lines = pasif.map((m, i) => `${i + 1}. @${m}`);
       for (let i = 0; i < lines.length; i += CHUNK) {
         const header = i === 0
-          ? `😴 *MEMBER PASIF*\nTotal: *${pasif.length}/${semua.length} member*\n\n`
-          : `😴 *(lanjutan)*\n\n`;
+          ? T('group.sider_header', { pasif: pasif.length, total: semua.length })
+          : T('group.sider_lanjutan');
         await client.message.send(jid, {
           type: 'text',
           text: header + lines.slice(i, i + CHUNK).join('\n'),
@@ -1696,18 +1691,18 @@ module.exports = async function groupHandler(ctx) {
     case 'listtotalpesan': {
       const tc = topchatStore.get(jid);
       if (!tc || tc.size === 0) {
-        await reply('Belum ada data statistik pesan sejak bot nyala.');
+        await reply(T('group.totalpesan_kosong'));
         return true;
       }
       const sorted = [...tc.entries()].sort((a, b) => b[1] - a[1]);
       const CHUNK  = 25;
       const total  = sorted.reduce((s, [, c]) => s + c, 0);
-      const lines  = sorted.map(([ num, count ], i) => `${i + 1}. @${num} — ${count} pesan`);
+      const lines  = sorted.map(([ num, count ], i) =>
+        T('group.baris_pesan', { no: i + 1, nama: `@${num}`, jumlah: count }));
       for (let i = 0; i < lines.length; i += CHUNK) {
         const header = i === 0
-          ? `📊 *STATISTIK PESAN GRUP*\nAngka ini dihitung SEJAK BOT NYALA (bukan dari awal grup).\n\n`
-            + `👥 Member ikut kehitung: *${sorted.length}*\n💬 Total pesan: *${total}*\n\n`
-          : `📊 *(lanjutan)*\n\n`;
+          ? T('group.totalpesan_header', { member: sorted.length, pesan: total })
+          : T('group.totalpesan_lanjutan');
         const potong = sorted.slice(i, i + CHUNK);
         await client.message.send(jid, {
           type: 'text',
@@ -1735,14 +1730,9 @@ module.exports = async function groupHandler(ctx) {
 
       if (!jam && !teks) {
         await reply(
-          `⚠️ *Teks ${isOpen ? 'BUKA' : 'TUTUP'} grup belum diisi!*\n\n` +
-          `*Cara Penggunaan:*\n` +
-          `${p}${command} <teks>            → teks pengumuman\n` +
-          `${p}${command} <jam> <teks>      → teks + jadwal otomatis\n\n` +
-          `*Contoh:*\n` +
-          `${p}${command} ${isOpen ? 'Selamat pagi @namegc, grup sudah dibuka!' : 'Selamat tinggal @user dari @namegc'} \n` +
-          `${p}${command} ${isOpen ? '07.00' : '22.00'} ${isOpen ? 'Grup dibuka jam @jam WIB' : 'Grup ditutup jam @jam WIB'}\n\n` +
-          `_Tanpa teks = pakai teks bawaan yang sudah disiapkan._\n\n` +
+          (isOpen
+            ? T('group.setopen_kosong', { p, cmd: command })
+            : T('group.setclose_kosong', { p, cmd: command })) +
           catatan(command)
         );
         return true;
@@ -1756,9 +1746,9 @@ module.exports = async function groupHandler(ctx) {
       await db.groupSettings.setJam(botData.id, jid, kolomJam, kolomTeks, jam, teks || null);
 
       await reply(
-        `✅ *${isOpen ? 'BUKA' : 'TUTUP'} grup disimpan!*\n` +
-        (jam ? `⏰ Jadwal otomatis: *${jam}* WIB setiap hari.\n` : '') +
-        (teks ? `📝 Teks pengumuman:\n${teks}` : `📝 Teks: bawaan sistem`)
+        (isOpen ? T('group.setopen_ok_judul') : T('group.setclose_ok_judul')) +
+        (jam ? T('group.setjam_jadwal', { jam }) : '') +
+        (teks ? T('group.setjam_teks', { teks }) : T('group.setjam_teks_bawaan'))
       );
       return true;
     }
@@ -1772,12 +1762,7 @@ module.exports = async function groupHandler(ctx) {
         setproses: 'setproses', setdone: 'setdone', setlist: 'setlist',
         setopen: 'setopen', setopen2: 'setopen', setclose: 'setclose',
         '': 'template' }[topik] || (topik || null);
-      await reply(
-        `📖 *DAFTAR VARIABLE TEMPLATE*\n\n` +
-        `Pakai \`@nama\` di teks ${p}setopen / ${p}setclose / ${p}setwelcome / ${p}setbye / ${p}setproses / ${p}setdone / ${p}setlist.\n` +
-        `Placeholder yang nggak dikenal dibiarkan apa adanya.\n\n` +
-        catatan(label)
-      );
+      await reply(T('group.catatan_header', { p }) + catatan(label));
       return true;
     }
 
@@ -1891,10 +1876,8 @@ module.exports = async function groupHandler(ctx) {
           content = { extendedTextMessage: { text: caption } };
         } else {
           await reply(
-            `Cara penggunaan:\n` +
-            `• *${p}swgc* <teks> — kirim teks sebagai status grup\n` +
-            `• Reply foto/video/audio lalu ketik *${p}swgc* [caption]` +
-            (ctx.isOwner ? `\n• *${p}swgc* <idgc>@g.us|caption — kirim ke grup lain` : '')
+            T('group.swgc_pakai', { p }) +
+            (ctx.isOwner ? T('group.swgc_pakai_owner', { p }) : '')
           );
           return true;
         }
@@ -1917,7 +1900,7 @@ module.exports = async function groupHandler(ctx) {
             await react('⚠️');
             // `ack.error` = kode protokol WA (mis. "negative publish ack") — tetap di log,
             // jangan dikirim ke chat: user nggak bisa ngapa-ngapain dengan kode itu.
-            await reply('⚠️ Status grup ini ditolak WhatsApp. Coba lagi beberapa saat lagi.');
+            await reply(T('group.swgc_ditolak'));
           } else {
             await react('✅');
           }
@@ -1928,11 +1911,9 @@ module.exports = async function groupHandler(ctx) {
           // Selain itu (mis. 479 SMAX_INVALID) = jalurnya memang belum didukung,
           // jadi beri tahu apa adanya alih-alih centang palsu.
           const policyWA = /\b400\b/.test(pesan) && !/\b479\b/.test(pesan);
-          await reply(
-            policyWA
-              ? '⚠️ WA menolak status grup ini (policy). Coba media lain atau tunggu beberapa saat.'
-              : `❌ Status grup gagal dikirim.\n_${rapikanError(e)}_`
-          );
+          await reply(policyWA
+            ? T('group.swgc_policy')
+            : T('group.swgc_gagal', { error: rapikanError(e) }));
         }
       } catch (e) {
         // CATAT DULU, baru dirapikan. `rapikanError()` menyamarkan pesan teknis
@@ -1940,7 +1921,7 @@ module.exports = async function groupHandler(ctx) {
         // yang men-debug jadi buta. Ini yang bikin bug media di atas tidak
         // meninggalkan satu baris pun di log.
         console.error(`[swgc] gagal (unduh/unggah media?):`, e?.stack || e?.message || e);
-        await reply(`❌ Gagal kirim status grup: ${rapikanError(e)}`);
+        await reply(T('group.swgc_gagal_umum', { error: rapikanError(e) }));
       }
       return true;
     }

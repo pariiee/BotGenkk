@@ -193,6 +193,19 @@ async function setDbGroupSetting(botId, groupJid, col, val) {
 // ─── Plugin export ────────────────────────────────────────────────────────────
 module.exports = async function proteksiHandler(ctx) {
   const { isGroup, jid, sender, body, isCmd, command, args, reply, client, botData, pushName, msg } = ctx;
+  const T = typeof ctx.t === 'function' ? ctx.t : (k, v) => k;
+  // Label/desc dari FITUR_INFO diterjemahkan saat ditampilkan; kalau kuncinya
+  // belum ada di kamus, pakai teks asli file ini (tidak pernah kosong).
+  const tr2 = (key, asli) => { const r = T(key); return r === key ? asli : r; };
+  // Deskripsi bisa punya angka di teks aslinya (mis. antispam) — angka itu
+  // disalin ulang ke kalimat terjemahan supaya tidak tampil {n}/{s} mentah.
+  const angkaDesc = (teks, asli) => {
+    const n = String(asli).match(/\d+/g) || [];
+    let i = 0;
+    return String(teks).replace(/\{n\}|\{s\}/g, () => n[i++] ?? '');
+  };
+  const labelFitur = (k) => tr2('prot.label.' + k, FITUR_INFO[k].label);
+  const descFitur  = (k) => angkaDesc(tr2('prot.desc.' + k, FITUR_INFO[k].desc), FITUR_INFO[k].desc);
 
   // ── Fakemsg — owner react pakai emoji fakemsg → pesan itu jadi promosi ─────
   const reaksiFake = msg?.message?.reactionMessage;
@@ -209,7 +222,7 @@ module.exports = async function proteksiHandler(ctx) {
       ]);
     } catch (e) {
       console.error('[fakemsg]', e?.message || e);
-      await reply('❌ Fakemsg gagal, coba lagi ya.').catch(() => {});
+      await reply(T('prot.fakemsg_gagal')).catch(() => {});
     }
     return true;
   }
@@ -393,9 +406,9 @@ module.exports = async function proteksiHandler(ctx) {
     // Tanpa argumen → tampilkan status semua fitur
     if (!fitur) {
       await reply(
-        `⚙️ *Status Fitur — ${jid.split('@')[0]}*\n\n` +
-        await module.exports.statusFitur(botData.id, jid) +
-        `\n_Ketik \`${p}on <fitur>\` atau \`${p}off <fitur>\` untuk toggle._`
+        T('prot.status_judul', { nomor: jid.split('@')[0] }) +
+        await module.exports.statusFitur(botData.id, jid, T) +
+        T('prot.status_footer', { p })
       );
       return true;
     }
@@ -404,17 +417,18 @@ module.exports = async function proteksiHandler(ctx) {
     if (!FITUR_INFO[fitur]) {
       // Fitur wajib nggak ditawarin di daftar — dia emang nggak bisa di-toggle.
       const list = Object.keys(FITUR_INFO).filter(k => FITUR_INFO[k].scope !== 'wajib').join(', ');
-      await reply(`❌ Fitur *${fitur}* tidak dikenal.\n\nFitur tersedia:\n${list}`);
+      await reply(T('prot.fitur_tidak_dikenal', { fitur, list }));
       return true;
     }
 
     const info  = FITUR_INFO[fitur];
     const emoji = info.emoji;
-    const label = info.label;
+    const label = labelFitur(fitur);
+    const desc  = descFitur(fitur);
 
     // Fitur wajib — nggak punya saklar. Dikasih tau, bukan dijualin.
     if (info.scope === 'wajib') {
-      await reply(`${emoji} *${label}* itu fitur *wajib* — selalu aktif dan nggak bisa di-off.`);
+      await reply(T('prot.wajib', { emoji, label }));
       return true;
     }
 
@@ -422,28 +436,28 @@ module.exports = async function proteksiHandler(ctx) {
     if (info.scope === 'global') {
       const senderNum = sender.split('@')[0].split(':')[0];
       if (!daftarOwner(botData).includes(senderNum)) {
-        await reply(`❌ Fitur *${label}* hanya bisa diubah oleh *owner bot*.`);
+        await reply(T('prot.owner_only', { label }));
         return true;
       }
       // Teruskan ke globalSettings
       // defaultOn: fitur yang aktif sejak awal (sambutan), jadi .off yang pertama tetap jalan.
       const current = getBotGlobalSetting(botData.id, fitur, !!info.defaultOn);
       if (enable && current) {
-        await reply(`${emoji} *${label}* sudah *aktif* sejak tadi. Gunakan \`${p}off ${fitur}\` untuk mematikan.`);
+        await reply(T('prot.sudah_aktif', { emoji, label, p, fitur }));
         return true;
       }
       if (!enable && !current) {
-        await reply(`${emoji} *${label}* sudah *mati* sejak tadi. Gunakan \`${p}on ${fitur}\` untuk mengaktifkan.`);
+        await reply(T('prot.sudah_mati', { emoji, label, p, fitur }));
         return true;
       }
       setBotGlobalSetting(botData.id, fitur, enable);
-      await reply(`${emoji} *${label}* ${enable ? '✅ Diaktifkan' : '❌ Dinonaktifkan'}\n_${info.desc}_`);
+      await reply(T('prot.ubah', { emoji, label, status: T(enable ? 'prot.on' : 'prot.off'), desc }));
       return true;
     }
 
     // Cek permission: fitur group hanya admin/owner
     if (!ctx.isAdmin && !ctx.isOwner) {
-      await reply(`❌ Hanya admin atau owner yang bisa mengubah fitur ini.`);
+      await reply(T('prot.hanya_admin'));
       return true;
     }
 
@@ -452,20 +466,19 @@ module.exports = async function proteksiHandler(ctx) {
       const dbNow = await getDbGroupSetting(botData.id, jid);
       const current = dbNow[info.col || fitur];
       if (enable && current) {
-        await reply(`${emoji} *${label}* sudah *aktif* sejak tadi. Gunakan \`${p}off ${fitur}\` untuk mematikan.`);
+        await reply(T('prot.sudah_aktif', { emoji, label, p, fitur }));
         return true;
       }
       if (!enable && !current) {
-        await reply(`${emoji} *${label}* sudah *mati* sejak tadi. Gunakan \`${p}on ${fitur}\` untuk mengaktifkan.`);
+        await reply(T('prot.sudah_mati', { emoji, label, p, fitur }));
         return true;
       }
       await setDbGroupSetting(botData.id, jid, info.col || fitur, enable);
       // Saklar OFF di atas teks: teks custom-nya tetap tersimpan, cuma didiemin.
       const jejak = (fitur === 'welcome' || fitur === 'left')
-        ? (enable ? '\n_Sambutan pakai teks yang tersimpan (kalau belum pernah diatur: teks default)._'
-                  : '\n_Teks custom tetap tersimpan — tinggal `.on` lagi kalau mau dipakai._')
+        ? T(enable ? 'prot.jejak_on' : 'prot.jejak_off')
         : '';
-      await reply(`${emoji} *${label}* ${enable ? '✅ Diaktifkan' : '❌ Dinonaktifkan'}\n_${info.desc}_${jejak}`);
+      await reply(T('prot.ubah', { emoji, label, status: T(enable ? 'prot.on' : 'prot.off'), desc }) + jejak);
       return true;
     }
 
@@ -482,13 +495,13 @@ module.exports = async function proteksiHandler(ctx) {
       const st = (v) => v ? '✅' : '❌';
       const dym = getBotGlobalSetting(ctx.botData.id, 'didyoumean');
       await reply(
-        `🛡️ *Status Proteksi*\n\n` +
+        T('prot.judul') +
         `${st(cfg.antibot)} antibot   ${st(cfg.antilink)} antilink\n` +
         `${st(cfg.antilinkv2)} antilinkv2  ${st(cfg.antitoxic)} antitoxic\n` +
         `${st(cfg.antidelete)} antidelete  ${st(cfg.antispam)} antispam\n` +
         `${st(cfg.antitagsw)} antitagsw  ${st(cfg.antisticker)} antisticker\n` +
         `${st(dym)} didyoumean\n\n` +
-        `_Ketik \`${p}on\` untuk lihat semua fitur._`
+        T('prot.petunjuk', { p })
       );
       return true;
     }
@@ -505,7 +518,7 @@ module.exports = async function proteksiHandler(ctx) {
     case 'antisticker':
     case 'viewonce': {
       if (!ctx.isAdmin && !ctx.isOwner) {
-        await reply(`❌ Hanya admin atau owner yang bisa mengubah fitur ini.`);
+        await reply(T('prot.hanya_admin'));
         return true;
       }
       const action = args[0]?.toLowerCase();
@@ -513,13 +526,15 @@ module.exports = async function proteksiHandler(ctx) {
       if (action === 'on' || action === 'off') {
         const enable = action === 'on';
         updateSetting(jid, command, enable);
-        await reply(`${info.emoji} *${info.label}* ${enable ? '✅ Diaktifkan' : '❌ Dinonaktifkan'}\n_${info.desc}_`);
+        await reply(T('prot.ubah', { emoji: info.emoji, label: labelFitur(command), status: T(enable ? 'prot.on' : 'prot.off'), desc: descFitur(command) }));
       } else {
-        await reply(
-          `${info.emoji} *${info.label}* — ${cfg[command] ? '✅ Aktif' : '❌ Nonaktif'}\n\n` +
-          `${info.desc}\n\n` +
-          `\`${p}on ${command}\` — aktifkan\n\`${p}off ${command}\` — nonaktifkan`
-        );
+        await reply(T('prot.legacy_status', {
+          emoji: info.emoji,
+          label: labelFitur(command),
+          status: T(cfg[command] ? 'prot.aktif' : 'prot.nonaktif'),
+          desc: descFitur(command),
+          p, command,
+        }));
       }
       return true;
     }
@@ -541,7 +556,13 @@ module.exports.FITUR_INFO = FITUR_INFO;   // daftar fitur + desc buat `.on`/`.of
 
 // Blok status semua fitur — dipakai `.on` polos DAN `.groupinfo`, biar dua
 // tempat itu nggak bisa beda isi.
-module.exports.statusFitur = async function statusFitur(botId, jid) {
+module.exports.statusFitur = async function statusFitur(botId, jid, T) {
+  const tr2 = (key, asli) => { const r = (typeof T === 'function') ? T(key) : key; return r === key ? asli : r; };
+  const angkaDesc = (teks, asli) => {
+    const n = String(asli).match(/\d+/g) || [];
+    let i = 0;
+    return String(teks).replace(/\{n\}|\{s\}/g, () => n[i++] ?? '');
+  };
   const dbCfg    = await getDbGroupSetting(botId, jid);
   const cfg      = getSetting(jid);
   const nyimak   = getBotGlobalSetting(botId, 'nyimak');
@@ -551,13 +572,15 @@ module.exports.statusFitur = async function statusFitur(botId, jid) {
   const st    = (v) => v ? '✅' : '❌';
   const baris = (k, on) => {
     const i = FITUR_INFO[k];
-    return `${i.emoji} ${i.label.padEnd(11)}: ${st(on)} — ${i.desc}\n`;
+    const label = tr2('prot.label.' + k, i.label);
+    const desc  = angkaDesc(tr2('prot.desc.' + k, i.desc), i.desc);
+    return `${i.emoji} ${label.padEnd(11)}: ${st(on)} — ${desc}\n`;
   };
   return (
-    `*── Teks ──*\n` +
-    `👋 Welcome   : ${dbCfg.welcome_msg ? `"${dbCfg.welcome_msg}"` : '_belum diatur_'}\n` +
-    `🚪 Leave     : ${dbCfg.bye_msg ? `"${dbCfg.bye_msg}"` : '_belum diatur_'}\n` +
-    `\n*── Proteksi ──*\n` +
+    tr2('prot.sek_teks', '*── Teks ──*') + '\n' +
+    `👋 Welcome   : ${dbCfg.welcome_msg ? `"${dbCfg.welcome_msg}"` : tr2('prot.belum_diatur', '_belum diatur_')}\n` +
+    `🚪 Leave     : ${dbCfg.bye_msg ? `"${dbCfg.bye_msg}"` : tr2('prot.belum_diatur', '_belum diatur_')}\n` +
+    '\n' + tr2('prot.sek_proteksi', '*── Proteksi ──*') + '\n' +
     baris('antibot',     cfg.antibot) +
     baris('antilink',    cfg.antilink) +
     baris('antilinkv2',  cfg.antilinkv2) +
@@ -566,7 +589,7 @@ module.exports.statusFitur = async function statusFitur(botId, jid) {
     baris('antispam',    cfg.antispam) +
     baris('antitagsw',   cfg.antitagsw) +
     baris('antisticker', cfg.antisticker) +
-    `\n*── Otomatis ──*\n` +
+    '\n' + tr2('prot.sek_otomatis', '*── Otomatis ──*') + '\n' +
     baris('autosticker', cfg.autosticker) +
     baris('viewonce',    cfg.viewonce) +
     baris('detect',      dbCfg.detect) +
@@ -574,7 +597,7 @@ module.exports.statusFitur = async function statusFitur(botId, jid) {
     baris('document',    dbCfg.document) +
     baris('welcome',     dbCfg.welcome_on) +
     baris('left',        dbCfg.bye_on) +
-    `\n*── Global (bot) ──*\n` +
+    '\n' + tr2('prot.sek_global', '*── Global (bot) ──*') + '\n' +
     baris('nyimak',      nyimak) +
     baris('autoread',    autoread) +
     baris('gconly',      gconly) +
@@ -587,21 +610,22 @@ module.exports.statusFitur = async function statusFitur(botId, jid) {
 // Baris teks + status fitur buat `.groupinfo` (dipakai bareng blok di atas).
 // Status grup: utama / sewa / biasa — sumbernya sama kayak `.listgroup`
 // (botData.main_groups + tabel bot_sewa), biar nggak bisa beda jawaban.
-module.exports.statusGrup = async function statusGrup(botId, jid, mainGroupsRaw) {
+module.exports.statusGrup = async function statusGrup(botId, jid, mainGroupsRaw, T) {
+  const tg = (key, asli) => { const r = (typeof T === 'function') ? T(key) : key; return r === key ? asli : r; };
   const mainGroups = new Set(
     String(mainGroupsRaw || '').split(/[,\n]/).map(s => s.trim()).filter(Boolean)
   );
-  if (mainGroups.has(jid)) return '🏠 utama';
+  if (mainGroups.has(jid)) return tg('prot.grup_utama', '🏠 utama');
   try {
     const sewaGrup = await db.sewa.get(botId, jid);
     const exp = sewaGrup?.expired_at;
     if (exp != null) {
       const sisa = Number(exp) - Date.now();
-      if (sisa <= 0) return '⛔ sewa expired';
+      if (sisa <= 0) return tg('prot.grup_sewa_expired', '⛔ sewa expired');
       const d = Math.floor(sisa / 86400000);
       const h = Math.floor((sisa % 86400000) / 3600000);
-      return `💰 sewa (sisa ${d > 0 ? d + 'h ' : ''}${h}j)`;
+      return tg('prot.grup_sewa', '💰 sewa (sisa {sisa})').replace('{sisa}', `${d > 0 ? d + 'h ' : ''}${h}j`);
     }
   } catch { /* bot_sewa nggak ada / DB error → anggap biasa */ }
-  return '👥 biasa';
+  return tg('prot.grup_biasa', '👥 biasa');
 };

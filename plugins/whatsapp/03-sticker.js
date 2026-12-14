@@ -26,8 +26,10 @@ module.exports = async function stickerConvertHandler(ctx) {
   const isDirectSticker = msgType === 'stickerMessage';
   const isQuotedSticker = quotedType === 'stickerMessage';
 
+  const T = typeof ctx.t === 'function' ? ctx.t : (k, v) => k;
+
   if (!isDirectSticker && !isQuotedSticker) {
-    await reply(`Reply stiker dengan ${botData.prefix}${command} untuk mengkonversi`);
+    await reply(T('conv.balas_stiker', { p: botData.prefix, cmd: command }));
     return true;
   }
 

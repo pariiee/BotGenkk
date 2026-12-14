@@ -209,36 +209,37 @@ const cariPeserta = (meta, kandidat) => {
   }) || null;
 };
 
-const caraPakai = (p) =>
-  '🎨 *TEMA / WARNA GRUP*\n\n'
-  + `• Warna cepat: \`${p}tema pink\`\n`
-  + `  _(pink, biru, ungu, hitam, hijau, merah, kuning, oren, putih)_\n`
-  + `• Warna kode hex: \`${p}tema #ff69b4\`\n`
-  + `• Tema ID: \`${p}tema tyrian-purple\` (atau wallpaper_bloom_001, aurora, dll)\n`
-  + `• Balikin ke bawaan: \`${p}tema reset\`\n`
-  + `• Wallpaper foto: \`${p}temafoto\` (kirim/reply foto) atau \`${p}temafoto <link gambar>\`\n\n`
-  + '_Cuma admin grup (atau owner bot) yang bisa ganti._';
+const caraPakai = (p, T) =>
+  T('tema.cara_judul') + '\n\n'
+  + T('tema.cara_warna', { p }) + '\n'
+  + T('tema.cara_warna_list') + '\n'
+  + T('tema.cara_hex', { p }) + '\n'
+  + T('tema.cara_id', { p }) + '\n'
+  + T('tema.cara_reset', { p }) + '\n'
+  + T('tema.cara_foto', { p }) + '\n\n'
+  + T('tema.cara_catatan');
 
 module.exports = async function (ctx) {
   const { client, botData, jid, isGroup, body, command, args, reply, react, isOwner, isDev, isAdmin } = ctx;
+  const T = typeof ctx.t === 'function' ? ctx.t : (k, v) => k;
 
   if (!COMMANDS.has(String(command || '').toLowerCase())) return false;
 
   if (!isGroup) {
-    await reply('❌ Perintah tema cuma bisa dipakai di dalam grup.');
+    await reply(T('tema.only_group'));
     return true;
   }
 
   const p = botData?.prefix ?? '.';
 
   if (!ADA_PROTO_TEMA) {
-    await reply('❌ Fitur tema nggak didukung versi bot ini (proto tema nggak ada).');
+    await reply(T('tema.unsupported'));
     return true;
   }
 
   const meta = await client.group?.queryGroupMetadata?.(jid).catch(() => null);
   if (!meta) {
-    await reply('❌ Gagal ambil data grup.');
+    await reply(T('tema.gagal_grup'));
     return true;
   }
 
@@ -249,7 +250,7 @@ module.exports = async function (ctx) {
 
   // Cuma admin grup / owner / dev.
   if (!isAdmin && !isOwner && !isDev) {
-    await reply('❌ Cuma admin grup atau owner yang bisa ganti tema grup.');
+    await reply(T('tema.only_admin'));
     return true;
   }
 
@@ -257,7 +258,7 @@ module.exports = async function (ctx) {
   if (meta.restrict === true) {
     const botAdmin = cariPeserta(meta, aku)?.isAdmin === true;
     if (!botAdmin) {
-      await reply('❌ Jadikan bot admin grup dulu supaya bisa ganti tema.');
+      await reply(T('tema.bot_admin'));
       return true;
     }
   }
@@ -267,7 +268,7 @@ module.exports = async function (ctx) {
   // `.tema list` -> tampilkan daftar bernomor
   if (/^list$/i.test(q)) {
     const baris = TEMA_LIST.map((t, i) => `${i + 1}. ${t}`).join('\n');
-    await reply(`🎨 *Daftar Tema*\n\n${baris}\n\nGunakan: *${p}tema <nomor>* atau *${p}tema <nama>*`);
+    await reply(T('tema.daftar', { baris, p }));
     return true;
   }
 
@@ -276,7 +277,7 @@ module.exports = async function (ctx) {
   if (/^\d+$/.test(q)) {
     const idx = parseInt(q, 10) - 1;
     if (idx < 0 || idx >= TEMA_LIST.length) {
-      await reply(`❌ Nomor tema tidak valid. Ketik *${p}tema list* untuk lihat daftar.`);
+      await reply(T('tema.nomor_invalid', { p }));
       return true;
     }
     qResolved = TEMA_LIST[idx];
@@ -293,7 +294,7 @@ module.exports = async function (ctx) {
       const mentah = urlFoto ? await gambarDariUrl(urlFoto) : await gambarDariPesan(ctx);
       if (!mentah) {
         await react(mess.reactError).catch(() => {});
-        await reply('❌ Fotonya belum ada. Kirim/reply *foto* + `temafoto` atau pakai `temafoto <link gambar>`.');
+        await reply(T('tema.foto_kosong'));
         return true;
       }
       const jpeg = await jadikanJpeg(mentah);
@@ -317,12 +318,11 @@ module.exports = async function (ctx) {
       console.log(`[TEMA] wallpaper foto terkirim (jalur unggah: ${jalur}, ${(jpeg.length / 1024).toFixed(0)} KB)`);
 
       await react(mess.reactSuccess).catch(() => {});
-      await reply('✅ Wallpaper grup diganti dari foto.\n'
-        + '_Kalau belum kelihatan di HP, buka ulang grupnya (atau kirim satu pesan biasa di grup ini lalu ulangi)._');
+      await reply(T('tema.wallpaper_ok'));
     } catch (e) {
       console.error('[TEMA] gagal wallpaper:', e?.stack || e?.message || e);
       await react(mess.reactError).catch(() => {});
-      await reply(`❌ Gagal ganti wallpaper:\n${e?.message || e}`);
+      await reply(T('tema.wallpaper_gagal', { e: e?.message || e }));
     }
     return true;
   }
@@ -336,17 +336,17 @@ module.exports = async function (ctx) {
   const themeId = !hex && !reset && !animated && !wallpaper && qResolved.length > 0;
 
   if (!hex && !reset && !animated && !wallpaper && !themeId) {
-    await reply(caraPakai(p));
+    await reply(caraPakai(p, T));
     return true;
   }
 
   let mode;
   let label;
-  if (reset) { mode = { reset: true }; label = 'kembali ke tema bawaan'; }
-  else if (hex) { mode = { hex }; label = `warna #${String(hex).toUpperCase()}`; }
-  else if (animated) { const v = qLow.replace('lavalamp', 'lava-lamp'); mode = { animated: true, value: v }; label = `animated ${v}`; }
-  else if (wallpaper) { mode = { wallpaper: true, value: qResolved }; label = `wallpaper ${qResolved}`; }
-  else { mode = { themeId: true, value: qResolved }; label = `tema ${qResolved}`; }
+  if (reset) { mode = { reset: true }; label = T('tema.label_reset'); }
+  else if (hex) { mode = { hex }; label = T('tema.label_hex', { hex: String(hex).toUpperCase() }); }
+  else if (animated) { const v = qLow.replace('lavalamp', 'lava-lamp'); mode = { animated: true, value: v }; label = T('tema.label_animated', { v }); }
+  else if (wallpaper) { mode = { wallpaper: true, value: qResolved }; label = T('tema.label_wallpaper', { v: qResolved }); }
+  else { mode = { themeId: true, value: qResolved }; label = T('tema.label_tema', { v: qResolved }); }
 
   await react(mess.reactLoading).catch(() => {});
 
@@ -355,10 +355,7 @@ module.exports = async function (ctx) {
     const hasil = await client.message.kirimPesanGrupMentah(jid, bytes, { mediatype: 'chat_theme' });
 
     await react(mess.reactSuccess).catch(() => {});
-    await reply(
-      `✅ Tema grup diubah: ${label}.\n`
-      + '_Kalau warnanya belum kelihatan di HP, buka ulang grupnya (atau kirim satu pesan biasa di grup ini lalu ulangi)._',
-    );
+    await reply(T('tema.sukses', { label }));
 
     if (hasil?.kunciBaru) {
       console.warn('[TEMA] kunci grup baru dibuat (SKDM belum terkirim) — peserta bisa belum bisa membaca');
@@ -367,7 +364,7 @@ module.exports = async function (ctx) {
   } catch (e) {
     console.error('[TEMA] gagal:', e?.stack || e?.message || e);
     await react(mess.reactError).catch(() => {});
-    await reply(`❌ Gagal ganti tema:\n${e?.message || e}`);
+    await reply(T('tema.gagal', { e: e?.message || e }));
     return true;
   }
 };

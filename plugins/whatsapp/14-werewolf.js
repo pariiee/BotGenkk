@@ -107,6 +107,7 @@ async function balas(ctx, hasil) {
 
 /* ── handler ───────────────────────────────────────────────────────────────── */
 module.exports = async function werewolf(ctx) {
+  const T = typeof ctx.t === 'function' ? ctx.t : (k, v) => k;
   const cmd = String(ctx.command || '').toLowerCase();
   if (cmd !== 'ww' && cmd !== 'werewolf') return false;
 
@@ -117,7 +118,7 @@ module.exports = async function werewolf(ctx) {
   const sub = String(ctx.args?.[0] || '').toLowerCase();
   const sender = ctx.sender;
   const jid = ctx.jid;
-  const nama = String(ctx.pushName || digit(sender) || 'Pemain').slice(0, 24);
+  const nama = String(ctx.pushName || digit(sender) || T('ww.nama_pemain')).slice(0, 24);
 
   // Aksi malam wajib DM — poll/vote publik ada di grup, jadi aksi rahasia
   // tidak boleh lewat grup.
@@ -125,7 +126,7 @@ module.exports = async function werewolf(ctx) {
   if (sub === 'cek' && ctx.isGroup) return balas(ctx, await ww.status(jid));
 
   if (['kill', 'cek', 'obat'].includes(sub)) {
-    if (ctx.isGroup) return balas(ctx, { pesan: '🤫 Aksi malam lewat DM ke bot ini ya, bukan di grup.' });
+    if (ctx.isGroup) return balas(ctx, { pesan: T('ww.aksi_dm') });
     return balas(ctx, await ww.aksiMalam(sender, sub, angka(ctx.args?.[1])));
   }
 
@@ -140,22 +141,22 @@ module.exports = async function werewolf(ctx) {
 
     case 'buka':
     case 'open':
-      if (!ctx.isGroup) return balas(ctx, { pesan: 'Lobi cuma bisa dibuka di grup.' });
+      if (!ctx.isGroup) return balas(ctx, { pesan: T('ww.lobi_grup') });
       return balas(ctx, await ww.bukaLobi(jid, sender, nama));
 
     case 'join':
     case 'gabung':
-      if (!ctx.isGroup) return balas(ctx, { pesan: 'Join cuma bisa di grup.' });
+      if (!ctx.isGroup) return balas(ctx, { pesan: T('ww.join_grup') });
       return balas(ctx, await ww.gabung(jid, sender, nama));
 
     case 'keluar':
     case 'out':
-      if (!ctx.isGroup) return balas(ctx, { pesan: 'Keluar cuma bisa di grup.' });
+      if (!ctx.isGroup) return balas(ctx, { pesan: T('ww.keluar_grup') });
       return balas(ctx, await ww.keluar(jid, sender));
 
     case 'mulai':
     case 'start': {
-      if (!ctx.isGroup) return balas(ctx, { pesan: 'Mulai cuma bisa di grup.' });
+      if (!ctx.isGroup) return balas(ctx, { pesan: T('ww.mulai_grup') });
       const isAdmin = daftarOwner(ctx.botData).includes(digit(sender))
         || await adminGrup(ctx.client, jid, sender);
       return balas(ctx, await ww.mulai(jid, sender, isAdmin));
@@ -163,7 +164,7 @@ module.exports = async function werewolf(ctx) {
 
     case 'batal':
     case 'stop': {
-      if (!ctx.isGroup) return balas(ctx, { pesan: 'Batal cuma bisa di grup.' });
+      if (!ctx.isGroup) return balas(ctx, { pesan: T('ww.batal_grup') });
       const isAdmin = daftarOwner(ctx.botData).includes(digit(sender))
         || await adminGrup(ctx.client, jid, sender);
       return balas(ctx, await ww.batal(jid, sender, isAdmin));
@@ -172,13 +173,13 @@ module.exports = async function werewolf(ctx) {
     case 'status':
       if (!ctx.isGroup) {
         const gameId = await ww.gameDariPemain(sender);
-        if (!gameId) return balas(ctx, { pesan: 'Kamu tidak sedang ikut game Werewolf.' });
+        if (!gameId) return balas(ctx, { pesan: T('ww.tidak_ikut') });
         const g = await ww.ww.game.satu(gameId);
         return balas(ctx, await ww.status(g.group_jid));
       }
       return balas(ctx, await ww.status(jid));
 
     default:
-      return balas(ctx, { pesan: 'Subcommand tidak dikenal.\n\n' + ww.info() });
+      return balas(ctx, { pesan: T('ww.sub_tidak_dikenal') + ww.info() });
   }
 };

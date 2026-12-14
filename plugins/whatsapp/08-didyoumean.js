@@ -80,6 +80,7 @@ setInterval(() => {
 // ─── Main handler ─────────────────────────────────────────────────────────────
 module.exports = async function didyoumeanHandler(ctx) {
   const { client, jid, sender, isCmd, command, reply, msg, botData, react } = ctx;
+  const T = typeof ctx.t === 'function' ? ctx.t : (k, v) => k;
   const p = botData.prefix ?? '.';
 
   // Fitur harus di-on-kan dulu (.on didyoumean)
@@ -91,11 +92,11 @@ module.exports = async function didyoumeanHandler(ctx) {
   if (btn?.selectedButtonId && btn.selectedButtonId.startsWith('dym:')) {
     const cmd = btn.selectedButtonId.slice(4).trim();
     if (!COMMAND_SET.has(cmd)) {
-      await reply(`❌ Command *${p}${cmd}* sudah tidak tersedia.`);
+      await reply(T('dym.tidak_tersedia', { p, cmd }));
       return true;
     }
     await react('⏳').catch(() => {});
-    await reply(`✅ Oke, menjalankan *${p}${cmd}*...`).catch(() => {});
+    await reply(T('dym.jalan', { p, cmd })).catch(() => {});
     // Patch ctx jadi seolah user mengetik command yang dimaksud, jalankan semua plugin
     const patched = {
       ...ctx,
@@ -119,11 +120,11 @@ module.exports = async function didyoumeanHandler(ctx) {
         if (handled) return true;
       } catch (e) {
         console.error(`[DidYouMean] Gagal eksekusi ${p}${cmd}:`, e.message);
-        await reply(`❌ Gagal menjalankan *${p}${cmd}*: ${rapikanError(e)}`).catch(() => {});
+        await reply(T('dym.gagal', { p, cmd, e: rapikanError(e) })).catch(() => {});
         return true;
       }
     }
-    await reply(`❌ Command *${p}${cmd}* tidak ditemukan.`).catch(() => {});
+    await reply(T('dym.tidak_ada', { p, cmd })).catch(() => {});
     return true;
   }
 
@@ -148,16 +149,15 @@ module.exports = async function didyoumeanHandler(ctx) {
   try {
     await client.message.send(jid, {
       buttonsMessage: {
-        contentText: `Nama menu : *${p}${mean}*
-Kemiripan : *${sim}%*`,
+        contentText: T('dym.kemiripan', { p, mean, sim }),
         footerText:  botData.footer_text || 'BotGenk',
         headerType:  proto.Message.ButtonsMessage.HeaderType.TEXT,
-        text:        `Halo Kak @${pnJid.split('@')[0].split(':')[0]}! 👋 Kayaknya kamu nyari *${p}${mean}*, ya?`,
+        text:        T('dym.tanya', { nama: pnJid.split('@')[0].split(':')[0], p, mean }),
         contextInfo: { mentionedJid: [pnJid] },
         buttons: [
           {
             buttonId:   `dym:${mean}`,
-            buttonText: { displayText: '✅ YA' },
+            buttonText: { displayText: T('dym.ya') },
             type:       proto.Message.ButtonsMessage.Button.Type.RESPONSE,
           },
         ],
@@ -165,7 +165,7 @@ Kemiripan : *${sim}%*`,
     }, { quote: msg });
   } catch (e) {
     // Fallback: kirim teks biasa tanpa tombol
-    await reply(`Halo Kak @${pnJid.split('@')[0].split(':')[0]}, apakah Anda sedang mencari *${p}${mean}*?\n\n◦ Nama menu : *${p}${mean}*\n◦ Kemiripan : *${sim}%*\n\nKetik *${p}${mean}* untuk menjalankan.`);
+    await reply(T('dym.tanya_teks', { nama: pnJid.split('@')[0].split(':')[0], p, mean, sim }));
   }
   return true;
 };

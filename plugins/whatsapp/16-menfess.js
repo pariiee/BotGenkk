@@ -78,20 +78,21 @@ function trimObj(obj) {
 // `.menfes` lagi. `.menfes stop` nutup sesi — balasan setelah itu nggak diterus.
 const SESI_MS = 3 * 60 * 1000;
 
-function wrapPesanAnonim(teks, nama) {
-  const from = nama ? `\n👤 *From:* ${nama}` : '';
-  return `💌 *Pesan Anonim*\n\n${teks}\n\n━━━━━━━━━━━━━━${from}\n📮 jadi Reply pesan ini untuk menjawab secara anonim.`;
+function wrapPesanAnonim(teks, nama, T) {
+  const from = nama ? T('menfess.wrap_from', { nama }) : '';
+  return T('menfess.wrap_pesan', { teks, from });
 }
 
-function wrapJawabanAnonim(teks, nama) {
-  const dari = nama ? `_Dari ${nama}._` : '_Dari orang yang mengirim pesan anonim ke kamu._';
-  return `💌 *Jawaban Anonim untuk Kamu*\n\n${teks}\n\n${dari}`;
+function wrapJawabanAnonim(teks, nama, T) {
+  const dari = nama ? T('menfess.wrap_dari_nama', { nama }) : T('menfess.wrap_dari_anon');
+  return T('menfess.wrap_jawaban', { teks, dari });
 }
 
 /** Nama tampilan pengirim: nama kustom dari sesi, kalau tidak ada → 'Rahasia'. */
 function resolveNama(ctx, st, pk, jid) {
+  const T = typeof ctx.t === 'function' ? ctx.t : (k, v) => k;
   const kustom = pk && st?.sesi?.[pk]?.nama ? st.sesi[pk].nama[jid] : null;
-  return kustom || 'Rahasia';
+  return kustom || T('menfess.nama_rahasia');
 }
 
 /** Sesi percakapan masih hidup? Entri lawas (tanpa field `sesi`) selalu hidup. */
@@ -143,6 +144,7 @@ async function unduhDanKirimMedia(ctx, tujuan, tipe, mMsg, teks) {
  * Hasil: 'terkirim' | 'udah-dibalas' | 'sesi-mati' | 'gagal'.
  */
 async function teruskanBalasanJapri(ctx, st, entry, teksBalas, mediaTipe) {
+  const T = typeof ctx.t === 'function' ? ctx.t : (k, v) => k;
   if (entry.replied) return 'udah-dibalas';
   if (!sesiMasihHidup(st, entry)) return 'sesi-mati';
   const teks = String(teksBalas || '').trim();
@@ -158,8 +160,8 @@ async function teruskanBalasanJapri(ctx, st, entry, teksBalas, mediaTipe) {
   const nomorN = String(jidNama).split('@')[0]; // identitas jawaban = NOMOR yang bales
   const kustomN = entry.sesi && st?.sesi?.[entry.sesi]?.nama ? st.sesi[entry.sesi].nama[jidNama] : null;
   const teksKirim = keArahPengirim
-    ? wrapJawabanAnonim(teks, kustomN || nomorN) // jawaban -> "Dari <nomor>" (atau nama kustom)
-    : wrapPesanAnonim(teks, resolveNama(ctx, st, entry.sesi || null, jidNama));
+    ? wrapJawabanAnonim(teks, kustomN || nomorN, T) // jawaban -> "Dari <nomor>" (atau nama kustom)
+    : wrapPesanAnonim(teks, resolveNama(ctx, st, entry.sesi || null, jidNama), T);
 
   let sent = null;
   try {
@@ -192,6 +194,7 @@ async function namaGrup(client, jid, activeGroups) {
 }
 
 module.exports = async function (ctx) {
+  const T = typeof ctx.t === 'function' ? ctx.t : (k, v) => k;
   // ── Menfes Japri: balasan POLOS di DM (tanpa perintah) yang me-reply pesan
   //    japri kiriman bot → teruskan sebagai jawaban anonim ke pengirim asli.
   //   Harus jalan SEBELUM gate command, karena balasan polos bukan perintah. ──
@@ -222,9 +225,9 @@ module.exports = async function (ctx) {
       if (!teksBalas && !mediaTipe0) return false; // reply tanpa teks & media (lokasi/dll) — bukan urusan plugin ini
       const hasil0 = await teruskanBalasanJapri(ctx, stJp, jp0, teksBalas, mediaTipe0);
       if (hasil0 === 'terkirim') {
-        await ctx.reply('✅ Jawaban anonimm terkirim. 💌');
+        await ctx.reply(T('menfess.jawaban_terkirim'));
       } else if (hasil0 === 'gagal') {
-        await ctx.reply('❌ Gagal meneruskan jawaban ke pengirim aslinya.');
+        await ctx.reply(T('menfess.gagal_teruskan'));
       }
       // 'udah-dibalas' / 'sesi-mati' → senyap, sesuai request owner.
       return true;
@@ -255,8 +258,8 @@ module.exports = async function (ctx) {
       if (!ci0?.quotedMessage) return false;
       const gs0 = String(diri0).split('@')[0] === String(sesi0.a).split('@')[0];
       await ctx.reply(gs0
-        ? '⏳ Sesi chat menfes-nya udah habis. Ketik `.menfes <nomor> <pesan>` lagi buat buka sesi baru.'
-        : '⏳ Sesi chat menfes-nya udah habis — tunggu lawannya bikin sesi baru ya.');
+        ? T('menfess.sesi_habis_pengirim')
+        : T('menfess.sesi_habis_lawan'));
       return true;
     }
     return true; // sesi hidup → senyap: pesan polos nggak diterusin ke lawan bicaranya
@@ -280,12 +283,12 @@ module.exports = async function (ctx) {
       if (!entriG?.pengirim) return false; // menfes lama / pengirim hilang — biarkan lewat
       let tujuanG = entriG.pengirim;
       try { tujuanG = await lidToPnAsync(ctx.client, tujuanG); } catch { /* biarkan */ }
-      const teksG = `💌 *Jawaban untuk Menfes #${nomorG}*\n\n${teksBalasG}\n\n_Dikirim anonim dari grup menfes._`;
+      const teksG = T('menfess.jawaban_untuk_menfes', { nomor: nomorG, pesan: teksBalasG });
       try {
         await ctx.client.message.send(tujuanG, teksG);
-        await ctx.reply(`✅ Jawaban anonimm untuk menfes *#${nomorG}* terkirim. 💌`);
+        await ctx.reply(T('menfess.balas_grup_terkirim', { nomor: nomorG }));
       } catch {
-        await ctx.reply('❌ Gagal mengirim DM ke pengirim aslinya (nomor mungkin berubah, atau bot diblokir).');
+        await ctx.reply(T('menfess.gagal_dm'));
       }
       return true;
     }
@@ -308,13 +311,13 @@ module.exports = async function (ctx) {
     const pkStop = st.sesiAktif?.[diriStop];
     const sesiStop = pkStop ? st.sesi?.[pkStop] : null;
     if (!sesiStop || sesiStop.tutup) {
-      await reply('Nggak ada sesi menfes yang aktif saat ini.');
+      await reply(T('menfess.tidak_ada_sesi'));
       return true;
     }
     sesiStop.tutup = true;
     delete st.sesiAktif[diriStop];
     save();
-    await reply('✅ Sesi chat ditutup. Kalau dia balas dari sekarang, pesannya nggak diterusin ya.');
+    await reply(T('menfess.sesi_ditutup'));
     return true;
   }
   if (!ctx.isOwner && !ctx.isPremium && AKSI_PREMIUM.has(cmd)) {
@@ -324,37 +327,37 @@ module.exports = async function (ctx) {
 
   // ── .setmenfesgc — owner menetapkan grup saat ini sebagai tujuan menfes ────────
   if (cmd === 'setmenfesgc') {
-    if (!isGroup) { await reply('❌ Jalankan `.setmenfesgc` *di dalam grup* yang mau dijadikan tujuan menfes.'); return true; }
-    if (!ctx.isOwner) { await reply('❌ Khusus owner. Jalankan `.setmenfesgc` di dalam grup yang mau dijadikan tujuan menfes.'); return true; }
+    if (!isGroup) { await reply(T('menfess.set_grup_saja')); return true; }
+    if (!ctx.isOwner) { await reply(T('menfess.set_owner')); return true; }
     st.group = jid;
     save();
     const nama = await namaGrup(client, jid, ctx.activeGroups);
-    await reply(`✅ Grup *${nama || 'ini'}* ditetapkan sebagai tujuan menfes.\n\nSemua pesan \`.menfess\` akan diposting di sini secara anonim.`);
+    await reply(T('menfess.set_ok', { grup: nama || T('menfess.grup_ini') }));
     return true;
   }
 
   // ── .unsetmenfesgc — lepas grup tujuan ──────────────────────────────────────────
   if (cmd === 'unsetmenfesgc') {
-    if (!ctx.isOwner) { await reply('❌ Khusus owner.'); return true; }
-    if (!st.group) { await reply('Belum ada grup tujuan menfes yang ditetapkan.'); return true; }
+    if (!ctx.isOwner) { await reply(T('menfess.owner_only')); return true; }
+    if (!st.group) { await reply(T('menfess.belum_set')); return true; }
     st.group = null;
     save();
-    await reply('✅ Grup tujuan menfes dilepas.\n\nNomor antrean dan riwayat tetap tersimpan — pasang lagi berarti lanjut dari nomor sebelumnya.');
+    await reply(T('menfess.unset_ok'));
     return true;
   }
 
   // ── .listmenfes — status fitur ───────────────────────────────────────────────────
   if (cmd === 'listmenfes') {
-    let baris = '📮 *Status Menfes*\n\n';
+    let baris = T('menfess.status_judul');
     if (st.group) {
       const nama = await namaGrup(client, st.group, ctx.activeGroups);
-      baris += `Grup tujuan: *${nama || st.group}*\n`;
+      baris += T('menfess.status_grup', { grup: nama || st.group });
     } else {
-      baris += 'Grup tujuan: _belum diset_ — owner jalankan `.setmenfesgc` di grup yang diinginkan\n';
+      baris += T('menfess.status_belum');
     }
     const sesiHidup = Object.values(st.sesi || {}).filter((s) => !s.tutup && Date.now() <= s.expires).length;
-    baris += `Sesi japri aktif: *${sesiHidup}*`;
-    baris += `Total menfes terkirim: *${st.counter || 0}*`;
+    baris += T('menfess.status_sesi', { n: sesiHidup });
+    baris += T('menfess.status_total', { n: st.counter || 0 });
     await reply(baris);
     return true;
   }
@@ -374,16 +377,16 @@ module.exports = async function (ctx) {
     const jpEntry = ci?.stanzaId ? st.japri?.[ci.stanzaId] : null;
     if (jpEntry) {
       const pesanJp = args.join(' ').trim();
-      if (!pesanJp) { await reply('Tulis pesan balasannya ya.'); return true; }
+      if (!pesanJp) { await reply(T('menfess.tulis_balasan')); return true; }
       const hasilJp = await teruskanBalasanJapri(ctx, st, jpEntry, pesanJp);
       if (hasilJp === 'terkirim') {
-        await reply('✅ Jawaban anonimm terkirim. 💌');
+        await reply(T('menfess.jawaban_terkirim'));
       } else if (hasilJp === 'udah-dibalas') {
-        await reply('Pesan itu udah dibalas 1x — tiap pesan cuma bisa dibalas sekali.');
+        await reply(T('menfess.udah_dibalas'));
       } else if (hasilJp === 'sesi-mati') {
-        await reply('Sesi chat-nya udah ditutup atau kedaluwarsa, jadi pesannya nggak diterusin.');
+        await reply(T('menfess.sesi_mati'));
       } else {
-        await reply('❌ Gagal meneruskan jawaban ke pengirim aslinya.');
+        await reply(T('menfess.gagal_teruskan'));
       }
       return true;
     }
@@ -401,23 +404,23 @@ module.exports = async function (ctx) {
 
     const pesan = sisaArgs.join(' ').trim();
     if (!nomor || !pesan) {
-      await reply('Cara pakai: reply langsung ke pesan menfes, atau:\n\n*.balasmenfess <nomor> <pesan>*\nContoh: `.balasmenfess 13 halo juga!`');
+      await reply(T('menfess.cara_balas'));
       return true;
     }
 
     const entri = st.kirim?.[String(nomor)];
-    if (!entri?.pengirim) { await reply(`❌ Menfes *#${nomor}* tidak ditemukan.`); return true; }
+    if (!entri?.pengirim) { await reply(T('menfess.tidak_ditemukan', { nomor })); return true; }
 
     // Resolusi LID → PN supaya pengiriman DM andal.
     let tujuan = entri.pengirim;
     try { tujuan = await lidToPnAsync(client, tujuan); } catch { /* biarkan apa adanya */ }
 
-    const teks = `💌 *Jawaban untuk Menfes #${nomor}*\n\n${pesan}\n\n_Dikirim anonim dari grup menfes._`;
+    const teks = T('menfess.jawaban_untuk_menfes', { nomor, pesan });
     try {
       await client.message.send(tujuan, teks);
-      await reply(`✅ Jawaban anonim untuk menfes *#${nomor}* terkirim.`);
+      await reply(T('menfess.balas_grup_ok', { nomor }));
     } catch {
-      await reply('❌ Gagal mengirim DM ke pengirim aslinya (nomor mungkin berubah, atau bot diblokir).');
+      await reply(T('menfess.gagal_dm'));
     }
     return true;
   }
@@ -425,14 +428,7 @@ module.exports = async function (ctx) {
   // ── .menfess — kirim curhatan anonim ─────────────────────────────────────────────
   const pesan = args.join(' ').trim();
   if (!pesan) {
-    await reply('Cara pakai — 2 jenis menfes:\n\n' +
-      '1️⃣ *.menfess <pesan>* → curhat anonim ke grup menfes\n' +
-      '2️⃣ *.menfess <nomor> <nama>, <pesan>* → kirim pesan anonim ke DM orang itu\n' +
-      '   Nama = tanda tangan "From:" (opsional; tanpa nama otomatis "Rahasia").\n' +
-      '   Bisa juga: `.menfess @orang <pesan>` atau reply pesan dia lalu `.mf <pesan>`.\n' +
-      '   Contoh: `.menfes 6281234567890 Budi, halo_sem`\n' +
-      'Cuma bisa dibales pakai REPLY ke pesannya (1x) — kirim polos nggak diterusin.\n' +
-      'Sesi chat 3 menit; *.menfes stop* buat nutup sesi.');
+    await reply(T('menfess.cara_pakai'));
     return true;
   }
   // ── Tentukan jenis: ada target (@mention / reply orang) → MENFES JAPRI ─────────
@@ -490,7 +486,7 @@ module.exports = async function (ctx) {
     try { diriJp = await lidToPnAsync(client, sender); } catch { diriJp = sender; }
     const samaDiri = String(tujuanJp).split('@')[0] === String(diriJp).split('@')[0];
     if (samaDiri) {
-      await reply('❌ Tidak bisa menfess diri sendiri 😅 Tag atau reply orang lain ya.');
+      await reply(T('menfess.diri_sendiri'));
       return true;
     }
     // Buang token mention (@62xxx) dari isi pesan supaya bersih.
@@ -518,10 +514,10 @@ module.exports = async function (ctx) {
     // Media menempel di pesan yang DI-REPLY, bukan di pesan perintahnya (yang isinya teks).
     const kutipJp = ciMf?.quotedMessage || null;
     const mediaJp = deteksiMedia(kutipJp || {});
-    if (!pesanJp && !mediaJp) { await reply('Pesan menfes-nya jangan kosong ya 😅'); return true; }
+    if (!pesanJp && !mediaJp) { await reply(T('menfess.pesan_kosong')); return true; }
 
-    const namaTampil = namaKustom || 'Rahasia';
-    const teksJp = wrapPesanAnonim(pesanJp, namaTampil);
+    const namaTampil = namaKustom || T('menfess.nama_rahasia');
+    const teksJp = wrapPesanAnonim(pesanJp, namaTampil, T);
     let sentJp = null;
     try {
       if (mediaJp) {
@@ -534,7 +530,7 @@ module.exports = async function (ctx) {
         sentJp = await client.message.send(tujuanJp, teksJp);
       }
     } catch {
-      await reply('❌ Gagal mengirim DM ke orang itu (nomornya mungkin salah, atau bot-nya diblokir).');
+      await reply(T('menfess.gagal_dm_target'));
       return true;
     }
     const idJp = sentJp?.key?.id || sentJp?.id || null;
@@ -554,24 +550,19 @@ module.exports = async function (ctx) {
       trimObj(st.japri);
     }
     save();
-    await reply('✅ Pesan anonimm terkirim ke DM-nya. 💌\n\nSesi chat 3 menit kebuka: dia cuma bisa bales pakai REPLY ke pesan ini (1x). `.menfes stop` buat nutup sesi.');
+    await reply(T('menfess.terkirim_dm'));
     return true;
   }
 
   // ── Jenis 1: menfes grup — butuh grup tujuan ───────────────────────────────────
   if (!st.group) {
-    await reply('😶 Fitur menfes belum aktif — belum ada grup tujuan.\n\nOwner: jalankan `.setmenfesgc` di grup yang diinginkan dulu ya.');
+    await reply(T('menfess.belum_aktif'));
     return true;
   }
 
   st.counter = (st.counter || 0) + 1;
   const nomor = st.counter;
-  const teks =
-    `💬 *MENFESS #${nomor}*\n\n` +
-    `${pesan}\n\n` +
-    '━━━━━━━━━━━━━━\n' +
-    '📮 *Cara membalas:* reply pesan ini untuk membalas secara anonim _(khusus premium)_.\n' +
-    `   Bisa juga: .balasmenfess ${nomor} <pesan>`;
+  const teks = T('menfess.post_menfess', { nomor, pesan });
 
   let sent = null;
   try {
@@ -579,7 +570,7 @@ module.exports = async function (ctx) {
   } catch {
     st.counter -= 1; // jangan buang nomor kalau gagal kirim
     save();
-    await reply('❌ Gagal memposting menfes ke grup tujuan. Kabari owner ya.');
+    await reply(T('menfess.gagal_post'));
     return true;
   }
 
@@ -590,10 +581,10 @@ module.exports = async function (ctx) {
   save();
 
   if (jid === st.group) {
-    await reply(`✅ Menfes *#${nomor}* sudah terpost.`);
+    await reply(T('menfess.post_ok_sini', { nomor }));
   } else {
     const nama = await namaGrup(client, st.group, ctx.activeGroups);
-    await reply(`✅ Menfes *#${nomor}* terkirim secara anonim ke grup *${nama || 'menfes'}*.`);
+    await reply(T('menfess.post_ok_grup', { nomor, grup: nama || T('menfess.nama_grup_default') }));
   }
   return true;
 };

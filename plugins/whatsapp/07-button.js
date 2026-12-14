@@ -15,6 +15,7 @@ const { proto } = require('zapo-js');
 module.exports = async function buttonHandler(ctx) {
   const { client, command, args, jid, sender, isCmd, reply, react } = ctx;
   const message = ctx.msg?.message;
+  const T = typeof ctx.t === 'function' ? ctx.t : (k, v) => k;
 
   // ═══════════════════════════════════════════════════════════════════════════════
   // 1. TANGKAP BUTTON RESPONSE (klik tombol user)
@@ -32,7 +33,7 @@ module.exports = async function buttonHandler(ctx) {
     switch (btnId) {
       // ── Demo buttons ──────────────────────────────────────────────────────────
       case 'btn_ping':
-        await reply('🏓 *Pong!* — Bot aktif & responsif.');
+        await reply(T('btn.pong_aktif'));
         return true;
       case 'btn_menu':
         // Reuse handler .menu — tampilan, kategori, dan audio ikut tersinkron
@@ -41,11 +42,7 @@ module.exports = async function buttonHandler(ctx) {
         // "All Menu" → daftar semua command (.menu all), bukan menu utama lagi
         return await require('./01-info')({ ...ctx, isCmd: true, command: 'menu', args: ['all'] });
       case 'btn_info':
-        await reply(
-          '🤖 *BotGenk v1.0.0*\n\n' +
-          'Multi-bot WhatsApp + Telegram gateway.\n' +
-          'Dibangun dengan zapo-js & node-telegram-bot-api.'
-        );
+        await reply(T('btn.info_bot'));
         return true;
       case 'btn_owner':
         // Reuse handler .owner — kirim kartu kontak, bukan teks doang
@@ -55,7 +52,7 @@ module.exports = async function buttonHandler(ctx) {
       // (`btn_all` dari interactiveMessage masuk lewat salah satu dari dua
       //  bentuk respons, jadi di sini nggak perlu ditebak.)
       case 'btn_test':
-        await reply(`✅ Klik tombol nyampe! id = *${btnId}*`);
+        await reply(T('btn.klik_ok', { id: btnId }));
         return true;
 
       // ── Default — echo buttonId ───────────────────────────────────────────────
@@ -65,7 +62,7 @@ module.exports = async function buttonHandler(ctx) {
         // Sisanya (btn_cat, btn_owner, .menu …) ditangani handleRowId — satu
         // tempat, jadi nggak ada switch kembar yang bisa lupa diubah.
         if (await handleRowId(btnId)) return true;
-        await reply(`✅ Tombol *"${btnId}"* ditekan!\n\nBalas dengan command biasa atau ketik \`.button\` untuk tombol lagi.`);
+        await reply(T('btn.tombol_ditekan', { id: btnId }));
         return true;
     }
   }
@@ -90,17 +87,17 @@ module.exports = async function buttonHandler(ctx) {
       const { getBotConnectedAt } = require('../../engine/whatsappEngine');
       const at = getBotConnectedAt(ctx?.botData?.id);
       const secs = Math.floor(((at ? Date.now() - at : 0) || process.uptime() * 1000) / 1000);
-      await reply(`🏓 Pong! ${secs}s`);
+      await reply(T('btn.pong', { secs }));
       return true;
     }
     if (rowId === '.owner') { return await require('./01-info')({ ...ctx, isCmd: true, command: 'owner', args: [] }); }
 
     switch (rowId) {
-      case 'lst_ping': await reply('🏓 Pong!'); return true;
+      case 'lst_ping': await reply(T('btn.pong_singkat')); return true;
       case '.menu':    return await require('./01-info')({ ...ctx, isCmd: true, command: 'menu', args: [] });
-      case 'lst_menu': await reply('📋 Ketik `.menu` untuk daftar command.'); return true;
+      case 'lst_menu': await reply(T('btn.menu_hint')); return true;
       case 'lst_info':
-        await reply('🤖 *BotGenk* — multi-bot WhatsApp + Telegram gateway.');
+        await reply(T('btn.info_singkat'));
         return true;
       case 'btn_menu':
         return await require('./01-info')({ ...ctx, isCmd: true, command: 'menu', args: [] });
@@ -112,10 +109,10 @@ module.exports = async function buttonHandler(ctx) {
         // row id `.menu <cat>` (regex di `handleRowId`).
         return await require('./07-button-helpers').sendCategoryDropdown(ctx);
       case 'btn_test':
-        await reply(`✅ Klik tombol nyampe! id = *${rowId}*`);
+        await reply(T('btn.klik_ok', { id: rowId }));
         return true;
       default:
-        await reply(`✅ Opsi *"${rowId}"* dipilih.`);
+        await reply(T('btn.opsi_dipilih', { id: rowId }));
         return true;
     }
   }
@@ -146,24 +143,24 @@ module.exports = async function buttonHandler(ctx) {
       try {
         await client.message.send(jid, {
           buttonsMessage: {
-            contentText:   'Pilih menu di bawah ini:',
+            contentText:   T('btn.pilih_menu'),
             footerText:    ctx.botData?.footer_text || 'BotGenk',
             headerType:    proto.Message.ButtonsMessage.HeaderType.TEXT,      // 2
-            text:          '🤖 *Menu Utama*',
+            text:          T('btn.menu_utama'),
             buttons: [
               {
                 buttonId:   'btn_ping',
-                buttonText: { displayText: '🏓 Ping' },
+                buttonText: { displayText: T('btn.btn_ping') },
                 type:       proto.Message.ButtonsMessage.Button.Type.RESPONSE, // 1
               },
               {
                 buttonId:   'btn_menu',
-                buttonText: { displayText: '📋 Menu' },
+                buttonText: { displayText: T('btn.btn_menu') },
                 type:       proto.Message.ButtonsMessage.Button.Type.RESPONSE,
               },
               {
                 buttonId:   'btn_info',
-                buttonText: { displayText: 'ℹ️ Info' },
+                buttonText: { displayText: T('btn.btn_info') },
                 type:       proto.Message.ButtonsMessage.Button.Type.RESPONSE,
               },
             ],
@@ -180,9 +177,9 @@ module.exports = async function buttonHandler(ctx) {
       try {
         await client.message.send(jid, {
           interactiveMessage: {
-            header: { title: '🎛️ DEMO INTERACTIVE BUTTONS', hasMediaAttachment: false },
+            header: { title: T('btn.demo_judul'), hasMediaAttachment: false },
             body: {
-              text: 'Selamat datang di test *Interactive Native Flow Buttons*!\n\nPilih salah satu demo tombol di dropdown bawah:',
+              text: T('btn.demo_body'),
             },
             footer: { text: ctx.botData?.footer_text || 'BotGenk' },
             nativeFlowMessage: {
@@ -190,14 +187,14 @@ module.exports = async function buttonHandler(ctx) {
                 {
                   name: 'single_select',
                   buttonParamsJson: JSON.stringify({
-                    title: 'Pilih Demo Tombol ▾',
+                    title: T('btn.demo_pilih'),
                     sections: [
                       {
-                        title: '🌟 FITUR TOMBOL',
+                        title: T('btn.demo_sek'),
                         rows: [
-                          { title: '1. Ping',              description: 'Cek status bot',            id: 'lst_ping' },
-                          { title: '2. Menu Utama',        description: 'Lihat daftar command',      id: 'lst_menu' },
-                          { title: '3. Info Bot',          description: 'Info bot & owner',          id: 'lst_info' },
+                          { title: T('btn.demo_row1'), description: T('btn.desc_ping'), id: 'lst_ping' },
+                          { title: T('btn.demo_row2'), description: T('btn.desc_menu'), id: 'lst_menu' },
+                          { title: T('btn.demo_row3'), description: T('btn.desc_info_owner'), id: 'lst_info' },
                         ],
                       },
                     ],
@@ -206,7 +203,7 @@ module.exports = async function buttonHandler(ctx) {
                 {
                   name: 'cta_url',
                   buttonParamsJson: JSON.stringify({
-                    display_text: '🌐 Kunjungi Website',
+                    display_text: T('btn.cta_web'),
                     url: 'https://botgenk.biz.id',
                     merchant_url: 'https://botgenk.biz.id',
                   }),
@@ -216,7 +213,7 @@ module.exports = async function buttonHandler(ctx) {
           },
         });
       } catch (e) {
-        await reply(`❌ Gagal kirim interactive: ${rapikanError(e)}`);
+        await reply(T('btn.gagal_interactive', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -251,10 +248,10 @@ module.exports = async function buttonHandler(ctx) {
           ? (isSelf ? mePnjid : quotedSender)
           : mePnjid;
         const who = quotedSender
-          ? (isSelf ? 'nomor bot sendiri (dari reply)' : 'nomor yang di-reply')
-          : 'nomor bot sendiri';
+          ? (isSelf ? T('btn.who_self_reply') : T('btn.who_reply'))
+          : T('btn.who_self');
 
-        await reply(`🔎 Cek status bisnis untuk *${target}* (${who})...`);
+        await reply(T('btn.cek_status', { target, who }));
         let biz = null, vn = null;
         try {
           const prof = await client.business.getBusinessProfile([target]);
@@ -267,24 +264,24 @@ module.exports = async function buttonHandler(ctx) {
         const bizOk = !biz?.error && biz && (Object.keys(biz).length > 0);
         const vnName = vn && !vn.error ? vn.verifiedName || vn.verifiedNameCertificate?.details?.verifiedName : null;
 
-        let out = '🏢 *Cek WA Business*\n\n';
-        out += `Nomor: *${target}*\n`;
-        out += `Objek: ${who}\n\n`;
+        let out = T('btn.cek_judul');
+        out += T('btn.cek_nomor', { target });
+        out += T('btn.cek_objek', { who });
         out += bizOk
-          ? `✅ Business profile: *ADA*${JSON.stringify(biz).slice(0,200)}`
-          : `❌ Business profile: *TIDAK ADA* (${biz?.error || 'kosong'})`;
+          ? T('btn.biz_ada', { dump: JSON.stringify(biz).slice(0, 200) })
+          : T('btn.biz_tidak', { err: biz?.error || T('btn.kosong') });
         out += '\n';
         out += vnName
-          ? `✅ Verified name: *${vnName}*`
-          : `❌ Verified name: *tidak ada*`;
+          ? T('btn.vn_ada', { name: vnName })
+          : T('btn.vn_tidak');
         out += '\n\n';
         out += bizOk || vnName
-          ? '➡️ Akun ini *WA Business*.'
-          : '➡️ Akun ini *BUKAN* WA Business (regular). List menu (`.list`) memang ditolak WhatsApp untuk akun regular.';
+          ? T('btn.akun_biz')
+          : T('btn.akun_reguler');
 
         await reply(out);
       } catch (e) {
-        await reply(`❌ Gagal cek bisnis: ${rapikanError(e)}`);
+        await reply(T('btn.gagal_cek', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -296,19 +293,19 @@ module.exports = async function buttonHandler(ctx) {
         const mePnjid = creds.meJid || sender;
         await client.message.send(mePnjid, {
           listMessage: {
-            title:       'Menu Self-Test',
-            description: 'List ke nomor sendiri',
-            buttonText:  'Lihat Menu',
+            title:       T('btn.self_judul'),
+            description: T('btn.self_desc'),
+            buttonText:  T('btn.lihat_menu'),
             footerText:  'self-test',
             listType:    proto.Message.ListMessage.ListType.SINGLE_SELECT,
             sections: [
-              { title: 'Info', rows: [ { rowId: 'lst_ping', title: 'Ping', description: 'Cek status bot' } ] },
+              { title: T('btn.sek_info'), rows: [ { rowId: 'lst_ping', title: T('btn.ping_title'), description: T('btn.desc_ping') } ] },
             ],
           },
         });
-        await reply('✅ List ke self-chat TERKIRIM (companion tidak diblokir total)');
+        await reply(T('btn.self_terkirim'));
       } catch (e) {
-        await reply(`❌ List ke self-chat GAGAL: ${rapikanError(e)}`);
+        await reply(T('btn.self_gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -319,19 +316,19 @@ module.exports = async function buttonHandler(ctx) {
         const targetDm = sender; // di grup = PN pengirim; di 1:1 = jid chat
         await client.message.send(targetDm, {
           listMessage: {
-            title:       'Menu DM-Test',
-            description: 'List ke DM pengirim',
-            buttonText:  'Lihat Menu',
+            title:       T('btn.dm_judul'),
+            description: T('btn.dm_desc'),
+            buttonText:  T('btn.lihat_menu'),
             footerText:  'dm-test',
             listType:    proto.Message.ListMessage.ListType.SINGLE_SELECT,
             sections: [
-              { title: 'Info', rows: [ { rowId: 'lst_ping', title: 'Ping', description: 'Cek status bot' } ] },
+              { title: T('btn.sek_info'), rows: [ { rowId: 'lst_ping', title: T('btn.ping_title'), description: T('btn.desc_ping') } ] },
             ],
           },
         });
-        await reply(`✅ List ke DM *${targetDm}* TERKIRIM`);
+        await reply(T('btn.dm_terkirim', { target: targetDm }));
       } catch (e) {
-        await reply(`❌ List ke DM GAGAL: ${rapikanError(e)}`);
+        await reply(T('btn.dm_gagal', { err: rapikanError(e) }));
       }
       return true;
     }
@@ -353,18 +350,18 @@ module.exports = async function buttonHandler(ctx) {
       }
       const sendList = (to) => client.message.send(to, {
         listMessage: {
-          title:       'Menu',
-          description: 'Pilih salah satu opsi',
-          buttonText:  'Lihat Menu',
+          title:       T('btn.menu_judul'),
+          description: T('btn.pilih_opsi'),
+          buttonText:  T('btn.lihat_menu'),
           footerText:  ctx.botData?.footer_text || 'BotGenk',
           listType:    proto.Message.ListMessage.ListType.SINGLE_SELECT,
           sections: [
             {
-              title: 'Info',
+              title: T('btn.sek_info'),
               rows: [
-                { rowId: 'lst_ping', title: 'Ping',        description: 'Cek status bot' },
-                { rowId: 'lst_menu', title: 'Menu Utama',  description: 'Lihat daftar command' },
-                { rowId: 'lst_info', title: 'Info Bot',    description: 'Info bot dan owner' },
+                { rowId: 'lst_ping', title: T('btn.ping_title'), description: T('btn.desc_ping') },
+                { rowId: 'lst_menu', title: T('btn.menu_utama_title'), description: T('btn.desc_menu') },
+                { rowId: 'lst_info', title: T('btn.info_title'), description: T('btn.desc_info_dan_owner') },
               ],
             },
           ],
@@ -375,13 +372,13 @@ module.exports = async function buttonHandler(ctx) {
         // Grup: WhatsApp di-drop listMessage dari companion → langsung buttons
         await client.message.send(jid, {
           buttonsMessage: {
-            contentText: '📋 *Menu Utama*',
+            contentText: T('btn.menu_utama_list'),
             footerText:  ctx.botData?.footer_text || 'BotGenk',
             headerType:  proto.Message.ButtonsMessage.HeaderType.TEXT,
             buttons: [
-              { buttonId: 'btn_ping', buttonText: { displayText: '🏓 Ping' }, type: proto.Message.ButtonsMessage.Button.Type.RESPONSE },
-              { buttonId: 'btn_menu', buttonText: { displayText: '📋 Menu' }, type: proto.Message.ButtonsMessage.Button.Type.RESPONSE },
-              { buttonId: 'btn_info', buttonText: { displayText: 'ℹ️ Info' }, type: proto.Message.ButtonsMessage.Button.Type.RESPONSE },
+              { buttonId: 'btn_ping', buttonText: { displayText: T('btn.btn_ping') }, type: proto.Message.ButtonsMessage.Button.Type.RESPONSE },
+              { buttonId: 'btn_menu', buttonText: { displayText: T('btn.btn_menu') }, type: proto.Message.ButtonsMessage.Button.Type.RESPONSE },
+              { buttonId: 'btn_info', buttonText: { displayText: T('btn.btn_info') }, type: proto.Message.ButtonsMessage.Button.Type.RESPONSE },
             ],
           },
         });
@@ -390,7 +387,7 @@ module.exports = async function buttonHandler(ctx) {
           await sendList(sendTo);
         } catch (e) {
           console.error('[list] error asli:', e.message, e.code || '');
-          await reply(`❌ Gagal kirim list menu: ${rapikanError(e)}`);
+          await reply(T('btn.gagal_list', { err: rapikanError(e) }));
         }
       }
       return true;

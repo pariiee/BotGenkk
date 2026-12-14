@@ -551,6 +551,25 @@ async function startTelegramBot(botData) {
         { command: 'dice', description: 'Animasi dadu interaktif Telegram' },
         { command: 'slot', description: 'Animasi mesin jackpot slot' },
       ]);
+      // Versi Inggris — dipilih Telegram sendiri sesuai language_code aplikasi user.
+      await tgBot.setMyCommands([
+        { command: 'start', description: 'Start the bot and show the welcome menu' },
+        { command: 'menu', description: 'List all command categories' },
+        { command: 'ping', description: 'Check bot response speed' },
+        { command: 'uptime', description: 'See how long the bot has been running' },
+        { command: 'ai', description: 'Ask questions to Artificial Intelligence' },
+        { command: 'tiktok', description: 'Download TikTok video/audio without watermark' },
+        { command: 'youtube', description: 'Download YouTube video or song' },
+        { command: 'play', description: 'Search and download song audio' },
+        { command: 'tourl', description: 'Upload a media file and get a URL' },
+        { command: 'sticker', description: 'Create a sticker from a photo' },
+        { command: 'chord', description: 'Look up guitar chords for a song' },
+        { command: 'lirik', description: 'Look up song lyrics' },
+        { command: 'cuaca', description: 'City weather forecast' },
+        { command: 'gempa', description: 'Latest BMKG earthquake info' },
+        { command: 'dice', description: 'Interactive Telegram dice animation' },
+        { command: 'slot', description: 'Slot machine jackpot animation' },
+      ], { language_code: 'en' });
       await logBot(botId, 'info', 'Menu commands Telegram terdaftar');
     } catch {}
 

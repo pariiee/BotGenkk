@@ -69,6 +69,7 @@ async function kumpulkan(botId) {
 module.exports = async function backupHandler(ctx) {
   if (!ctx.isCmd) return false;
   const { command, reply, react, client, jid, botData } = ctx;
+  const T = typeof ctx.t === 'function' ? ctx.t : (k, v) => k;
   if (command !== 'backup') return false;
 
   // ── Gerbang owner: WAJIB, dan WAJIB paling awal ────────────────────────────
@@ -83,12 +84,12 @@ module.exports = async function backupHandler(ctx) {
   // bisa mengunduh seluruh data member. Menyimpulkan izin dari ketiadaan sinyal
   // selalu salah — pakai sinyal positif.
   if (!ctx.isOwner) {
-    await reply('⛔ Command ini khusus owner bot. Data cadangan tidak dibagikan ke orang lain.');
+    await reply(T('backup.owner_only'));
     return true;
   }
 
   const botId = botData?.id;
-  if (!botId) { await reply('❌ Bot tidak dikenali.'); return true; }
+  if (!botId) { await reply(T('backup.bot_tidak_dikenal')); return true; }
 
   const mulai = Date.now();
   try {
@@ -113,14 +114,12 @@ module.exports = async function backupHandler(ctx) {
       });
 
       await reply(
-        `✅ *Cadangan selesai*\n\n` +
-        `Bot: *${botData.bot_name}*\n` +
-        `Ukuran: ${(ukuran / 1024).toFixed(1)} KB\n` +
-        `Waktu: ${Date.now() - mulai} ms\n\n` +
-        Object.entries(isi.jumlah_baris)
-          .map(([t, n]) => `• ${t}: ${n}`)
-          .join('\n') +
-        `\n\n_File hanya dikirim ke nomor ini, dan sudah dihapus dari server._`
+        T('backup.selesai', {
+          bot: botData.bot_name,
+          ukuran: (ukuran / 1024).toFixed(1),
+          ms: Date.now() - mulai,
+          rincian: Object.entries(isi.jumlah_baris).map(([t, n]) => T('backup.baris', { t, n })).join('\n'),
+        })
       );
       await react('✅');
     } finally {
@@ -131,7 +130,7 @@ module.exports = async function backupHandler(ctx) {
   } catch (e) {
     console.error('[Backup] gagal:', e.message);
     await react('❌');
-    await reply(`❌ Cadangan gagal: ${rapikanError(e)}`);
+    await reply(T('backup.gagal', { e: rapikanError(e) }));
   }
   return true;
 };

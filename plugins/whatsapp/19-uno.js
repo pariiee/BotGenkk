@@ -52,11 +52,12 @@ async function adminGrup(ctx) {
 
 /** Kirim hasil aksi: DM pemain (kalau ada) + pesan grup (dengan mention). */
 async function kirimHasil(ctx, hasil, m) {
+  const T = typeof ctx.t === 'function' ? ctx.t : (k, v) => k;
   if (!hasil) return true;
   if (hasil.dmPemain && hasil.dmTeks) {
     const ok = await m.kirimDm(hasil.dmPemain, hasil.dmTeks);
     if (!ok && hasil.pesan === undefined) {
-      return kirimTeks(ctx, '⚠️ Kartu gagal dikirim ke DM. Buka chat pribadi bot ini lalu ketik *.uno kartu*.', [hasil.dmPemain.jid]);
+      return kirimTeks(ctx, T('uno.dm_gagal'), [hasil.dmPemain.jid]);
     }
   }
   if (hasil.pesan) return kirimTeks(ctx, hasil.pesan, hasil.mentions);
@@ -80,6 +81,7 @@ async function kirimTeks(ctx, teks, mentions) {
 }
 
 module.exports = async function unoHandler(ctx) {
+  const T = typeof ctx.t === 'function' ? ctx.t : (k, v) => k;
   if (!ctx.isCmd) return false;
 
   const botId = Number(ctx.botData?.id || 0);
@@ -91,7 +93,7 @@ module.exports = async function unoHandler(ctx) {
   const p = ctx.botData?.prefix || '.';
   const m = mesin(botId);
   const sender = ctx.sender;
-  const nama = String(ctx.pushName || digit(sender) || 'Pemain').slice(0, 24);
+  const nama = String(ctx.pushName || digit(sender) || T('uno.nama_pemain')).slice(0, 24);
   const sub = String(ctx.args?.[0] || '').toLowerCase();
   const jid = ctx.jid;
 
@@ -100,8 +102,7 @@ module.exports = async function unoHandler(ctx) {
     const g = m.gameDariPemain(sender);
     if (!g) {
       return kirimHasil(ctx, {
-        pesan: '🎴 Kamu nggak sedang main UNO di grup mana pun.\n\n' +
-          `Main di grup: ${p}uno buka, lalu ${p}uno join, lalu ${p}uno mulai.`,
+        pesan: T('uno.belum_main', { p }),
       }, m);
     }
     if (['kartu', 'kartuku', 'kartuaku', 'hand'].includes(sub)) {
