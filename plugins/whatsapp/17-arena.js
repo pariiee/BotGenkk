@@ -7,7 +7,8 @@
  *   .sambung [.sk]           — sambung kata, min 2 orang, tanpa batas atas
  *   .kuis @lawan             — kuis 1v1, 5 soal
  *   .suit [taruhan] @lawan   — suit; pilih diam-diam di DM
- *   .ttt                     — tic tac toe, .ttt buka lobi, .ttt lagi masuk lawan (1 menit)
+ *   .ttt                     — tic tac toe, .ttt buka lobi, .ttt lagi masuk lawan (3 menit)
+ *   .ttt ai [easy|medium|hard] — tic tac toe lawan bot, tanpa pemain kedua
  *   .antonim                 — tebak lawan kata, siapa cepat dia dapat (5 soal)
  *
  * Aturan rumah: satu grup cuma boleh punya satu sesi dari file ini.
@@ -829,6 +830,11 @@ function pasangTimerTtt(ctx, kunci, sesi) {
     sesi.lewat[siapa] = (sesi.lewat[siapa] || 0) + 1;
 
     if (sesi.lewat[siapa] >= 2) {
+      if (sesi.ai) { // lawan bot: pemain telat 2x = bot menang
+        const level = sesi.ai.level;
+        bubar(kunci, sesi);
+        return kirimJid(ctx, sesi.jid, T('arena.ttt_ai_timeout', { mention: nomor(siapa), level }), [siapa]);
+      }
       const lawan = sesi.pemain[1 - sesi.giliran];
       bubar(kunci, sesi);
       const dapat = await kasihHadiah(ctx, lawan, HADIAH_TTT_MENANG);
@@ -843,6 +849,11 @@ function pasangTimerTtt(ctx, kunci, sesi) {
       return;
     }
 
+    if (sesi.ai) { // bot nggak mungkin telat, giliran tetap di pemain
+      kirimJid(ctx, sesi.jid, teksTttAi(sesi, [T('arena.mention_timed_out_turn', { mention: nomor(siapa) })], T), [siapa]);
+      pasangTimerTtt(ctx, kunci, sesi);
+      return;
+    }
     sesi.giliran = 1 - sesi.giliran;
     kirimJid(
       ctx,
@@ -915,6 +926,153 @@ async function langkahTtt(ctx, kunci, sesi, nomorSel) {
   return true;
 }
 
+// ─── TTT lawan bot (main solo, tanpa pemain kedua) ───────────────────────────
+// Pemain selalu X dan jalan duluan, bot selalu O. Tanpa taruhan/hadiah: kalau
+// pakai hadiah, bot bisa di-farming sendirian. Yang dicari di sini lawan main.
+const AI_LAWAN = { X: 'O', O: 'X' };
+const LEVEL_AI = new Set(['easy', 'medium', 'hard']);
+
+function kosongTtt(papan) {
+  const hasil = [];
+  for (let i = 0; i < 9; i += 1) if (!papan[i]) hasil.push(i);
+  return hasil;
+}
+
+/** Negamax: nilai papan dari sudut pandang `pemain` (1 menang, -1 kalah). */
+function nilaiTtt(papan, pemain) {
+  const juara = juaraTtt(papan);
+  if (juara) return juara === pemain ? 1 : -1;
+  if (papan.every((v) => v)) return 0;
+  let terbaik = -2;
+  for (let i = 0; i < 9; i += 1) {
+    if (papan[i]) continue;
+    papan[i] = pemain;
+    const nilai = -nilaiTtt(papan, AI_LAWAN[pemain]);
+    papan[i] = null;
+    if (nilai > terbaik) terbaik = nilai;
+  }
+  return terbaik;
+}
+
+function pilihHardTtt(papan, kosong) {
+  let terbaik = -2;
+  let kandidat = [];
+  for (const i of kosong) {
+    papan[i] = 'O';
+    const nilai = -nilaiTtt(papan, 'X');
+    papan[i] = null;
+    if (nilai > terbaik) { terbaik = nilai; kandidat = [i]; }
+    else if (nilai === terbaik) kandidat.push(i);
+  }
+  return kandidat[Math.floor(Math.random() * kandidat.length)];
+}
+
+function pilihMediumTtt(papan, kosong) {
+  for (const i of kosong) { // menang kalau bisa
+    papan[i] = 'O';
+    const juara = juaraTtt(papan);
+    papan[i] = null;
+    if (juara === 'O') return i;
+  }
+  for (const i of kosong) { // tutup langkah menang pemain
+    papan[i] = 'X';
+    const juara = juaraTtt(papan);
+    papan[i] = null;
+    if (juara === 'X') return i;
+  }
+  const prioritas = [4, 0, 2, 6, 8, 1, 3, 5, 7].filter((i) => kosong.includes(i));
+  const ambil = prioritas.slice(0, Math.min(3, prioritas.length));
+  return ambil[Math.floor(Math.random() * ambil.length)];
+}
+
+function pilihLangkahAi(papan, level) {
+  const kosong = kosongTtt(papan);
+  if (!kosong.length) return null;
+  if (level === 'easy') return kosong[Math.floor(Math.random() * kosong.length)];
+  if (level === 'medium') return pilihMediumTtt(papan, kosong);
+  return pilihHardTtt(papan, kosong);
+}
+
+function teksTttAi(sesi, catatan, T) {
+  return (
+    '🎮 *TIC TAC TOE* — ' + T('arena.ttt_ai_name', { level: sesi.ai.level }) + '\n' +
+    papanTtt(sesi.papan) + '\n\n' +
+    (catatan && catatan.length ? catatan.join('\n') + '\n' : '') +
+    T('arena.ttt_ai_turn_you')
+  );
+}
+
+async function akhiriTttAi(ctx, kunci, sesi, jenis) {
+  const T = Tdari(ctx);
+  const papanAkhir = papanTtt(sesi.papan);
+  const level = sesi.ai.level;
+  bubar(kunci, sesi);
+  const badan =
+    (jenis === 'seri'
+      ? T('arena.tic_tac_toe_n2', { papanakhir: papanAkhir })
+      : T('arena.tic_tac_toe_n', { papanakhir: papanAkhir })) +
+    (jenis === 'menang'
+      ? T('arena.ttt_ai_win', { level })
+      : jenis === 'kalah'
+        ? T('arena.ttt_ai_lose', { level })
+        : T('arena.ttt_ai_draw', { level }));
+  return kirimJid(ctx, sesi.jid, badan, jenis === 'menang' ? [sesi.pemain[0]] : []);
+}
+
+async function langkahTttAi(ctx, kunci, sesi, nomorSel) {
+  const T = Tdari(ctx);
+  const idx = Number(nomorSel) - 1;
+  if (!Number.isInteger(idx) || idx < 0 || idx > 8) {
+    await ctx.reply(T('arena.pick_number_from_1'));
+    return true;
+  }
+  if (sesi.papan[idx]) {
+    await ctx.react('❌');
+    await ctx.reply(T('arena.cell_x_taken_pick', { x: idx + 1 }));
+    return true;
+  }
+
+  sesi.papan[idx] = 'X';
+  if (juaraTtt(sesi.papan) === 'X') { await akhiriTttAi(ctx, kunci, sesi, 'menang'); return true; }
+  if (penuhTtt(sesi.papan)) { await akhiriTttAi(ctx, kunci, sesi, 'seri'); return true; }
+
+  const pilihan = pilihLangkahAi(sesi.papan, sesi.ai.level);
+  if (pilihan === null) { await akhiriTttAi(ctx, kunci, sesi, 'seri'); return true; }
+  sesi.papan[pilihan] = 'O';
+
+  if (juaraTtt(sesi.papan) === 'O') { await akhiriTttAi(ctx, kunci, sesi, 'kalah'); return true; }
+  if (penuhTtt(sesi.papan)) { await akhiriTttAi(ctx, kunci, sesi, 'seri'); return true; }
+
+  sesi.giliran = 0;
+  await ctx.react('✅');
+  kirimJid(ctx, sesi.jid, teksTttAi(sesi, [T('arena.ttt_ai_move', { x: pilihan + 1 })], T), [sesi.pemain[0]]);
+  pasangTimerTtt(ctx, kunci, sesi);
+  return true;
+}
+
+async function mulaiTttAi(ctx, kunci, level) {
+  const T = Tdari(ctx);
+  const sender = ctx.sender;
+  const baru = {
+    game: 'ttt',
+    botId: ctx.botData.id,
+    jid: ctx.jid,
+    host: sender,
+    pemain: [sender, 'ai:' + level],
+    nama: { [nomor(sender)]: ctx.pushName || nomor(sender) },
+    fase: 'main',
+    papan: Array(9).fill(null),
+    giliran: 0,
+    lewat: {},
+    ai: { level },
+    timer: null,
+  };
+  SESI.set(kunci, baru);
+  await kirim(ctx, teksTttAi(baru, null, T), [sender]);
+  pasangTimerTtt(ctx, kunci, baru);
+  return true;
+}
+
 async function mulaiTtt(ctx, kunci, sesi) {
   const T = Tdari(ctx);
   sesi.fase = 'main';
@@ -973,7 +1131,9 @@ module.exports = async function arenaHandler(ctx) {
   if (isGroup && !isCmd && sesi) {
     if (sesi.game === 'ttt' && sesi.fase === 'main' && sesi.pemain[sesi.giliran] === sender) {
       const isi = String(ctx.body || '').trim();
-      if (/^[1-9]$/.test(isi)) return langkahTtt(ctx, kunci, sesi, isi);
+      if (/^[1-9]$/.test(isi)) {
+        return sesi.ai ? langkahTttAi(ctx, kunci, sesi, isi) : langkahTtt(ctx, kunci, sesi, isi);
+      }
     }
     if (sesi.game === 'sambung' && sesi.mulai && sesi.pemain[sesi.giliran] === sender) {
       return jawabSambung(ctx, kunci, sesi);
@@ -1225,6 +1385,24 @@ module.exports = async function arenaHandler(ctx) {
     if (!isGroup) { await ctx.reply(T('arena.tic_tac_toe_played')); return true; }
     const sub = String(ctx.args[0] || '').toLowerCase();
 
+    // .ttt ai [easy|medium|hard] — main lawan bot, nggak perlu nunggu pemain kedua
+    if (sub === 'ai') {
+      const minta = String(ctx.args[1] || '').toLowerCase();
+      const level = LEVEL_AI.has(minta) ? minta : 'medium';
+      if (sesi && sesi.game === 'ttt' && sesi.fase === 'lobi' && nomor(sesi.host) === nomor(sender)) {
+        return mulaiTttAi(ctx, kunci, level);
+      }
+      if (sesi) {
+        if (sesi.game === 'ttt' && sesi.ai) {
+          await ctx.reply(T('arena.ttt_ai_already'));
+          return true;
+        }
+        await ctx.reply(T('arena.game_x_still_running5', { x: sesi.game, p: ctx.prefix, perintah: sesi.game }));
+        return true;
+      }
+      return mulaiTttAi(ctx, kunci, level);
+    }
+
     if (sesi && sesi.game === 'ttt') {
       if (sub === 'stop' || sub === 'batal' || sub === 'end') {
         if (sesi.host !== sender) { await ctx.reply(T('arena.only_host_can_cancel')); return true; }
@@ -1255,7 +1433,7 @@ module.exports = async function arenaHandler(ctx) {
           await ctx.reply(T('arena.s_not_your_turn'));
           return true;
         }
-        return langkahTtt(ctx, kunci, sesi, sub);
+        return sesi.ai ? langkahTttAi(ctx, kunci, sesi, sub) : langkahTtt(ctx, kunci, sesi, sub);
       }
       await ctx.reply(T('arena.game_progress_type_number', { p: ctx.prefix, }));
       return true;
@@ -1268,7 +1446,7 @@ module.exports = async function arenaHandler(ctx) {
       return true;
     }
 
-    // belum ada sesi -> buka lobi 1 menit
+    // belum ada sesi -> buka lobi 3 menit
     const baru = {
       game: 'ttt',
       botId: ctx.botData.id,
