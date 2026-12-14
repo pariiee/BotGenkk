@@ -23,6 +23,11 @@ const { bolehBalas, setMode } = require('./modeAkses');
 const aliasEn = require('../config/aliasEn');
 const userLang = require('../config/userLang');
 const i18n = require('./i18n');
+
+/** Bahasa pesan engine (DM/grup). Diisi dari bahasa pengguna tiap pesan. */
+let bahasa = 'id';
+function setBahasa(k) { bahasa = String(k || 'id'); }
+const T = (k, v) => i18n.tr(bahasa)(k, v);
 const pesanI18n = require('./pesanI18n');
 
 // Track grup yang sudah dikirimi pesan "tidak terdaftar" agar tidak spam
@@ -321,6 +326,7 @@ function buildContext(client, event, botData) {
 
   // Bahasa pengguna, dibaca sekali — dipakai ctx.lang, ctx.t, dan ctx.reply.
   const langCtx = userLang.cepat(botData?.id ?? 'default', sender);
+  setBahasa(langCtx);
 
   return {
     // zapo-js client instance (replaces sock)
@@ -487,7 +493,7 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
   // ── auth_paired ───────────────────────────────────────────────────────────
   client.on('auth_paired', async ({ credentials }) => {
     await logBot(botId, 'info', `Paired sebagai: ${credentials.meJid}`);
-    await logBot(botId, 'info', 'Sinkronisasi sesi... harap tunggu');
+    await logBot(botId, 'info', T('wa.g3'));
     broadcast(botId, 'status', { status: 'connecting' });
   });
 
@@ -567,7 +573,7 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
 
       if (isLogout) {
         console.log(`[Bot ${botId}] 🚪 Logout — hapus sesi untuk scan ulang`);
-        await logBot(botId, 'warn', 'Sesi logout. Hapus sesi untuk scan ulang.');
+        await logBot(botId, 'warn', T('wa.g4'));
       } else {
         console.log(`[Bot ${botId}] 🔄 Reconnect dalam 8 detik...`);
         await logBot(botId, 'info', 'Reconnect dalam 8 detik...');
@@ -686,22 +692,22 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
 
           switch (stubType) {
             case ST.GROUP_CHANGE_SUBJECT:
-              txt = `${edtr} mengubah nama grup menjadi:\n*${stubParams[0] || ''}*`; break;
+              txt = T('wa.g5', { edtr: edtr, v: stubParams[0] || '' }); break;
             case ST.GROUP_CHANGE_ICON:
-              txt = `${edtr} telah mengubah icon grup.`; break;
+              txt = T('wa.g6', { edtr: edtr }); break;
             case ST.GROUP_CHANGE_INVITE_LINK:
-              txt = `${edtr} *mereset* link undangan grup!`; break;
+              txt = T('wa.g7', { edtr: edtr }); break;
             case ST.GROUP_CHANGE_DESCRIPTION:
-              txt = `${edtr} mengubah deskripsi grup.\n\n${stubParams[0] || ''}`; break;
+              txt = T('wa.g8', { edtr: edtr, v: stubParams[0] || '' }); break;
             case ST.GROUP_CHANGE_RESTRICT:
-              txt = `${edtr} telah mengatur agar *${stubParams[0] === 'on' ? 'hanya admin' : 'semua peserta'}* yang dapat mengedit info grup.`; break;
+              txt = T('wa.g9', { edtr: edtr, v: stubParams[0] === 'on' ? 'hanya admin' : 'semua peserta' }); break;
             case ST.GROUP_CHANGE_ANNOUNCE:
-              txt = `${edtr} telah *${stubParams[0] === 'on' ? 'menutup' : 'membuka'}* grup!\nSekarang ${stubParams[0] === 'on' ? 'hanya admin yang' : 'semua peserta'} dapat mengirim pesan.`; break;
+              txt = T('wa.g10', { edtr: edtr, v: stubParams[0] === 'on' ? 'menutup' : 'membuka', v2: stubParams[0] === 'on' ? 'hanya admin yang' : 'semua peserta' }); break;
             case ST.GROUP_PARTICIPANT_PROMOTE:
-              txt = `${edtr} menjadikan @${(stubParams[0] || '').split('@')[0]} sebagai *admin*.`;
+              txt = T('wa.g11', { edtr: edtr, v: (stubParams[0] || '').split('@')[0] });
               if (stubParams[0]) mentions.push(stubParams[0]); break;
             case ST.GROUP_PARTICIPANT_DEMOTE:
-              txt = `${edtr} memberhentikan @${(stubParams[0] || '').split('@')[0]} dari *admin*.`;
+              txt = T('wa.g12', { edtr: edtr, v: (stubParams[0] || '').split('@')[0] });
               if (stubParams[0]) mentions.push(stubParams[0]); break;
           }
 
@@ -1016,7 +1022,7 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
               setTimeout(() => notifiedUnregistered.delete(throttleKey), 10 * 60 * 1000);
 
               try {
-                await client.message.send(jid, `grup apa ini anj 😹\n\nBot ini tidak aktif di grup ini. Sewa dulu baru bisa dipakai!\n\nHubungi owner untuk info sewa:`);
+                await client.message.send(jid, T('wa.g13'));
                 if (botData.owner_number && botData.owner_name) {
                   const ownerPhone = botData.owner_number.replace(/\D/g, '');
                   const vcard =
@@ -1061,9 +1067,9 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
           if (!(await adaWerewolfJalan(botId))) {
             // Jangan diam: pemain sering DM saat game belum jalan / ke bot lain.
             await client.message.send(ctx.jid,
-              '⚠️ Tidak ada game *Werewolf* yang sedang jalan di bot ini.\n\n' +
-              '• Pastikan game-nya sudah dimulai (*.ww mulai*) di grup.\n' +
-              '• Kalau grup pakai bot lain, DM ke nomor bot yang dipakai grup itu.'
+              T('wa.g14') +
+              T('wa.g15') +
+              T('wa.g16')
             ).catch(() => {});
             return;
           }
@@ -1071,8 +1077,8 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
           const { adaSuperSusJalan } = require('./supersus');
           if (!adaSuperSusJalan(botId, ctx.sender)) {
             await client.message.send(ctx.jid,
-              '⚠️ Tidak ada game *SuperSus* yang sedang jalan untuk kamu.\n\n' +
-              '• Pastikan game sudah dimulai (*.sus mulai*) di grup.\n' +
+              T('wa.g17') +
+              T('wa.g18') +
               '• Kartu peran & tugas dikirim ke chat pribadi bot ini.'
             ).catch(() => {});
             return;
@@ -1080,9 +1086,9 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
         } else if (ucCmd) {
           if (!(await adaUndercoverJalan(botId))) {
             await client.message.send(ctx.jid,
-              '⚠️ Tidak ada game *Undercover* yang sedang jalan di bot ini.\n\n' +
-              '• Kartu peran & tebakan Mr. White baru bisa dipakai setelah game dimulai (*.uc mulai*).\n' +
-              '• Kalau grup pakai bot lain, DM ke nomor bot yang dipakai grup itu.'
+              T('wa.g19') +
+              T('wa.g20') +
+              T('wa.g16')
             ).catch(() => {});
             return;
           }
@@ -1140,11 +1146,11 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
               notifiedUnregistered.set(notifKey, Date.now());
               setTimeout(() => notifiedUnregistered.delete(notifKey), 24 * 60 * 60 * 1000);
               await client.message.send(ctx.jid,
-                `✨ *Kamu otomatis terdaftar!*\n\n` +
-                `Halo *${namaUser}*! Akun kamu langsung aktif tanpa daftar.\n\n` +
+                T('wa.g21') +
+                T('wa.g22', { namaUser: namaUser }) +
                 `👤 Nama  : *${namaUser}*\n` +
                 `⭐ Level : 1\n\n` +
-                `Mau ganti nama? Ketik *${botData.prefix || '.'}uptname <nama>*\n` +
+                T('wa.g23', { v: botData.prefix || '.' }) +
                 `Cek akun: *${botData.prefix || '.'}profil*`
               ).catch(() => {});
             }

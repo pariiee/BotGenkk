@@ -7,6 +7,13 @@
  */
 
 const { db } = require('./store');
+
+const i18n = require('./i18n');
+
+/** Bahasa pesan engine; dibaca dari bahasa pengguna sebelum handler dipanggil. */
+let bahasa = 'id';
+function setBahasa(k) { bahasa = String(k || 'id'); }
+const T = (k, v) => i18n.tr(bahasa)(k, v);
 const { nomorOwnerId } = require('./owner');
 const { activeBots } = require('../controllers/botController');
 const { botIdentities } = require('./runtime');
@@ -53,24 +60,24 @@ const COMMANDS = {
 
   '/bcgc': async (bot, chatId, botData, msg) => {
     const isOwner = nomorOwnerId(botData, msg?.from?.id);
-    if (!isOwner) return bot.sendMessage(chatId, '❌ Perintah broadcast hanya untuk Owner bot.');
+    if (!isOwner) return bot.sendMessage(chatId, T('tg.g1'));
     const text = (msg?.text || '').replace(/^\/bcgc(@\w+)?\s*/i, '').trim();
-    if (!text) return bot.sendMessage(chatId, 'Penggunaan: /bcgc <pesan>');
+    if (!text) return bot.sendMessage(chatId, T('tg.g2'));
 
     const groups = tgActiveGroups.get(botData.id) || new Set();
-    if (!groups.size) return bot.sendMessage(chatId, 'Belum ada grup aktif yang tercatat.');
+    if (!groups.size) return bot.sendMessage(chatId, T('tg.g3'));
 
     let sent = 0;
     for (const gId of groups) {
       await bot.sendMessage(gId, `📢 <b>Broadcast ${botData.bot_name}</b>\n\n${text}\n\n<i>${botData.footer_text || ''}</i>`, { parse_mode: 'HTML' }).catch(() => {});
       sent++;
     }
-    return bot.sendMessage(chatId, `✅ Broadcast berhasil dikirim ke <b>${sent}</b> grup Telegram.`, { parse_mode: 'HTML' });
+    return bot.sendMessage(chatId, T('tg.g4', { sent: sent }), { parse_mode: 'HTML' });
   },
 
   '/start': (bot, chatId, botData) =>
     bot.sendMessage(chatId,
-      `<b>${botData.bot_name}</b>\n\nBot Telegram aktif dan siap digunakan!\nBuka Dashboard WebApp langsung di Telegram atau gunakan menu perintah di bawah.`,
+      T('tg.g5', { v: botData.bot_name }),
       {
         parse_mode: 'HTML',
         reply_markup: {
@@ -79,7 +86,7 @@ const COMMANDS = {
               { text: '📱 Buka Dashboard (WebApp)', web_app: { url: 'https://botgenk.biz.id/dashboard' } },
             ],
             [
-              { text: '📖 Buka Menu', callback_data: 'menu' },
+              { text: T('tg.g6'), callback_data: 'menu' },
               { text: '⚡ Cek Ping', callback_data: 'ping' },
             ],
           ],
@@ -104,7 +111,7 @@ const COMMANDS = {
 
     const sub = text.split(/\s+/)[1] || '';
     if (sub === 'all') {
-      let txt = `📋 <b>SELURUH FITUR ${botData.bot_name} (320+ Perintah)</b>\n\n`;
+      let txt = T('tg.g7', { v: botData.bot_name });
       for (const k of catKeys) {
         const cmds = (cats[k] || []).map(c => `/${c}`).join('  ');
         txt += `〔 <b>${infoMod.catLabel(k)}</b> 〕\n${cmds}\n\n`;
@@ -113,7 +120,7 @@ const COMMANDS = {
         parse_mode: 'HTML',
         reply_markup: {
           inline_keyboard: [
-            [{ text: '⬅️ Kembali ke Menu Utama', callback_data: 'menu' }],
+            [{ text: T('tg.g8'), callback_data: 'menu' }],
           ],
         },
       });
@@ -122,12 +129,12 @@ const COMMANDS = {
     if (sub && cats[sub]) {
       const label = sub === 'ai' ? 'ARTIFICIAL INTELLIGENCE' : infoMod.catLabel(sub);
       const cmds = cats[sub].map(c => `/${c}`).join('\n• ');
-      return bot.sendMessage(chatId, `〔 <b>Kategori ${label}</b> 〕\n\n• ${cmds}\n\n<i>Ketik /menu all untuk melihat semua perintah</i>`, {
+      return bot.sendMessage(chatId, T('tg.g9', { label: label, cmds: cmds }), {
         parse_mode: 'HTML',
         reply_markup: {
           inline_keyboard: [
             [
-              { text: '⬅️ Kembali ke Menu', callback_data: 'menu' },
+              { text: T('tg.g10'), callback_data: 'menu' },
               { text: '📜 Tampilkan Semua', callback_data: 'menu_all' },
             ],
           ],
@@ -136,23 +143,23 @@ const COMMANDS = {
     }
 
     let menuTxt = `<b>╔══════════════════════════╗\n` +
-      `║   MENU ${botData.bot_name} (320+ FITUR)   ║\n` +
+      T('tg.g11', { v: botData.bot_name }) +
       `╚══════════════════════════╝</b>\n\n` +
-      `Halo! Bot dilengkapi lebih dari <b>320 fitur aktif</b>:\n` +
+      T('tg.g12') +
       `• 🤖 <b>AI:</b> <code>/ai &lt;tanya / reply gambar&gt;</code>\n` +
       `• 🎵 <b>Musik:</b> <code>/play &lt;judul lagu&gt;</code>\n` +
       `• 📥 <b>Unduh:</b> <code>/tiktok</code>, <code>/youtube</code>, <code>/ig</code>, <code>/twit</code>\n` +
       `• 🛠️ <b>Alat:</b> <code>/tourl</code>, <code>/sticker</code>, <code>/cuaca</code>, <code>/gempa</code>\n` +
       `• 🎮 <b>Game:</b> <code>/dice</code>, <code>/slot</code>, <code>/asahotak</code>\n\n` +
-      `<b>Kategori Perintah:</b>\n` +
-      `• 🤖 <b>AI (Kecerdasan Buatan)</b>: <code>/menu ai</code>\n`;
+      T('tg.g13') +
+      T('tg.g14');
 
     for (const k of catKeys) {
       const count = (cats[k] || []).length;
-      menuTxt += `• <b>${infoMod.catLabel(k)}</b> (${count}): <code>/menu ${k}</code>\n`;
+      menuTxt += T('tg.g15', { v: infoMod.catLabel(k), count: count, k: k });
     }
 
-    menuTxt += `\n<i>Ketik <code>/menu all</code> untuk melihat seluruh 320 perintah sekaligus atau klik tombol di bawah:</i>`;
+    menuTxt += T('tg.g16');
 
     const inline_keyboard = [
       [
@@ -165,10 +172,10 @@ const COMMANDS = {
       ],
       [
         { text: '🎨 Stiker & Maker', callback_data: 'menu_maker' },
-        { text: '🎲 Kata & Random', callback_data: 'menu_random' },
+        { text: T('tg.g17'), callback_data: 'menu_random' },
       ],
       [
-        { text: '📜 Tampilkan Semua (320+ Fitur)', callback_data: 'menu_all' },
+        { text: T('tg.g18'), callback_data: 'menu_all' },
       ],
       [
         { text: '📱 Buka Dashboard WebApp', web_app: { url: 'https://botgenk.biz.id/dashboard' } },
@@ -188,7 +195,7 @@ const COMMANDS = {
     return bot.sendMessage(chatId,
       `<b>Info Bot ${botData.bot_name}</b>\n\n` +
       `• Platform : Telegram\n` +
-      `• Total Fitur : <b>320+ Perintah Aktif</b>\n` +
+      T('tg.g19') +
       `• Status : Connected & Online\n` +
       `• Prefix : <code>${botData.prefix || '/'}</code>\n` +
       `• Uptime : ${h}j ${m}m ${s % 60}d\n` +
@@ -236,7 +243,7 @@ async function handleMessage(tgBot, msg, botData, botId) {
       const isOwner = nomorOwnerId(botData, msg.from?.id);
       if (!isOwner) {
         await tgBot.deleteMessage(chatId, msg.message_id).catch(() => {});
-        return tgBot.sendMessage(chatId, `⚠️ <b>${msg.from?.first_name || 'Member'}</b>, dilarang mengirim tautan atau link asing di grup ini!`, { parse_mode: 'HTML' })
+        return tgBot.sendMessage(chatId, T('tg.g20', { v: msg.from?.first_name || 'Member' }), { parse_mode: 'HTML' })
           .then(m => setTimeout(() => tgBot.deleteMessage(chatId, m.message_id).catch(() => {}), 4000)).catch(() => {});
       }
     }
@@ -259,6 +266,9 @@ async function handleMessage(tgBot, msg, botData, botId) {
     // Bukan command — abaikan
     return;
   }
+
+  // Bahasa pesan bot ini mengikuti bahasa pengguna chat tersebut.
+  try { setBahasa(require('../config/userLang').cepat(botId, String(chatId))); } catch { setBahasa('id'); }
 
   // Handler command yang dikenal
   if (COMMANDS[normalized]) {
@@ -313,7 +323,7 @@ async function handleMessage(tgBot, msg, botData, botId) {
     console.warn('[TelegramAdapter] Error:', e.message);
   }
 
-  await tgBot.sendMessage(chatId, `Command tidak dikenal. Ketik ${prefix || '/'}menu untuk daftar.`);
+  await tgBot.sendMessage(chatId, T('tg.g21', { v: prefix || '/' }));
   await logBot(botId, 'cmderr', `[unknown] ${normalized}`);
 }
 
@@ -413,7 +423,7 @@ async function startTelegramBot(botData) {
           const name = [m.first_name, m.last_name].filter(Boolean).join(' ') || 'Member';
           await tgBot.sendMessage(
             msg.chat.id,
-            `👋 <b>Selamat Datang di ${msg.chat.title || 'Grup'}!</b>\nHalo <b>${name}</b>, selamat bergabung! Ketik /menu untuk melihat daftar command.`,
+            T('tg.g24', { v: msg.chat.title || 'Grup', name: name }),
             { parse_mode: 'HTML' }
           ).catch(() => {});
         }
@@ -425,7 +435,7 @@ async function startTelegramBot(botData) {
         const leftName = [msg.left_chat_member.first_name, msg.left_chat_member.last_name].filter(Boolean).join(' ') || 'Member';
         await tgBot.sendMessage(
           msg.chat.id,
-          `👋 <b>${leftName}</b> telah meninggalkan grup.`,
+          T('tg.g25', { leftName: leftName }),
           { parse_mode: 'HTML' }
         ).catch(() => {});
         return;
@@ -456,9 +466,9 @@ async function startTelegramBot(botData) {
           type: 'article',
           id: 'ai_' + iq.id,
           title: `🤖 Tanya AI: "${q}"`,
-          description: `Kirim pertanyaan ini ke bot AI`,
+          description: T('tg.g26'),
           input_message_content: {
-            message_text: `<b>🤖 Tanya AI:</b>\n<i>${q}</i>\n\nKetik <code>/ai ${q}</code> untuk jawaban langsung dari bot.`,
+            message_text: T('tg.g27', { q: q, q2: q }),
             parse_mode: 'HTML',
           },
         });
@@ -478,10 +488,10 @@ async function startTelegramBot(botData) {
       results.push({
         type: 'article',
         id: 'menu_' + iq.id,
-        title: `📖 Buka Menu Bot (${botData.bot_name})`,
-        description: 'Tampilkan menu dan daftar perintah bot',
+        title: T('tg.g28', { v: botData.bot_name }),
+        description: T('tg.g29'),
         input_message_content: {
-          message_text: `<b>${botData.bot_name}</b>\nBot asisten multifungsi Telegram!\n\nKetik <code>/menu</code> untuk melihat seluruh fitur lengkap.`,
+          message_text: T('tg.g30', { v: botData.bot_name }),
           parse_mode: 'HTML',
         },
       });
@@ -534,13 +544,13 @@ async function startTelegramBot(botData) {
     // Daftarkan autocomplete list command resmi di menu bot Telegram
     try {
       await tgBot.setMyCommands([
-        { command: 'start', description: 'Mulai bot dan tampilkan menu sambutan' },
+        { command: 'start', description: T('tg.g33') },
         { command: 'menu', description: 'Daftar semua kategori command' },
         { command: 'ping', description: 'Cek kecepatan respon bot' },
         { command: 'uptime', description: 'Lihat durasi aktif bot' },
-        { command: 'ai', description: 'Tanya jawab dengan Artificial Intelligence' },
-        { command: 'tiktok', description: 'Download video/audio TikTok tanpa watermark' },
-        { command: 'youtube', description: 'Download video atau lagu YouTube' },
+        { command: 'ai', description: T('tg.g34') },
+        { command: 'tiktok', description: T('tg.g35') },
+        { command: 'youtube', description: T('tg.g36') },
         { command: 'play', description: 'Cari dan unduh audio lagu' },
         { command: 'tourl', description: 'Upload file media menjadi URL' },
         { command: 'sticker', description: 'Buat stiker dari foto' },
