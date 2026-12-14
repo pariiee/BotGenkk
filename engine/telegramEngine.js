@@ -268,7 +268,11 @@ async function handleMessage(tgBot, msg, botData, botId) {
   }
 
   // Bahasa pesan bot ini mengikuti bahasa pengguna chat tersebut.
-  try { setBahasa(require('../config/userLang').cepat(botId, String(chatId))); } catch { setBahasa('id'); }
+  try {
+    const kode = require('../config/userLang').cepat(botId, String(chatId));
+    setBahasa(kode);
+    try { require('./pesanError').setBahasa(kode); } catch (_) { /* opsional */ }
+  } catch (_) { setBahasa('id'); }
 
   // Handler command yang dikenal
   if (COMMANDS[normalized]) {

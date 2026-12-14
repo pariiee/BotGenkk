@@ -23,6 +23,7 @@ const { bolehBalas, setMode } = require('./modeAkses');
 const aliasEn = require('../config/aliasEn');
 const userLang = require('../config/userLang');
 const i18n = require('./i18n');
+const pesanError = require('./pesanError');
 
 /** Bahasa pesan engine (DM/grup). Diisi dari bahasa pengguna tiap pesan. */
 let bahasa = 'id';
@@ -327,6 +328,7 @@ function buildContext(client, event, botData) {
   // Bahasa pengguna, dibaca sekali — dipakai ctx.lang, ctx.t, dan ctx.reply.
   const langCtx = userLang.cepat(botData?.id ?? 'default', sender);
   setBahasa(langCtx);
+  try { pesanError.setBahasa(langCtx); } catch (_) { /* opsional */ }
 
   return {
     // zapo-js client instance (replaces sock)

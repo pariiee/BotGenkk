@@ -18,6 +18,13 @@
  * biar masih bisa di-debug.
  */
 
+const i18n = require('./i18n');
+
+/** Bahasa pesan error; diisi engine sebelum plugin dipanggil. */
+let bahasa = 'id';
+function setBahasa(k) { bahasa = String(k || 'id'); }
+const T = (k, v) => i18n.tr(bahasa)(k, v);
+
 const RULES = [
   // Urutan penting: pesan nyata Node sering bawa DUA kegagalan sekaligus
   // (`connect ETIMEDOUT 172.64.80.1:443; connect ENETUNREACH 2606:4700::443`).
@@ -28,18 +35,18 @@ const RULES = [
   [/ERR_FR_TOO_MANY_REDIRECTS|too many redirects/, 'link-nya muter-muter terus (redirect kebanyakan)'],
   [/ENETUNREACH|EHOSTUNREACH|ENETDOWN/,            'jaringan bot nggak punya jalur ke servernya'],
   [/ECONNRESET|socket hang up|ECONNABORTED/,       'koneksi putus di tengah jalan'],
-  [/network|getaddrinfo/i,                         'jaringan bot lagi bermasalah'],
+  [/network|getaddrinfo/i,                         T('pesanError.g1')],
   [/certificate|self.signed|CERT_/,                'sertifikat keamanan servernya bermasalah'],
-  [/status code 4\d\d|HTTP 4\d\d/i,                'link-nya nggak valid atau udah nggak bisa diakses'],
-  [/status code 5\d\d|HTTP 5\d\d/i,                'server sumbernya lagi error'],
-  [/quota|rate.?limit|too many requests|429/i,     'lagi kena limit dari server sumbernya'],
-  [/ffmpeg|ffprobe/,                               'gagal proses medianya (ffmpeg error)'],
+  [/status code 4\d\d|HTTP 4\d\d/i,                T('pesanError.g2')],
+  [/status code 5\d\d|HTTP 5\d\d/i,                T('pesanError.g3')],
+  [/quota|rate.?limit|too many requests|429/i,     T('pesanError.g4')],
+  [/ffmpeg|ffprobe/,                               T('pesanError.g5')],
   [/ENOSPC/,                                       'penyimpanan server penuh'],
   [/EACCES|EPERM/,                                 'server nggak dikasih izin buat itu'],
   [/entity too large|413|payload too large/i,      'file-nya kebesaran'],
   // yt-dlp/ffmpeg balikin "Command failed: /usr/local/bin/yt-dlp …" — itu bocorin
   // isi server, user cukup tahu link-nya nggak didukung.
-  [/Unsupported URL|Command failed|No such file|ENOENT/i, 'link-nya belum didukung'],
+  [/Unsupported URL|Command failed|No such file|ENOENT/i, T('pesanError.g6')],
   // Error runtime JS (bug di kode kita) — user nggak perlu lihat stack-nya.
   [/Cannot read propert|is not a function|is not defined|undefined \(reading|of null|TypeError|ReferenceError/i,
                                                    'ada gangguan teknis di sisi server'],
@@ -56,7 +63,7 @@ const TEKNIS = [
 const bauTeknis = (teks) => TEKNIS.some((pola) => pola.test(teks));
 
 function rapikanError(err) {
-  if (!err) return 'ada gangguan yang nggak diketahui';
+  if (!err) return T('pesanError.g7');
 
   // Error dari API kita sendiri (axios): server sudah nerjemahin pesannya
   // (BE api/_lib/pesanaman.js) — pakai itu biar user dapat alasan yang jelas,
@@ -65,7 +72,7 @@ function rapikanError(err) {
   if (typeof dariApi === 'string' && dariApi.trim() && !bauTeknis(dariApi)) return dariApi.trim();
 
   const mentah = typeof err === 'string' ? err : (err.message || String(err));
-  if (!mentah) return 'ada gangguan yang nggak diketahui';
+  if (!mentah) return T('pesanError.g7');
 
   // Kalimat yang udah manusia → biarin apa adanya.
   if (!bauTeknis(mentah)) return mentah;
@@ -81,15 +88,15 @@ function rapikanError(err) {
   if (httpStatus) {
     const kode = Number(httpStatus[1] || httpStatus[2]);
     const perKode = {
-      400: 'link-nya nggak valid atau udah nggak bisa diakses',
+      400: T('pesanError.g2'),
       401: 'izin akses ke server sumbernya ditolak',
       403: 'server sumbernya nolak akses ke link ini',
-      404: 'link-nya nggak valid atau udah nggak bisa diakses',
+      404: T('pesanError.g2'),
       408: 'server sumbernya kelewat lama balesnya',
       413: 'file-nya kebesaran',
-      429: 'lagi kena limit dari server sumbernya',
+      429: T('pesanError.g4'),
     };
-    return perKode[kode] || (kode >= 500 ? 'server sumbernya lagi error' : 'lagi ada gangguan di server sumbernya');
+    return perKode[kode] || (kode >= 500 ? T('pesanError.g3') : T('pesanError.g8'));
   }
 
   for (const [pola, pesan] of RULES) if (pola.test(mentah)) return pesan;
@@ -100,7 +107,7 @@ function rapikanError(err) {
 
 /** Bikin string balasan siap kirim: `❌ Gagal download TikTok: <pesan ramah>.` */
 function gagalError(aksi, err) {
-  return `❌ Gagal ${aksi}: ${rapikanError(err)}.`;
+  return T('pesanError.g9', { aksi: aksi, v: rapikanError(err) });
 }
 
-module.exports = { rapikanError, gagalError };
+module.exports = { rapikanError, gagalError, setBahasa };
