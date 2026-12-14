@@ -1,5 +1,12 @@
 'use strict';
 
+const i18n = require('./i18n');
+
+/** Bahasa pesan; disegarkan tiap engine sebelum modul ini dipakai. */
+let bahasa = 'id';
+function setBahasa(k) { bahasa = String(k || 'id'); }
+const T = (k, v) => i18n.tr(bahasa)(k, v);
+
 const fs = require('fs');
 const path = require('path');
 const { db } = require('./store');
@@ -46,17 +53,17 @@ function clientFor(bot, supplied) {
 
 function assertClientReady(bot, client) {
   if (bot.platform === 'whatsapp') {
-    if (!client || typeof client.group?.queryAllGroups !== 'function') throw cacheError('Bot WhatsApp sedang offline atau reconnect. Coba lagi setelah status connected.', 503);
+    if (!client || typeof client.group?.queryAllGroups !== 'function') throw cacheError(T('gd.g1'), 503);
     return;
   }
   if (bot.platform === 'telegram') {
-    if (!client?.instance || typeof client.instance.getChatMember !== 'function') throw cacheError('Bot Telegram sedang offline atau reconnect. Coba lagi setelah status connected.', 503);
+    if (!client?.instance || typeof client.instance.getChatMember !== 'function') throw cacheError(T('gd.g2'), 503);
     return;
   }
   if (bot.platform === 'discord') {
     const notReady = !client?.user || !client?.guilds?.cache || client.ws?.destroyed ||
       (typeof client.isReady === 'function' && !client.isReady());
-    if (notReady) throw cacheError('Bot Discord sedang offline atau reconnect. Coba lagi setelah status connected.', 503);
+    if (notReady) throw cacheError(T('gd.g3'), 503);
   }
 }
 
@@ -85,7 +92,7 @@ function withReplacementLock(botId, fn) {
 }
 
 function assertEpoch(botId, epoch) {
-  if ((epochs.get(botId) || 0) !== epoch) throw cacheError('Daftar ruang berubah saat sinkronisasi. Coba lagi.', 409);
+  if ((epochs.get(botId) || 0) !== epoch) throw cacheError(T('gd.g4'), 409);
 }
 
 async function replaceCache(bot, identity, groups, epoch) {
@@ -124,12 +131,12 @@ function avatarFor(botId, jid) {
 
 async function fetchWhatsapp(bot, client) {
   if (!client || typeof client.group?.queryAllGroups !== 'function') {
-    throw cacheError('Bot WhatsApp sedang offline atau reconnect. Coba lagi setelah status connected.');
+    throw cacheError(T('gd.g1'));
   }
   let rows;
   try { rows = await client.group.queryAllGroups(); }
   catch (error) {
-    throw cacheError(`WhatsApp sedang offline atau reconnect. Coba lagi setelah status connected.`, 503);
+    throw cacheError(T('gd.g5'), 503);
   }
   return rows
     .map(group => {
@@ -141,7 +148,7 @@ async function fetchWhatsapp(bot, client) {
       }
       return {
         jid,
-        nama: group.subject || group.name || '(tanpa nama)',
+        nama: group.subject || group.name || T('gd.g6'),
         jumlah: ids.size,
         username: null,
         avatar: avatarFor(bot.id, jid),
@@ -176,10 +183,10 @@ async function telegramCandidates(botId) {
 async function fetchTelegram(bot, client) {
   const api = client?.instance;
   if (!api || typeof api.getChat !== 'function' || typeof api.getChatMember !== 'function') {
-    throw cacheError('Bot Telegram sedang offline atau reconnect. Coba lagi setelah status connected.');
+    throw cacheError(T('gd.g2'));
   }
   const me = client.me || (typeof api.getMe === 'function' ? await api.getMe() : null);
-  if (!me?.id) throw cacheError('Identitas akun Telegram belum siap. Coba lagi setelah reconnect.');
+  if (!me?.id) throw cacheError(T('gd.g7'));
   const groups = new Map();
   for (const id of await telegramCandidates(bot.id)) {
     try {
@@ -193,14 +200,14 @@ async function fetchTelegram(bot, client) {
       const gid = String(chat.id || id);
       groups.set(gid, {
         jid: gid,
-        nama: chat.title || '(tanpa nama)',
+        nama: chat.title || T('gd.g6'),
         jumlah: Number(jumlah || 0),
         username: chat.username || null,
         avatar: avatarFor(bot.id, gid),
       });
     } catch (error) {
       if (telegramMissing(error)) continue;
-      throw cacheError(`Telegram sedang tidak bisa memverifikasi ruang: ${error.message || 'gangguan jaringan'}`);
+      throw cacheError(T('gd.g8', { v: error.message || 'gangguan jaringan' }));
     }
   }
   return [...groups.values()];
@@ -208,13 +215,13 @@ async function fetchTelegram(bot, client) {
 
 function fetchDiscord(bot, client) {
   if (!client?.guilds?.cache || typeof client.guilds.cache.values !== 'function') {
-    throw cacheError('Bot Discord sedang offline atau reconnect. Coba lagi setelah status connected.');
+    throw cacheError(T('gd.g3'));
   }
   return [...client.guilds.cache.values()].map(guild => {
     const jid = String(guild.id);
     return {
       jid,
-      nama: guild.name || '(tanpa nama)',
+      nama: guild.name || T('gd.g6'),
       jumlah: Number(guild.memberCount || 0),
       username: guild.vanityURLCode || null,
       avatar: avatarFor(bot.id, jid),
@@ -252,7 +259,7 @@ async function refreshGroups(bot, options = {}) {
   const client = clientFor(bot, options.client);
   assertClientReady(bot, client);
   const identity = identityFor(bot, client);
-  if (!identity) throw cacheError('Identitas akun bot belum tersedia.', 409);
+  if (!identity) throw cacheError(T('gd.g9'), 409);
   const key = `${bot.id}:${bot.platform}:${identity}`;
   if (inflight.has(key)) return inflight.get(key);
   const cached = latest.get(key);
@@ -264,7 +271,7 @@ async function refreshGroups(bot, options = {}) {
     if (bot.platform === 'whatsapp') groups = await fetchWhatsapp(bot, client);
     else if (bot.platform === 'telegram') groups = await fetchTelegram(bot, client);
     else if (bot.platform === 'discord') groups = await fetchDiscord(bot, client);
-    else throw cacheError('Platform ini belum didukung.', 400);
+    else throw cacheError(T('gd.g10'), 400);
     assertEpoch(bot.id, epoch);
     groups.sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
     await replaceCache(bot, identity, groups, epoch);
@@ -393,7 +400,7 @@ async function syncOnConnect(bot, options = {}) {
   try {
     return await refreshGroups(bot, options);
   } catch (error) {
-    broadcast(bot.id, 'groups_error', { error: error.message || 'Gagal mengambil daftar ruang live' });
+    broadcast(bot.id, 'groups_error', { error: error.message || T('gd.g11') });
     return { ok: false, error: error.message, status: error.status || 503, groups: [] };
   }
 }
@@ -403,7 +410,7 @@ function scheduleSync(bot, options = {}) {
   const timer = setTimeout(() => {
     syncTimers.delete(bot.id);
     refreshGroups(bot, options).catch(error => {
-      broadcast(bot.id, 'groups_error', { error: error.message || 'Gagal mengambil daftar ruang live' });
+      broadcast(bot.id, 'groups_error', { error: error.message || T('gd.g11') });
     });
   }, Math.max(0, Number(options.delayMs || 750)));
   if (typeof timer.unref === 'function') timer.unref();
@@ -419,7 +426,7 @@ async function requireMember(bot, jid, options = {}) {
     const alias = wanted.replace(/^@/, '').toLowerCase();
     return String(item.username || '').replace(/^@/, '').toLowerCase() === alias;
   });
-  if (!group) throw cacheError('bot tidak berada di ruang ini', 404);
+  if (!group) throw cacheError(T('gd.g12'), 404);
   return { ...live, group };
 }
 
@@ -428,7 +435,7 @@ module.exports = {
   recordTelegramRequest, listTelegramRequests, listTelegramRequestsAsync,
   removeTelegramRequest, removeTelegramRequestAsync, hydrateTelegramRequests,
   setWsBroadcast, identityFor, clientFor, assertClientReady, cacheError, CACHE_DIR, COOLDOWN_MS,
-  avatarFor, getGroupAvatarUrl,
+  avatarFor, getGroupAvatarUrl, setBahasa,
 };
 
 hydrateTelegramRequests().catch(() => {});

@@ -330,6 +330,7 @@ function buildContext(client, event, botData) {
   setBahasa(langCtx);
   try { pesanError.setBahasa(langCtx); } catch (_) { /* opsional */ }
   try { require('./kuota').setBahasa(langCtx); } catch (_) { /* opsional */ }
+  try { require('./groupDirectory').setBahasa(langCtx); } catch (_) { /* opsional */ }
 
   return {
     // zapo-js client instance (replaces sock)
