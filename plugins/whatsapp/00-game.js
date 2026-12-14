@@ -91,24 +91,24 @@ function namaPolos(s) {
 }
 
 // Satu clue artis siap kirim (dipakai juga oleh .clue)
-function kartuArtis(data, p) {
+function kartuArtis(data, p, T) {
   const lagu = (data.lagu || []).slice(0, 3).map(l => `_"${l}"_`).join(', ');
   const baris = [
-    data.kategori ? `🏷️ Kategori: *${data.kategori}*` : '',
-    data.genre ? `🎼 Genre: *${data.genre}*` : '',
-    data.asal ? `🌏 Asal: ${data.asal}` : '',
-    data.tahun ? `📅 Debut: *${data.tahun}*` : '',
+    data.kategori ? T('game.g1', { v: data.kategori }) : '',
+    data.genre ? T('game.g2', { v: data.genre }) : '',
+    data.asal ? T('game.g146', { v: data.asal }) : '',
+    data.tahun ? T('game.g3', { v: data.tahun }) : '',
     lagu ? `💽 Lagu: ${lagu}` : '',
   ].filter(Boolean);
-  if (!baris.length) baris.push(data.gambar ? '🖼️ Ini foto siapa? Tebak namanya!' : '🎲 Tebak nama artisnya!');
+  if (!baris.length) baris.push(data.gambar ? T('game.g4') : T('game.g5'));
   return (
-    `🎤 *TEBAK ARTIS*\n\n` +
+    T('game.g6') +
     (baris.length ? baris.join('\n') + '\n\n' : '') +
     `┌─────────────────\n` +
-    `│ ⏱️ Timeout: *${TIMEOUT_MS / 1000} detik*\n` +
-    `│ 💬 Ketik nama artis/band!\n` +
-    `│ 💡 Clue: ketik *${p}clue*\n` +
-    `│ 🏳️ Skip: ketik *${p}nyerah*\n` +
+    T('game.g7', { v: TIMEOUT_MS / 1000 }) +
+    T('game.g8') +
+    T('game.g9', { p: p }) +
+    T('game.g10', { p: p }) +
     `└─────────────────`
   );
 }
@@ -344,23 +344,23 @@ function judulPolos(s) {
 }
 
 // Satu kartu clue film siap kirim (dipakai juga oleh .clue)
-function kartuFilm(data, p) {
+function kartuFilm(data, p, T) {
   const pemain = (data.pemain || []).slice(0, 2).join(' • ');
   const baris = [
-    data.genre ? `🎭 Genre: *${data.genre}*` : '',
-    data.tahun ? `📅 Tahun: *${data.tahun}*` : '',
-    data.sutradara ? `🎥 Sutradara: ${data.sutradara}` : '',
-    pemain ? `⭐ Pemain: ${pemain}` : '',
+    data.genre ? T('game.g11', { v: data.genre }) : '',
+    data.tahun ? T('game.g12', { v: data.tahun }) : '',
+    data.sutradara ? T('game.g13', { v: data.sutradara }) : '',
+    pemain ? T('game.g14', { pemain: pemain }) : '',
   ].filter(Boolean);
-  if (!baris.length) baris.push('🎥 Tonton klipnya, lalu tebak judul filmnya.');
+  if (!baris.length) baris.push(T('game.g15'));
   return (
-    `🎬 *TEBAK FILM*\n\n` +
+    T('game.g16') +
     baris.join('\n') + '\n\n' +
     `┌─────────────────\n` +
-    `│ ⏱️ Timeout: *${TIMEOUT_MS / 1000} detik*\n` +
-    `│ 💬 Ketik judul filmnya!\n` +
-    `│ 💡 Clue: ketik *${p}clue*\n` +
-    `│ 🏳️ Skip: ketik *${p}nyerah*\n` +
+    T('game.g7', { v: TIMEOUT_MS / 1000 }) +
+    T('game.g17') +
+    T('game.g9', { p: p }) +
+    T('game.g10', { p: p }) +
     `└─────────────────`
   );
 }
@@ -376,6 +376,7 @@ function parsePilgan(pilihan, jawaban) {
 
 // ─── Main handler ─────────────────────────────────────────────────────────────
 module.exports = async function gameHandler(ctx) {
+  const T = typeof ctx.t === 'function' ? ctx.t : (k, v) => k;
   const { command, reply, react, client, jid, sender, msg, botData, isCmd } = ctx;
   const p = botData.prefix;
 
@@ -411,14 +412,14 @@ module.exports = async function gameHandler(ctx) {
         const r    = await giveReward(botData.id, sender, minR, maxR);
         const nama = ctx.pushName || sender.split('@')[0];
         await reply(
-          `✅ *Benar!*\n\n` +
-          `👤 ${nama} menjawab dengan benar!\n` +
-          `💡 Jawaban: *${session.jawaban}*\n` +
-          `${r.emoji} +${r.amount} ${r.label}${session.hintUsed ? ' _(pakai hint)_' : ''}`
+          T('game.g18') +
+          T('game.g19', { nama: nama }) +
+          T('game.g20', { v: session.jawaban }) +
+          `${r.emoji} +${r.amount} ${r.label}${session.hintUsed ? ' '+T('game.g147') : ''}`
         );
         return true;
       } else if (sim >= 0.65) {
-        await client.message.send(jid, { text: `🤔 *Hampir tepat!* Coba lagi...`, quoted: msg });
+        await client.message.send(jid, { text: T('game.g21'), quoted: msg });
         return true;
       } else if (!isCmd) {
         await react('❌');
@@ -443,9 +444,9 @@ module.exports = async function gameHandler(ctx) {
       const r    = await giveReward(botData.id, sender, 200, 400);
       const nama = ctx.pushName || sender.split('@')[0];
       await reply(
-        `✅ *Benar!*\n\n` +
-        `👤 ${nama} menjawab dengan benar!\n` +
-        `💡 Jawaban: *${session.answer}*\n` +
+        T('game.g18') +
+        T('game.g19', { nama: nama }) +
+        T('game.g20', { v: session.answer }) +
         `${r.emoji} +${r.amount} ${r.label}\n\n` +
         `📖 _${session.detail}_`
       );
@@ -479,20 +480,20 @@ module.exports = async function gameHandler(ctx) {
         const nama  = ctx.pushName || sender.split('@')[0];
         const hadiah = h
           ? `💰 +${h.money} money · ⭐ +${h.xp} XP` +
-            (h.naik ? ` _(naik ke level ${h.level})_` : '') +
+            (h.naik ? T('game.g24', { v: h.level }) : '') +
             (h.energi ? ` · ⚡ +${h.energi}` : '')
-          : '⚠️ _belum dapat hadiah — daftar dulu: .daftar_';
+          : T('game.g25');
 
         const board = buildBoard(session.jawaban, session.found);
         const sisa  = session.sisa.length;
 
         await react('✅');
         await client.message.send(jid,
-          `✅ *${nama}* menemukan jawaban!\n` +
-          `💡 *${jawabanAsli}* • ${hadiah}\n\n` +
-          `📊 *Progress:* ${session.found.size}/${session.jawaban.length}\n\n` +
+          T('game.g26', { nama: nama }) +
+          T('game.g27', { jawabanAsli: jawabanAsli, hadiah: hadiah }) +
+          T('game.g28', { v: session.found.size, v2: session.jawaban.length }) +
           `${board}\n\n` +
-          (sisa > 0 ? `_Masih ${sisa} jawaban tersisa!_` : '')
+          (sisa > 0 ? T('game.g29', { sisa: sisa }) : '')
         );
 
         matched = true;
@@ -501,10 +502,10 @@ module.exports = async function gameHandler(ctx) {
           clearTimeout(session.timer);
           f100Store.delete(jid);
           await client.message.send(jid,
-            `🎉 *SEMUA JAWABAN DITEMUKAN!*\n\n` +
-            `❓ Soal: _${session.soal}_\n\n` +
+            T('game.g30') +
+            T('game.g31', { v: session.soal }) +
             `${board}\n\n` +
-            `Game selesai! GG semua! 🏆`
+            T('game.g32')
           );
         }
         break;
@@ -533,9 +534,9 @@ module.exports = async function gameHandler(ctx) {
         const r       = await giveReward(botData.id, sender, baseMin, baseMax);
         const nama    = ctx.pushName || sender.split('@')[0];
         await reply(
-          `✅ *Benar!*\n\n` +
-          `👤 ${nama} menjawab dengan benar!\n` +
-          `💡 Jawaban: *${session.jawabanHuruf}. ${session.jawaban}*\n` +
+          T('game.g18') +
+          T('game.g19', { nama: nama }) +
+          T('game.g33', { v: session.jawabanHuruf, v2: session.jawaban }) +
           `${r.emoji} +${r.amount} ${r.label}\n\n` +
           `📖 _${session.deskripsi}_`
         );
@@ -558,9 +559,9 @@ module.exports = async function gameHandler(ctx) {
         const r    = await giveReward(botData.id, sender, 200, 400);
         const nama = ctx.pushName || sender.split('@')[0];
         await reply(
-          `✅ *Benar!*\n\n` +
-          `👤 ${nama} menjawab dengan benar!\n` +
-          `💡 Jawaban: *${session.jawabanHuruf}. ${session.jawaban}*\n` +
+          T('game.g18') +
+          T('game.g19', { nama: nama }) +
+          T('game.g33', { v: session.jawabanHuruf, v2: session.jawaban }) +
           `${r.emoji} +${r.amount} ${r.label}\n\n` +
           `📖 _${session.deskripsi}_`
         );
@@ -584,9 +585,9 @@ module.exports = async function gameHandler(ctx) {
         const r       = await giveReward(botData.id, sender, baseMin, baseMax);
         const nama    = ctx.pushName || sender.split('@')[0];
         await reply(
-          `✅ *Benar!*\n\n` +
-          `👤 ${nama} menjawab dengan benar!\n` +
-          `💡 Jawaban: *${session.jawabanHuruf}. ${session.jawaban}*\n` +
+          T('game.g18') +
+          T('game.g19', { nama: nama }) +
+          T('game.g33', { v: session.jawabanHuruf, v2: session.jawaban }) +
           `${r.emoji} +${r.amount} ${r.label}\n\n` +
           `📖 _${session.deskripsi}_`
         );
@@ -610,13 +611,13 @@ module.exports = async function gameHandler(ctx) {
       const r    = await giveReward(botData.id, sender, 200, 400);
       const nama = ctx.pushName || sender.split('@')[0];
       await reply(
-        `✅ *Benar!*\n\n` +
-        `👤 ${nama} menjawab dengan benar!\n` +
-        `💡 Jawaban: *${session.jawaban}*\n` +
+        T('game.g18') +
+        T('game.g19', { nama: nama }) +
+        T('game.g20', { v: session.jawaban }) +
         `${r.emoji} +${r.amount} ${r.label}`
       );
     } else if (sim >= 0.65) {
-      await client.message.send(jid, { text: `🤔 *Hampir tepat!* Coba lagi...`, quoted: msg });
+      await client.message.send(jid, { text: T('game.g21'), quoted: msg });
     } else {
       await react('❌');
     }
@@ -636,14 +637,14 @@ module.exports = async function gameHandler(ctx) {
       const r    = await giveReward(botData.id, sender, 150, 350);
       const nama = ctx.pushName || sender.split('@')[0];
       await reply(
-        `✅ *Benar!*\n\n` +
-        `👤 ${nama} menjawab dengan benar!\n` +
-        `💡 *${session.singkatan}* = *${session.kepanjangan}*\n` +
+        T('game.g18') +
+        T('game.g19', { nama: nama }) +
+        T('game.g34', { v: session.singkatan, v2: session.kepanjangan }) +
         `${r.emoji} +${r.amount} ${r.label}\n\n` +
         `📖 _${session.deskripsi}_`
       );
     } else if (sim >= 0.65) {
-      await client.message.send(jid, { text: `🤔 *Hampir tepat!* Coba lagi...`, quoted: msg });
+      await client.message.send(jid, { text: T('game.g21'), quoted: msg });
     } else {
       await react('❌');
     }
@@ -662,13 +663,13 @@ module.exports = async function gameHandler(ctx) {
       const r    = await giveReward(botData.id, sender, 150, 300);
       const nama = ctx.pushName || sender.split('@')[0];
       await reply(
-        `✅ *Benar!*\n\n` +
-        `👤 ${nama} menjawab dengan benar!\n` +
-        `🔤 *${session.soal}* → *${session.jawaban}*\n` +
+        T('game.g18') +
+        T('game.g19', { nama: nama }) +
+        T('game.g35', { v: session.soal, v2: session.jawaban }) +
         `${r.emoji} +${r.amount} ${r.label}`
       );
     } else if (sim >= 0.65) {
-      await client.message.send(jid, { text: `🤔 *Hampir tepat!* Coba lagi...`, quoted: msg });
+      await client.message.send(jid, { text: T('game.g21'), quoted: msg });
     } else {
       await react('❌');
     }
@@ -690,14 +691,14 @@ module.exports = async function gameHandler(ctx) {
       const r    = await giveReward(botData.id, sender, 200, 500);
       const nama = ctx.pushName || sender.split('@')[0];
       await reply(
-        `✅ *Benar!*\n\n` +
-        `👤 ${nama} menebak dengan benar!\n` +
-        `🎌 Anime: *${session.jawaban}*\n` +
+        T('game.g18') +
+        T('game.g36', { nama: nama }) +
+        T('game.g37', { v: session.jawaban }) +
         `${r.emoji} +${r.amount} ${r.label}\n\n` +
-        `⭐ Score: *${session.score}* | 🎬 ${session.tipe} | 📅 ${session.tahunRilis}`
+        T('game.g38', { v: session.score, v2: session.tipe, v3: session.tahunRilis })
       );
     } else if (sim >= 0.65) {
-      await client.message.send(jid, { text: `🤔 *Hampir tepat!* Coba lagi...`, quoted: msg });
+      await client.message.send(jid, { text: T('game.g21'), quoted: msg });
     } else {
       await react('❌');
     }
@@ -716,14 +717,14 @@ module.exports = async function gameHandler(ctx) {
       const r    = await giveReward(botData.id, sender, 200, 500);
       const nama = ctx.pushName || sender.split('@')[0];
       await reply(
-        `✅ *Benar!*\n\n` +
-        `👤 ${nama} menebak dengan benar!\n` +
-        `🎤 Artisnya: *${session.nama}*\n` +
+        T('game.g18') +
+        T('game.g36', { nama: nama }) +
+        T('game.g39', { v: session.nama }) +
         `${r.emoji} +${r.amount} ${r.label}` +
         (session.lagu?.length ? `\n\n💽 _${session.lagu.slice(0, 2).join(' • ')}_` : '')
       );
     } else if (sim >= 0.65) {
-      await client.message.send(jid, { text: `🤔 *Hampir tepat!* Coba lagi...`, quoted: msg });
+      await client.message.send(jid, { text: T('game.g21'), quoted: msg });
     } else {
       await react('❌');
     }
@@ -742,16 +743,16 @@ module.exports = async function gameHandler(ctx) {
       const r    = await giveReward(botData.id, sender, 200, 500);
       const nama = ctx.pushName || sender.split('@')[0];
       await reply(
-        `✅ *Benar!*\n\n` +
-        `👤 ${nama} menebak dengan benar!\n` +
-        `🎬 Filmnya: *${session.judul}*\n` +
+        T('game.g18') +
+        T('game.g36', { nama: nama }) +
+        T('game.g40', { v: session.judul }) +
         `${r.emoji} +${r.amount} ${r.label}` +
         (session.tahun || session.genre || session.sutradara
           ? `\n\n📅 ${[session.tahun, session.genre, session.sutradara].filter(Boolean).join(' | ')}`
           : '')
       );
     } else if (sim >= 0.65) {
-      await client.message.send(jid, { text: `🤔 *Hampir tepat!* Coba lagi...`, quoted: msg });
+      await client.message.send(jid, { text: T('game.g21'), quoted: msg });
     } else {
       await react('❌');
     }
@@ -770,13 +771,13 @@ module.exports = async function gameHandler(ctx) {
       const r    = await giveReward(botData.id, sender, 150, 350);
       const nama = ctx.pushName || sender.split('@')[0];
       await reply(
-        `✅ *Benar!*\n\n` +
-        `👤 ${nama} menebak dengan benar!\n` +
-        `${session.bendera} Negara: *${session.nama}*\n` +
+        T('game.g18') +
+        T('game.g36', { nama: nama }) +
+        T('game.g41', { v: session.bendera, v2: session.nama }) +
         `${r.emoji} +${r.amount} ${r.label}`
       );
     } else if (sim >= 0.65) {
-      await client.message.send(jid, { text: `🤔 *Hampir tepat!* Coba lagi...`, quoted: msg });
+      await client.message.send(jid, { text: T('game.g21'), quoted: msg });
     } else {
       await react('❌');
     }
@@ -802,14 +803,14 @@ module.exports = async function gameHandler(ctx) {
       const r    = await giveReward(botData.id, sender, 200, 450);
       const nama = ctx.pushName || sender.split('@')[0];
       await reply(
-        `✅ *Benar!*\n\n` +
-        `👤 ${nama} menebak dengan benar!\n` +
-        `🎭 Karakter: *${session.name}*\n` +
+        T('game.g18') +
+        T('game.g36', { nama: nama }) +
+        T('game.g42', { v: session.name }) +
         `${r.emoji} +${r.amount} ${r.label}\n\n` +
-        `🎌 Anime: ${session.anime[0] || '-'}`
+        T('game.g43', { v: session.anime[0] || '-' })
       );
     } else if (sim >= 0.65) {
-      await client.message.send(jid, { text: `🤔 *Hampir tepat!* Coba lagi...`, quoted: msg });
+      await client.message.send(jid, { text: T('game.g21'), quoted: msg });
     } else {
       await react('❌');
     }
@@ -830,13 +831,13 @@ module.exports = async function gameHandler(ctx) {
       const r    = await giveReward(botData.id, sender, 150, 350);
       const nama = ctx.pushName || sender.split('@')[0];
       await reply(
-        `✅ *Benar!*\n\n` +
-        `👤 ${nama} menebak dengan benar!\n` +
-        `🖼️ Jawaban: *${session.jawaban}* _(soal #${session.index})_\n` +
+        T('game.g18') +
+        T('game.g36', { nama: nama }) +
+        T('game.g44', { v: session.jawaban, v2: session.index }) +
         `${r.emoji} +${r.amount} ${r.label}`
       );
     } else if (sim >= 0.65) {
-      await client.message.send(jid, { text: `🤔 *Hampir tepat!* Coba lagi...`, quoted: msg });
+      await client.message.send(jid, { text: T('game.g21'), quoted: msg });
     } else {
       await react('❌');
     }
@@ -850,14 +851,14 @@ module.exports = async function gameHandler(ctx) {
     case 'asahotak': {
       if (activeGame === 'asahotak') {
         const s = asahotakStore.get(jid);
-        await reply(`⚠️ Masih ada soal asah otak aktif!\n\n_"${s.soal}"_\n\nJawab dulu atau ketik *${p}nyerah* untuk skip.`);
+        await reply(T('game.g45', { v: s.soal, p: p }));
         return true;
       } else if (activeGame) {
         await reply(
-          `⚠️ Masih ada game *${activeGame}* aktif di sini!\n` +
+          T('game.g46', { activeGame: activeGame }) +
           (sharedStore.dbBacked(jid)
-            ? `Hentikan dulu: *${activeGame === 'Undercover' ? '.uc stop' : '.ww batal'}*`
-            : `Ketik *${p}nyerah* untuk mengakhirinya dulu.`)
+            ? T('game.g47', { v: activeGame === 'Undercover' ? '.uc stop' : '.ww batal' })
+            : T('game.g48', { p: p }))
         );
         return true;
       }
@@ -873,15 +874,15 @@ module.exports = async function gameHandler(ctx) {
 
         const soal    = hasilApi(data).soal;
         const jawaban = hasilApi(data).jawaban;
-        if (!soal || !jawaban) throw new Error('Format data soal tidak valid dari API');
+        if (!soal || !jawaban) throw new Error(T('game.g49'));
 
         const caption =
-          `🧠 *ASAH OTAK*\n\n` +
+          T('game.g50') +
           `❓ ${soal}\n\n` +
           `┌─────────────────\n` +
-          `│ ⏱️ Timeout: *${TIMEOUT_MS / 1000} detik*\n` +
-          `│ 💡 Clue: ketik *${p}clue*\n` +
-          `│ 🏳️ Skip: ketik *${p}nyerah*\n` +
+          T('game.g7', { v: TIMEOUT_MS / 1000 }) +
+          T('game.g9', { p: p }) +
+          T('game.g10', { p: p }) +
           `└─────────────────`;
 
         const sentMsg = await reply(caption);
@@ -891,7 +892,7 @@ module.exports = async function gameHandler(ctx) {
           if (asahotakStore.has(jid)) {
             asahotakStore.delete(jid);
             try {
-              await client.message.send(jid, `⏰ *Waktu habis!*\n\nJawabannya adalah: *${jawaban}*`);
+              await client.message.send(jid, T('game.g51', { jawaban: jawaban }));
             } catch { /* non-critical */ }
           }
         }, TIMEOUT_MS);
@@ -900,7 +901,7 @@ module.exports = async function gameHandler(ctx) {
 
       } catch (e) {
         await react('❌');
-        await reply(`❌ Gagal ambil soal: ${rapikanError(e)}`);
+        await reply(T('game.g52', { v: rapikanError(e) }));
       }
       return true;
     }
@@ -908,7 +909,7 @@ module.exports = async function gameHandler(ctx) {
     // ── clue — bantuan universal untuk semua game aktif ─────────────────────
     case 'clue': {
       if (!activeGame) {
-        await reply(`❗ Tidak ada game aktif saat ini.`);
+        await reply(T('game.g53'));
         return true;
       }
 
@@ -917,7 +918,7 @@ module.exports = async function gameHandler(ctx) {
         const s = asahotakStore.get(jid);
         s.hintUsed = true;
         const clue = s.jawaban.replace(/[bcdfghjklmnpqrstvwxyz]/gi, '_');
-        await reply(`💡 *Clue Asah Otak:*\n\n\`${clue}\``);
+        await reply(T('game.g54', { clue: clue }));
         return true;
       }
 
@@ -925,7 +926,7 @@ module.exports = async function gameHandler(ctx) {
       if (activeGame === 'caklontong') {
         const s    = clStore.get(jid);
         const clue = s.answer.replace(/[aiueo]/gi, '_');
-        await reply(`💡 *Clue Cak Lontong:*\n\n\`${clue}\``);
+        await reply(T('game.g55', { clue: clue }));
         return true;
       }
 
@@ -933,7 +934,7 @@ module.exports = async function gameHandler(ctx) {
       if (activeGame === 'family100') {
         const s    = f100Store.get(jid);
         const clue = s.sisa.map((j, i) => `• ${j[0].toUpperCase()}${'_'.repeat(j.length - 1)}`).join('\n');
-        await reply(`💡 *Clue Family 100:*\n\nHuruf pertama jawaban yang tersisa:\n${clue}`);
+        await reply(T('game.g56', { clue: clue }));
         return true;
       }
 
@@ -948,7 +949,7 @@ module.exports = async function gameHandler(ctx) {
         const elim    = salah[Math.floor(Math.random() * salah.length)];
         const sisa    = huruf.filter(h => h !== elim);
         const teks    = sisa.map((h, i) => `${h}. ${s.pilihan[huruf.indexOf(h)]}`).join('\n');
-        await reply(`💡 *Clue (eliminasi pilihan ${elim}):*\n\n${teks}`);
+        await reply(T('game.g57', { elim: elim, teks: teks }));
         return true;
       }
 
@@ -958,7 +959,7 @@ module.exports = async function gameHandler(ctx) {
         const kata = s.jawaban.split(' ').map(w =>
           w.length <= 2 ? w : `${w[0]}${'_'.repeat(w.length - 2)}${w[w.length - 1]}`
         ).join(' ');
-        await reply(`💡 *Clue Siapa Aku:*\n\n\`${kata}\``);
+        await reply(T('game.g58', { kata: kata }));
         return true;
       }
 
@@ -966,7 +967,7 @@ module.exports = async function gameHandler(ctx) {
       if (activeGame === 'singkatan') {
         const s    = singkatanStore.get(jid);
         const clue = s.kepanjangan.split(' ').map(w => `${w[0]}${'_'.repeat(w.length - 1)}`).join(' ');
-        await reply(`💡 *Clue Singkatan:*\n\n\`${clue}\``);
+        await reply(T('game.g59', { clue: clue }));
         return true;
       }
 
@@ -981,14 +982,14 @@ module.exports = async function gameHandler(ctx) {
           if (!posisi.includes(p)) posisi.push(p);
         }
         const clue = jaw.split('').map((h, i) => posisi.includes(i) ? h : '_').join('');
-        await reply(`💡 *Clue Susun Kata:*\n\n\`${clue}\`\n_(huruf di posisi yang benar di-reveal)_`);
+        await reply(T('game.g60', { clue: clue }));
         return true;
       }
 
       // tebakanime — reveal studio + tahun rilis
       if (activeGame === 'tebakanime') {
         const s = tebakAnimeStore.get(jid);
-        await reply(`💡 *Clue Tebak Anime:*\n\n🏢 Studio: *${s.studio}*\n📅 Tahun: *${s.tahunRilis}*\n🎬 Tipe: *${s.tipe}*`);
+        await reply(T('game.g61', { v: s.studio, v2: s.tahunRilis, v3: s.tipe }));
         return true;
       }
 
@@ -997,10 +998,10 @@ module.exports = async function gameHandler(ctx) {
         const s = tebakArtisStore.get(jid);
         const pola = String(s.nama).split(' ').map(w => `${w[0]}${'_'.repeat(Math.max(w.length - 1, 0))}`).join(' ');
         await reply(
-          `💡 *Clue Tebak Artis:*\n\n` +
-          `🔤 \`${s.petunjuk || pola}\` (${String(s.nama).replace(/[\s]/g, '').length} huruf)\n` +
-          (s.tahun ? `📅 Debut: *${s.tahun}*\n` : '') +
-          (s.lagu?.length ? `💽 Lagu: _${s.lagu[0]}_` : '')
+          T('game.g62') +
+          T('game.g63', { v: s.petunjuk || pola, v2: String(s.nama).replace(/[\s]/g, '').length }) +
+          (s.tahun ? T('game.g64', { v: s.tahun }) : '') +
+          (s.lagu?.length ? T('game.g65', { v: s.lagu[0] }) : '')
         );
         return true;
       }
@@ -1012,12 +1013,12 @@ module.exports = async function gameHandler(ctx) {
           /^[a-z0-9]/i.test(w) ? `${w[0]}${'_'.repeat(Math.max(w.length - 1, 0))}` : w
         ).join(' ');
         await reply(
-          `💡 *Clue Tebak Film:*\n\n` +
+          T('game.g66') +
           `🔤 \`${pola}\`\n` +
-          (s.tahun ? `📅 Tahun: *${s.tahun}*` : '') +
+          (s.tahun ? T('game.g12', { v: s.tahun }) : '') +
           (s.genre ? ` | 🎭 ${s.genre}` : '') +
-          (s.sutradara ? `\n🎥 Sutradara: ${s.sutradara}` : '') +
-          (!s.tahun && !s.genre && !s.sutradara ? `💬 Kirim judul filmnya kalau sudah tahu.` : '')
+          (s.sutradara ? T('game.g67', { v: s.sutradara }) : '') +
+          (!s.tahun && !s.genre && !s.sutradara ? T('game.g68') : '')
         );
         return true;
       }
@@ -1026,7 +1027,7 @@ module.exports = async function gameHandler(ctx) {
       if (activeGame === 'tebakbendera') {
         const s    = tebakBenderaStore.get(jid);
         const clue = s.nama.split(' ').map(w => `${w[0]}${'_'.repeat(w.length - 1)}`).join(' ');
-        await reply(`💡 *Clue Tebak Bendera:*\n\n${s.bendera} \`${clue}\``);
+        await reply(T('game.g69', { v: s.bendera, clue: clue }));
         return true;
       }
 
@@ -1036,20 +1037,20 @@ module.exports = async function gameHandler(ctx) {
         const clue = s.name.split(',').map(w => w.trim()).map(w =>
           `${w[0]}${'_'.repeat(w.length - 1)}`
         ).join(', ');
-        await reply(`💡 *Clue Tebak Karakter:*\n\n\`${clue}\`\n🎌 Anime: *${s.anime[0] || '-'}*`);
+        await reply(T('game.g70', { clue: clue, v: s.anime[0] || '-' }));
         return true;
       }
 
       // tebakgambar — reveal jumlah kata (spasi dipertahankan biar kebaca)
       if (activeGame === 'tebakgambar') {
         const s = tebakGambarStore.get(jid);
-        if (!s) { await reply(`❗ Soal tebak gambar udah nggak aktif.`); return true; }
+        if (!s) { await reply(T('game.g71')); return true; }
         const pet = s.jawaban.split(' ').map(w => `${w[0]}${'_'.repeat(w.length - 1)}`).join(' ');
-        await reply(`💡 *Clue Tebak Gambar:*\n\n\`${pet}\`\n_${s.jawaban.replace(/[^\s]/g, '_')}_ (${s.jawaban.length} huruf)`);
+        await reply(T('game.g72', { pet: pet, v: s.jawaban.replace(/[^\s]/g, '_'), v2: s.jawaban.length }));
         return true;
       }
 
-      await reply(`❗ Tidak ada clue tersedia untuk game *${activeGame}*.`);
+      await reply(T('game.g73', { activeGame: activeGame }));
       return true;
     }
 
@@ -1057,14 +1058,14 @@ module.exports = async function gameHandler(ctx) {
     case 'caklontong': {
       if (activeGame === 'caklontong') {
         const s = clStore.get(jid);
-        await reply(`⚠️ Masih ada soal cak lontong aktif!\n\n_"${s.question}"_\n\nKetik *${p}nyerah* untuk skip.`);
+        await reply(T('game.g74', { v: s.question, p: p }));
         return true;
       } else if (activeGame) {
         await reply(
-          `⚠️ Masih ada game *${activeGame}* aktif di sini!\n` +
+          T('game.g46', { activeGame: activeGame }) +
           (sharedStore.dbBacked(jid)
-            ? `Hentikan dulu: *${activeGame === 'Undercover' ? '.uc stop' : '.ww batal'}*`
-            : `Ketik *${p}nyerah* untuk mengakhirinya dulu.`)
+            ? T('game.g47', { v: activeGame === 'Undercover' ? '.uc stop' : '.ww batal' })
+            : T('game.g48', { p: p }))
         );
         return true;
       }
@@ -1081,16 +1082,16 @@ module.exports = async function gameHandler(ctx) {
         const question = hasilApi(data).question;
         const answer   = hasilApi(data).answer;
         const detail   = hasilApi(data).detail || '';
-        if (!question || !answer) throw new Error('Format data soal tidak valid dari API');
+        if (!question || !answer) throw new Error(T('game.g49'));
 
         const caption =
-          `😂 *CAK LONTONG*\n\n` +
+          T('game.g75') +
           `❓ ${question}\n\n` +
           `┌─────────────────\n` +
-          `│ ⏱️ Timeout: *${TIMEOUT_MS / 1000} detik*\n` +
-          `│ 🏳️ Reveal: ketik *${p}nyerah*\n` +
+          T('game.g7', { v: TIMEOUT_MS / 1000 }) +
+          T('game.g76', { p: p }) +
           `└─────────────────\n\n` +
-          `_Tebak dulu, siapapun yang ikut tebak dapat reward!_`;
+          T('game.g77');
 
         await reply(caption);
 
@@ -1102,13 +1103,13 @@ module.exports = async function gameHandler(ctx) {
             const jumlah = s.participants.size;
             try {
               await client.message.send(jid,
-                `⏰ *Waktu habis!*\n\n` +
-                `❓ Soal: _${s.question}_\n` +
-                `💡 Jawaban: *${s.answer}*\n\n` +
+                T('game.g78') +
+                T('game.g79', { v: s.question }) +
+                T('game.g80', { v: s.answer }) +
                 `📖 _${s.detail}_\n\n` +
                 (jumlah > 0
-                  ? `🎉 *${jumlah} orang* ikut tebak dan dapat reward partisipasi!`
-                  : `😅 Tidak ada yang tebak...`)
+                  ? T('game.g81', { jumlah: jumlah })
+                  : T('game.g82'))
               );
             } catch { /* non-critical */ }
           }
@@ -1118,7 +1119,7 @@ module.exports = async function gameHandler(ctx) {
 
       } catch (e) {
         await react('❌');
-        await reply(`❌ Gagal ambil soal: ${rapikanError(e)}`);
+        await reply(T('game.g52', { v: rapikanError(e) }));
       }
       return true;
     }
@@ -1128,14 +1129,14 @@ module.exports = async function gameHandler(ctx) {
       if (activeGame === 'family100') {
         const s     = f100Store.get(jid);
         const board = buildBoard(s.jawaban, s.found);
-        await reply(`⚠️ Masih ada game Family 100 aktif!\n\n❓ _${s.soal}_\n\n${board}\n\nKetik *${p}nyerah* untuk skip.`);
+        await reply(T('game.g83', { v: s.soal, board: board, p: p }));
         return true;
       } else if (activeGame) {
         await reply(
-          `⚠️ Masih ada game *${activeGame}* aktif di sini!\n` +
+          T('game.g46', { activeGame: activeGame }) +
           (sharedStore.dbBacked(jid)
-            ? `Hentikan dulu: *${activeGame === 'Undercover' ? '.uc stop' : '.ww batal'}*`
-            : `Ketik *${p}nyerah* untuk mengakhirinya dulu.`)
+            ? T('game.g47', { v: activeGame === 'Undercover' ? '.uc stop' : '.ww batal' })
+            : T('game.g48', { p: p }))
         );
         return true;
       }
@@ -1152,21 +1153,21 @@ module.exports = async function gameHandler(ctx) {
         const soal    = hasilApi(data).soal;
         const jawaban = hasilApi(data).jawaban;
         if (!soal || !Array.isArray(jawaban) || jawaban.length === 0)
-          throw new Error('Format data soal tidak valid dari API');
+          throw new Error(T('game.g49'));
 
         const jawabanUniq = [...new Set(jawaban)];
         const boardAwal   = jawabanUniq.map((_, i) => `${i + 1}. ____`).join('\n');
 
         const caption =
-          `👨‍👩‍👧‍👦 *FAMILY 100*\n\n` +
+          T('game.g84') +
           `❓ ${soal}\n\n` +
           `${boardAwal}\n\n` +
           `┌─────────────────\n` +
-          `│ ⏱️ Timeout: *${TIMEOUT_F100_MS / 1000} detik*\n` +
-          `│ 💡 Clue: ketik *${p}clue*\n` +
-          `│ 🏳️ Skip: ketik *${p}nyerah*\n` +
+          T('game.g7', { v: TIMEOUT_F100_MS / 1000 }) +
+          T('game.g9', { p: p }) +
+          T('game.g10', { p: p }) +
           `└─────────────────\n\n` +
-          `_Ketik jawaban untuk mengisi papan!_`;
+          T('game.g85');
 
         await reply(caption);
 
@@ -1177,12 +1178,12 @@ module.exports = async function gameHandler(ctx) {
             f100Store.delete(jid);
             try {
               await client.message.send(jid,
-                `⏰ *Waktu habis!*\n\n` +
-                `❓ Soal: _${s.soal}_\n\n` +
+                T('game.g78') +
+                T('game.g31', { v: s.soal }) +
                 `${board}\n\n` +
                 (s.sisa.length > 0
-                  ? `💡 Jawaban yang belum ditemukan:\n${s.sisa.map(j => `• ${j}`).join('\n')}`
-                  : `🎉 Semua jawaban sudah ditemukan!`)
+                  ? T('game.g86', { v: s.sisa.map(j => `• ${j}`).join('\n') })
+                  : T('game.g87'))
               );
             } catch { /* non-critical */ }
           }
@@ -1199,7 +1200,7 @@ module.exports = async function gameHandler(ctx) {
 
       } catch (e) {
         await react('❌');
-        await reply(`❌ Gagal ambil soal: ${rapikanError(e)}`);
+        await reply(T('game.g52', { v: rapikanError(e) }));
       }
       return true;
     }
@@ -1208,14 +1209,14 @@ module.exports = async function gameHandler(ctx) {
     case 'fisika': {
       if (activeGame === 'fisika') {
         const s = fisikaStore.get(jid);
-        await reply(`⚠️ Masih ada soal fisika aktif!\n\n_"${s.soal}"_\n\nJawab dulu (A/B/C/D) atau ketik *${p}nyerah* untuk skip.`);
+        await reply(T('game.g88', { v: s.soal, p: p }));
         return true;
       } else if (activeGame) {
         await reply(
-          `⚠️ Masih ada game *${activeGame}* aktif di sini!\n` +
+          T('game.g46', { activeGame: activeGame }) +
           (sharedStore.dbBacked(jid)
-            ? `Hentikan dulu: *${activeGame === 'Undercover' ? '.uc stop' : '.ww batal'}*`
-            : `Ketik *${p}nyerah* untuk mengakhirinya dulu.`)
+            ? T('game.g47', { v: activeGame === 'Undercover' ? '.uc stop' : '.ww batal' })
+            : T('game.g48', { p: p }))
         );
         return true;
       }
@@ -1234,21 +1235,21 @@ module.exports = async function gameHandler(ctx) {
         const jawaban   = hasilApi(data).jawaban;
         const deskripsi = hasilApi(data).deskripsi || '';
         const level     = hasilApi(data).level || 'medium';
-        if (!soal || !Array.isArray(pilihan) || !jawaban) throw new Error('Format data soal tidak valid dari API');
+        if (!soal || !Array.isArray(pilihan) || !jawaban) throw new Error(T('game.g49'));
 
         const { jawabanHuruf, pilihanTeks } = parsePilgan(pilihan, jawaban);
         const levelEmoji = level === 'hard' ? '🔴' : level === 'medium' ? '🟡' : '🟢';
 
         const caption =
-          `⚛️ *FISIKA*\n\n` +
-          `${levelEmoji} Level: *${level.toUpperCase()}*\n\n` +
+          T('game.g89') +
+          T('game.g90', { levelEmoji: levelEmoji, v: level.toUpperCase() }) +
           `❓ ${soal}\n\n` +
           `${pilihanTeks}\n\n` +
           `┌─────────────────\n` +
-          `│ ⏱️ Timeout: *${TIMEOUT_FISIKA / 1000} detik*\n` +
-          `│ 💬 Jawab: ketik *A / B / C / D*\n` +
-          `│ 💡 Clue: ketik *${p}clue*\n` +
-          `│ 🏳️ Skip: ketik *${p}nyerah*\n` +
+          T('game.g7', { v: TIMEOUT_FISIKA / 1000 }) +
+          T('game.g91') +
+          T('game.g9', { p: p }) +
+          T('game.g10', { p: p }) +
           `└─────────────────`;
 
         await reply(caption);
@@ -1258,8 +1259,8 @@ module.exports = async function gameHandler(ctx) {
             fisikaStore.delete(jid);
             try {
               await client.message.send(jid,
-                `⏰ *Waktu habis!*\n\n` +
-                `💡 Jawaban: *${jawabanHuruf}. ${jawaban}*\n\n` +
+                T('game.g78') +
+                T('game.g92', { jawabanHuruf: jawabanHuruf, jawaban: jawaban }) +
                 `📖 _${deskripsi}_`
               );
             } catch { /* non-critical */ }
@@ -1270,7 +1271,7 @@ module.exports = async function gameHandler(ctx) {
 
       } catch (e) {
         await react('❌');
-        await reply(`❌ Gagal ambil soal: ${rapikanError(e)}`);
+        await reply(T('game.g52', { v: rapikanError(e) }));
       }
       return true;
     }
@@ -1279,14 +1280,14 @@ module.exports = async function gameHandler(ctx) {
     case 'math': {
       if (activeGame === 'math') {
         const s = mathStore.get(jid);
-        await reply(`⚠️ Masih ada soal math aktif!\n\n_"${s.soal}"_\n\nJawab dulu (A/B/C/D) atau ketik *${p}nyerah* untuk skip.`);
+        await reply(T('game.g93', { v: s.soal, p: p }));
         return true;
       } else if (activeGame) {
         await reply(
-          `⚠️ Masih ada game *${activeGame}* aktif di sini!\n` +
+          T('game.g46', { activeGame: activeGame }) +
           (sharedStore.dbBacked(jid)
-            ? `Hentikan dulu: *${activeGame === 'Undercover' ? '.uc stop' : '.ww batal'}*`
-            : `Ketik *${p}nyerah* untuk mengakhirinya dulu.`)
+            ? T('game.g47', { v: activeGame === 'Undercover' ? '.uc stop' : '.ww batal' })
+            : T('game.g48', { p: p }))
         );
         return true;
       }
@@ -1305,21 +1306,21 @@ module.exports = async function gameHandler(ctx) {
         const jawaban   = hasilApi(data).jawaban;
         const deskripsi = hasilApi(data).deskripsi || '';
         const level     = hasilApi(data).level || 'medium';
-        if (!soal || !Array.isArray(pilihan) || !jawaban) throw new Error('Format data soal tidak valid dari API');
+        if (!soal || !Array.isArray(pilihan) || !jawaban) throw new Error(T('game.g49'));
 
         const { jawabanHuruf, pilihanTeks } = parsePilgan(pilihan, jawaban);
         const levelEmoji = level === 'hard' ? '🔴' : level === 'medium' ? '🟡' : '🟢';
 
         const caption =
-          `🔢 *MATEMATIKA*\n\n` +
-          `${levelEmoji} Level: *${level.toUpperCase()}*\n\n` +
+          T('game.g94') +
+          T('game.g90', { levelEmoji: levelEmoji, v: level.toUpperCase() }) +
           `❓ ${soal}\n\n` +
           `${pilihanTeks}\n\n` +
           `┌─────────────────\n` +
-          `│ ⏱️ Timeout: *${TIMEOUT_FISIKA / 1000} detik*\n` +
-          `│ 💬 Jawab: ketik *A / B / C / D*\n` +
-          `│ 💡 Clue: ketik *${p}clue*\n` +
-          `│ 🏳️ Skip: ketik *${p}nyerah*\n` +
+          T('game.g7', { v: TIMEOUT_FISIKA / 1000 }) +
+          T('game.g91') +
+          T('game.g9', { p: p }) +
+          T('game.g10', { p: p }) +
           `└─────────────────`;
 
         await reply(caption);
@@ -1329,8 +1330,8 @@ module.exports = async function gameHandler(ctx) {
             mathStore.delete(jid);
             try {
               await client.message.send(jid,
-                `⏰ *Waktu habis!*\n\n` +
-                `💡 Jawaban: *${jawabanHuruf}. ${jawaban}*\n\n` +
+                T('game.g78') +
+                T('game.g92', { jawabanHuruf: jawabanHuruf, jawaban: jawaban }) +
                 `📖 _${deskripsi}_`
               );
             } catch { /* non-critical */ }
@@ -1341,7 +1342,7 @@ module.exports = async function gameHandler(ctx) {
 
       } catch (e) {
         await react('❌');
-        await reply(`❌ Gagal ambil soal: ${rapikanError(e)}`);
+        await reply(T('game.g52', { v: rapikanError(e) }));
       }
       return true;
     }
@@ -1349,14 +1350,14 @@ module.exports = async function gameHandler(ctx) {
     // ── kuisislami — mulai game pilgan ────────────────────────────────────────
     case 'kuisislami': {      if (activeGame === 'kuisislami') {
         const s = islamiStore.get(jid);
-        await reply(`⚠️ Masih ada soal kuis islami aktif!\n\n_"${s.soal}"_\n\nJawab dulu (A/B/C/D) atau ketik *${p}nyerah* untuk skip.`);
+        await reply(T('game.g95', { v: s.soal, p: p }));
         return true;
       } else if (activeGame) {
         await reply(
-          `⚠️ Masih ada game *${activeGame}* aktif di sini!\n` +
+          T('game.g46', { activeGame: activeGame }) +
           (sharedStore.dbBacked(jid)
-            ? `Hentikan dulu: *${activeGame === 'Undercover' ? '.uc stop' : '.ww batal'}*`
-            : `Ketik *${p}nyerah* untuk mengakhirinya dulu.`)
+            ? T('game.g47', { v: activeGame === 'Undercover' ? '.uc stop' : '.ww batal' })
+            : T('game.g48', { p: p }))
         );
         return true;
       }
@@ -1374,19 +1375,19 @@ module.exports = async function gameHandler(ctx) {
         const pilihan   = hasilApi(data).pilihan;
         const jawaban   = hasilApi(data).jawaban;
         const deskripsi = hasilApi(data).deskripsi || '';
-        if (!soal || !Array.isArray(pilihan) || !jawaban) throw new Error('Format data soal tidak valid dari API');
+        if (!soal || !Array.isArray(pilihan) || !jawaban) throw new Error(T('game.g49'));
 
         const { jawabanHuruf, pilihanTeks } = parsePilgan(pilihan, jawaban);
 
         const caption =
-          `🕌 *KUIS ISLAMI*\n\n` +
+          T('game.g96') +
           `❓ ${soal}\n\n` +
           `${pilihanTeks}\n\n` +
           `┌─────────────────\n` +
-          `│ ⏱️ Timeout: *${TIMEOUT_FISIKA / 1000} detik*\n` +
-          `│ 💬 Jawab: ketik *A / B / C / D*\n` +
-          `│ 💡 Clue: ketik *${p}clue*\n` +
-          `│ 🏳️ Skip: ketik *${p}nyerah*\n` +
+          T('game.g7', { v: TIMEOUT_FISIKA / 1000 }) +
+          T('game.g91') +
+          T('game.g9', { p: p }) +
+          T('game.g10', { p: p }) +
           `└─────────────────`;
 
         await reply(caption);
@@ -1396,8 +1397,8 @@ module.exports = async function gameHandler(ctx) {
             islamiStore.delete(jid);
             try {
               await client.message.send(jid,
-                `⏰ *Waktu habis!*\n\n` +
-                `💡 Jawaban: *${jawabanHuruf}. ${jawaban}*\n\n` +
+                T('game.g78') +
+                T('game.g92', { jawabanHuruf: jawabanHuruf, jawaban: jawaban }) +
                 `📖 _${deskripsi}_`
               );
             } catch { /* non-critical */ }
@@ -1408,7 +1409,7 @@ module.exports = async function gameHandler(ctx) {
 
       } catch (e) {
         await react('❌');
-        await reply(`❌ Gagal ambil soal: ${rapikanError(e)}`);
+        await reply(T('game.g52', { v: rapikanError(e) }));
       }
       return true;
     }
@@ -1417,14 +1418,14 @@ module.exports = async function gameHandler(ctx) {
     case 'siapakahaku': {
       if (activeGame === 'siapakahaku') {
         const s = siapakahakuStore.get(jid);
-        await reply(`⚠️ Masih ada soal siapa aku aktif!\n\n_"${s.soal}"_\n\nJawab dulu atau ketik *${p}nyerah* untuk skip.`);
+        await reply(T('game.g97', { v: s.soal, p: p }));
         return true;
       } else if (activeGame) {
         await reply(
-          `⚠️ Masih ada game *${activeGame}* aktif di sini!\n` +
+          T('game.g46', { activeGame: activeGame }) +
           (sharedStore.dbBacked(jid)
-            ? `Hentikan dulu: *${activeGame === 'Undercover' ? '.uc stop' : '.ww batal'}*`
-            : `Ketik *${p}nyerah* untuk mengakhirinya dulu.`)
+            ? T('game.g47', { v: activeGame === 'Undercover' ? '.uc stop' : '.ww batal' })
+            : T('game.g48', { p: p }))
         );
         return true;
       }
@@ -1440,15 +1441,15 @@ module.exports = async function gameHandler(ctx) {
 
         const soal    = hasilApi(data).soal;
         const jawaban = hasilApi(data).jawaban;
-        if (!soal || !jawaban) throw new Error('Format data soal tidak valid dari API');
+        if (!soal || !jawaban) throw new Error(T('game.g49'));
 
         const caption =
-          `🕵️ *SIAPA KAMU?*\n\n` +
+          T('game.g98') +
           `❓ ${soal}\n\n` +
           `┌─────────────────\n` +
-          `│ ⏱️ Timeout: *${TIMEOUT_MS / 1000} detik*\n` +
-          `│ 💡 Clue: ketik *${p}clue*\n` +
-          `│ 🏳️ Skip: ketik *${p}nyerah*\n` +
+          T('game.g7', { v: TIMEOUT_MS / 1000 }) +
+          T('game.g9', { p: p }) +
+          T('game.g10', { p: p }) +
           `└─────────────────`;
 
         await reply(caption);
@@ -1457,7 +1458,7 @@ module.exports = async function gameHandler(ctx) {
           if (siapakahakuStore.has(jid)) {
             siapakahakuStore.delete(jid);
             try {
-              await client.message.send(jid, `⏰ *Waktu habis!*\n\nJawabannya: *${jawaban}*`);
+              await client.message.send(jid, T('game.g99', { jawaban: jawaban }));
             } catch { /* non-critical */ }
           }
         }, TIMEOUT_MS);
@@ -1466,7 +1467,7 @@ module.exports = async function gameHandler(ctx) {
 
       } catch (e) {
         await react('❌');
-        await reply(`❌ Gagal ambil soal: ${rapikanError(e)}`);
+        await reply(T('game.g52', { v: rapikanError(e) }));
       }
       return true;
     }
@@ -1475,14 +1476,14 @@ module.exports = async function gameHandler(ctx) {
     case 'singkatan': {
       if (activeGame === 'singkatan') {
         const s = singkatanStore.get(jid);
-        await reply(`⚠️ Masih ada soal singkatan aktif!\n\n_"${s.singkatan}"_\n\nJawab dulu atau ketik *${p}nyerah* untuk skip.`);
+        await reply(T('game.g100', { v: s.singkatan, p: p }));
         return true;
       } else if (activeGame) {
         await reply(
-          `⚠️ Masih ada game *${activeGame}* aktif di sini!\n` +
+          T('game.g46', { activeGame: activeGame }) +
           (sharedStore.dbBacked(jid)
-            ? `Hentikan dulu: *${activeGame === 'Undercover' ? '.uc stop' : '.ww batal'}*`
-            : `Ketik *${p}nyerah* untuk mengakhirinya dulu.`)
+            ? T('game.g47', { v: activeGame === 'Undercover' ? '.uc stop' : '.ww batal' })
+            : T('game.g48', { p: p }))
         );
         return true;
       }
@@ -1499,15 +1500,15 @@ module.exports = async function gameHandler(ctx) {
         const singkatan    = hasilApi(data).singkatan;
         const kepanjangan  = hasilApi(data).kepanjangan;
         const deskripsi    = hasilApi(data).deskripsi || '';
-        if (!singkatan || !kepanjangan) throw new Error('Format data soal tidak valid dari API');
+        if (!singkatan || !kepanjangan) throw new Error(T('game.g49'));
 
         const caption =
-          `🔤 *TEBAK SINGKATAN*\n\n` +
-          `❓ Apa kepanjangan dari *${singkatan}*?\n\n` +
+          T('game.g101') +
+          T('game.g102', { singkatan: singkatan }) +
           `┌─────────────────\n` +
-          `│ ⏱️ Timeout: *${TIMEOUT_MS / 1000} detik*\n` +
-          `│ 💡 Clue: ketik *${p}clue*\n` +
-          `│ 🏳️ Skip: ketik *${p}nyerah*\n` +
+          T('game.g7', { v: TIMEOUT_MS / 1000 }) +
+          T('game.g9', { p: p }) +
+          T('game.g10', { p: p }) +
           `└─────────────────`;
 
         await reply(caption);
@@ -1517,8 +1518,8 @@ module.exports = async function gameHandler(ctx) {
             singkatanStore.delete(jid);
             try {
               await client.message.send(jid,
-                `⏰ *Waktu habis!*\n\n` +
-                `💡 *${singkatan}* = *${kepanjangan}*\n\n` +
+                T('game.g78') +
+                T('game.g103', { singkatan: singkatan, kepanjangan: kepanjangan }) +
                 `📖 _${deskripsi}_`
               );
             } catch { /* non-critical */ }
@@ -1529,7 +1530,7 @@ module.exports = async function gameHandler(ctx) {
 
       } catch (e) {
         await react('❌');
-        await reply(`❌ Gagal ambil soal: ${rapikanError(e)}`);
+        await reply(T('game.g52', { v: rapikanError(e) }));
       }
       return true;
     }
@@ -1538,14 +1539,14 @@ module.exports = async function gameHandler(ctx) {
     case 'susunkata': {
       if (activeGame === 'susunkata') {
         const s = susunKataStore.get(jid);
-        await reply(`⚠️ Masih ada soal susun kata aktif!\n\n_"${s.soal}"_\n\nJawab dulu atau ketik *${p}nyerah* untuk skip.`);
+        await reply(T('game.g104', { v: s.soal, p: p }));
         return true;
       } else if (activeGame) {
         await reply(
-          `⚠️ Masih ada game *${activeGame}* aktif di sini!\n` +
+          T('game.g46', { activeGame: activeGame }) +
           (sharedStore.dbBacked(jid)
-            ? `Hentikan dulu: *${activeGame === 'Undercover' ? '.uc stop' : '.ww batal'}*`
-            : `Ketik *${p}nyerah* untuk mengakhirinya dulu.`)
+            ? T('game.g47', { v: activeGame === 'Undercover' ? '.uc stop' : '.ww batal' })
+            : T('game.g48', { p: p }))
         );
         return true;
       }
@@ -1562,17 +1563,17 @@ module.exports = async function gameHandler(ctx) {
         const soal    = hasilApi(data).soal;
         const jawaban = hasilApi(data).jawaban;
         const tipe    = hasilApi(data).tipe || '';
-        if (!soal || !jawaban) throw new Error('Format data soal tidak valid dari API');
+        if (!soal || !jawaban) throw new Error(T('game.g49'));
 
         const caption =
-          `🔀 *SUSUN KATA*\n\n` +
-          `🏷️ Tipe: *${tipe}*\n\n` +
-          `🔤 Susun huruf-huruf ini menjadi sebuah kata:\n` +
+          T('game.g105') +
+          T('game.g106', { tipe: tipe }) +
+          T('game.g107') +
           `*${soal}*\n\n` +
           `┌─────────────────\n` +
-          `│ ⏱️ Timeout: *${TIMEOUT_MS / 1000} detik*\n` +
-          `│ 💡 Clue: ketik *${p}clue*\n` +
-          `│ 🏳️ Skip: ketik *${p}nyerah*\n` +
+          T('game.g7', { v: TIMEOUT_MS / 1000 }) +
+          T('game.g9', { p: p }) +
+          T('game.g10', { p: p }) +
           `└─────────────────`;
 
         await reply(caption);
@@ -1582,7 +1583,7 @@ module.exports = async function gameHandler(ctx) {
             susunKataStore.delete(jid);
             try {
               await client.message.send(jid,
-                `⏰ *Waktu habis!*\n\n` +
+                T('game.g78') +
                 `💡 *${soal}* → *${jawaban}*`
               );
             } catch { /* non-critical */ }
@@ -1593,7 +1594,7 @@ module.exports = async function gameHandler(ctx) {
 
       } catch (e) {
         await react('❌');
-        await reply(`❌ Gagal ambil soal: ${rapikanError(e)}`);
+        await reply(T('game.g52', { v: rapikanError(e) }));
       }
       return true;
     }
@@ -1601,14 +1602,14 @@ module.exports = async function gameHandler(ctx) {
     // ── tebakchara — mulai game ───────────────────────────────────────────────
     case 'tebakchara': {
       if (activeGame === 'tebakchara') {
-        await reply(`⚠️ Masih ada soal tebak karakter aktif!\n\nJawab dulu atau ketik *${p}nyerah* untuk skip.`);
+        await reply(T('game.g108', { p: p }));
         return true;
       } else if (activeGame) {
         await reply(
-          `⚠️ Masih ada game *${activeGame}* aktif di sini!\n` +
+          T('game.g46', { activeGame: activeGame }) +
           (sharedStore.dbBacked(jid)
-            ? `Hentikan dulu: *${activeGame === 'Undercover' ? '.uc stop' : '.ww batal'}*`
-            : `Ketik *${p}nyerah* untuk mengakhirinya dulu.`)
+            ? T('game.g47', { v: activeGame === 'Undercover' ? '.uc stop' : '.ww batal' })
+            : T('game.g48', { p: p }))
         );
         return true;
       }
@@ -1626,7 +1627,7 @@ module.exports = async function gameHandler(ctx) {
         const image = hasilApi(data).image;
         const anime = hasilApi(data).anime || [];
         const desc  = hasilApi(data).desc || '';
-        if (!name || !image) throw new Error('Format data soal tidak valid dari API');
+        if (!name || !image) throw new Error(T('game.g49'));
 
         // Download + konversi ke JPEG
         const sharp     = require('sharp');
@@ -1634,16 +1635,16 @@ module.exports = async function gameHandler(ctx) {
         const imgBuffer = await sharp(Buffer.from(imgResp.data)).jpeg({ quality: 90 }).toBuffer();
 
         const caption =
-          `🎭 *TEBAK KARAKTER ANIME*\n\n` +
+          T('game.g109') +
           (anime.length
-            ? `🎌 Muncul di: ${anime.slice(0, 2).join(', ')}${anime.length > 2 ? `, +${anime.length - 2} lagi` : ''}\n\n`
+            ? T('game.g110', { v: anime.slice(0, 2).join(', '), v2: anime.length > 2 ? `, +${anime.length - 2} lagi` : '' })
             : (desc ? `🎌 ${desc}\n\n` : '')) +
-          `_Siapa karakter ini?_\n\n` +
+          T('game.g111') +
           `┌─────────────────\n` +
-          `│ ⏱️ Timeout: *${TIMEOUT_MS / 1000} detik*\n` +
-          `│ 💬 Ketik nama karakternya!\n` +
-          `│ 💡 Clue: ketik *${p}clue*\n` +
-          `│ 🏳️ Skip: ketik *${p}nyerah*\n` +
+          T('game.g7', { v: TIMEOUT_MS / 1000 }) +
+          T('game.g112') +
+          T('game.g9', { p: p }) +
+          T('game.g10', { p: p }) +
           `└─────────────────`;
 
         await client.message.send(jid, {
@@ -1657,7 +1658,7 @@ module.exports = async function gameHandler(ctx) {
           if (tebakCharaStore.has(jid)) {
             tebakCharaStore.delete(jid);
             try {
-              await client.message.send(jid, `⏰ *Waktu habis!*\n\n🎭 Karakternya: *${name}*`);
+              await client.message.send(jid, T('game.g113', { name: name }));
             } catch { /* non-critical */ }
           }
         }, TIMEOUT_MS);
@@ -1666,7 +1667,7 @@ module.exports = async function gameHandler(ctx) {
 
       } catch (e) {
         await react('❌');
-        await reply(`❌ Gagal ambil soal: ${rapikanError(e)}`);
+        await reply(T('game.g52', { v: rapikanError(e) }));
       }
       return true;
     }
@@ -1675,14 +1676,14 @@ module.exports = async function gameHandler(ctx) {
     case 'tebakbendera': {
       if (activeGame === 'tebakbendera') {
         const s = tebakBenderaStore.get(jid);
-        await reply(`⚠️ Masih ada soal tebak bendera aktif!\n\n${s.bendera}\n\nJawab dulu atau ketik *${p}nyerah* untuk skip.`);
+        await reply(T('game.g114', { v: s.bendera, p: p }));
         return true;
       } else if (activeGame) {
         await reply(
-          `⚠️ Masih ada game *${activeGame}* aktif di sini!\n` +
+          T('game.g46', { activeGame: activeGame }) +
           (sharedStore.dbBacked(jid)
-            ? `Hentikan dulu: *${activeGame === 'Undercover' ? '.uc stop' : '.ww batal'}*`
-            : `Ketik *${p}nyerah* untuk mengakhirinya dulu.`)
+            ? T('game.g47', { v: activeGame === 'Undercover' ? '.uc stop' : '.ww batal' })
+            : T('game.g48', { p: p }))
         );
         return true;
       }
@@ -1698,16 +1699,16 @@ module.exports = async function gameHandler(ctx) {
 
         const bendera = hasilApi(data).bendera;
         const nama    = hasilApi(data).nama;
-        if (!bendera || !nama) throw new Error('Format data soal tidak valid dari API');
+        if (!bendera || !nama) throw new Error(T('game.g49'));
 
         const caption =
-          `🌍 *TEBAK BENDERA*\n\n` +
+          T('game.g115') +
           `${bendera}\n\n` +
-          `_Negara manakah bendera di atas?_\n\n` +
+          T('game.g116') +
           `┌─────────────────\n` +
-          `│ ⏱️ Timeout: *${TIMEOUT_MS / 1000} detik*\n` +
-          `│ 💡 Clue: ketik *${p}clue*\n` +
-          `│ 🏳️ Skip: ketik *${p}nyerah*\n` +
+          T('game.g7', { v: TIMEOUT_MS / 1000 }) +
+          T('game.g9', { p: p }) +
+          T('game.g10', { p: p }) +
           `└─────────────────`;
 
         await reply(caption);
@@ -1716,7 +1717,7 @@ module.exports = async function gameHandler(ctx) {
           if (tebakBenderaStore.has(jid)) {
             tebakBenderaStore.delete(jid);
             try {
-              await client.message.send(jid, `⏰ *Waktu habis!*\n\n${bendera} Negaranya: *${nama}*`);
+              await client.message.send(jid, T('game.g117', { bendera: bendera, nama: nama }));
             } catch { /* non-critical */ }
           }
         }, TIMEOUT_MS);
@@ -1725,7 +1726,7 @@ module.exports = async function gameHandler(ctx) {
 
       } catch (e) {
         await react('❌');
-        await reply(`❌ Gagal ambil soal: ${rapikanError(e)}`);
+        await reply(T('game.g52', { v: rapikanError(e) }));
       }
       return true;
     }
@@ -1734,14 +1735,14 @@ module.exports = async function gameHandler(ctx) {
     case 'tebakanime': {
       if (activeGame === 'tebakanime') {
         const s = tebakAnimeStore.get(jid);
-        await reply(`⚠️ Masih ada soal tebak anime aktif!\n\nJawab dulu atau ketik *${p}nyerah* untuk skip.`);
+        await reply(T('game.g118', { p: p }));
         return true;
       } else if (activeGame) {
         await reply(
-          `⚠️ Masih ada game *${activeGame}* aktif di sini!\n` +
+          T('game.g46', { activeGame: activeGame }) +
           (sharedStore.dbBacked(jid)
-            ? `Hentikan dulu: *${activeGame === 'Undercover' ? '.uc stop' : '.ww batal'}*`
-            : `Ketik *${p}nyerah* untuk mengakhirinya dulu.`)
+            ? T('game.g47', { v: activeGame === 'Undercover' ? '.uc stop' : '.ww batal' })
+            : T('game.g48', { p: p }))
         );
         return true;
       }
@@ -1763,7 +1764,7 @@ module.exports = async function gameHandler(ctx) {
         const studio     = hasilApi(data).studio || '?';
         const score      = hasilApi(data).score || '?';
         const jawaban    = hasilApi(data).jawaban;
-        if (!gambar || !jawaban) throw new Error('Format data soal tidak valid dari API');
+        if (!gambar || !jawaban) throw new Error(T('game.g49'));
 
         // Download gambar dan konversi ke JPEG supaya tampil di semua platform
         const imgResp   = await axios.get(gambar, { responseType: 'arraybuffer', timeout: 15000 });
@@ -1771,17 +1772,17 @@ module.exports = async function gameHandler(ctx) {
         const imgBuffer = await sharp(Buffer.from(imgResp.data)).jpeg({ quality: 90 }).toBuffer();
 
         const caption =
-          `🎌 *TEBAK ANIME*\n\n` +
-          `🎬 Tipe: *${tipe}* | 📅 ${tahunRilis}\n` +
-          `🏷️ Genre: ${genre.join(', ')}\n` +
-          `🏢 Studio: *${studio}*\n` +
-          `⭐ Score: *${score}*\n\n` +
+          T('game.g119') +
+          T('game.g120', { tipe: tipe, tahunRilis: tahunRilis }) +
+          T('game.g121', { v: genre.join(', ') }) +
+          T('game.g122', { studio: studio }) +
+          T('game.g123', { score: score }) +
           `_${deskripsi.length > 200 ? deskripsi.slice(0, 200) + '...' : deskripsi}_\n\n` +
           `┌─────────────────\n` +
-          `│ ⏱️ Timeout: *${TIMEOUT_MS / 1000} detik*\n` +
-          `│ 💬 Ketik nama anime!\n` +
-          `│ 💡 Clue: ketik *${p}clue*\n` +
-          `│ 🏳️ Skip: ketik *${p}nyerah*\n` +
+          T('game.g7', { v: TIMEOUT_MS / 1000 }) +
+          T('game.g124') +
+          T('game.g9', { p: p }) +
+          T('game.g10', { p: p }) +
           `└─────────────────`;
 
         await client.message.send(jid, {
@@ -1795,7 +1796,7 @@ module.exports = async function gameHandler(ctx) {
           if (tebakAnimeStore.has(jid)) {
             tebakAnimeStore.delete(jid);
             try {
-              await client.message.send(jid, `⏰ *Waktu habis!*\n\n🎌 Anime: *${jawaban}*`);
+              await client.message.send(jid, T('game.g125', { jawaban: jawaban }));
             } catch { /* non-critical */ }
           }
         }, TIMEOUT_MS);
@@ -1804,7 +1805,7 @@ module.exports = async function gameHandler(ctx) {
 
       } catch (e) {
         await react('❌');
-        await reply(`❌ Gagal ambil soal: ${rapikanError(e)}`);
+        await reply(T('game.g52', { v: rapikanError(e) }));
       }
       return true;
     }
@@ -1814,14 +1815,14 @@ module.exports = async function gameHandler(ctx) {
     case 'tebak-artis': {
       if (activeGame === 'tebakartis') {
         const s = tebakArtisStore.get(jid);
-        await reply(`⚠️ Masih ada soal tebak artis aktif!\n\nJawab dulu atau ketik *${p}nyerah* untuk skip.`);
+        await reply(T('game.g126', { p: p }));
         return true;
       } else if (activeGame) {
         await reply(
-          `⚠️ Masih ada game *${activeGame}* aktif di sini!\n` +
+          T('game.g46', { activeGame: activeGame }) +
           (sharedStore.dbBacked(jid)
-            ? `Hentikan dulu: *${activeGame === 'Undercover' ? '.uc stop' : '.ww batal'}*`
-            : `Ketik *${p}nyerah* untuk mengakhirinya dulu.`)
+            ? T('game.g47', { v: activeGame === 'Undercover' ? '.uc stop' : '.ww batal' })
+            : T('game.g48', { p: p }))
         );
         return true;
       }
@@ -1879,7 +1880,7 @@ module.exports = async function gameHandler(ctx) {
           soal = { ...acak, gambar: '' };
         }
 
-        const caption = kartuArtis(soal, p);
+        const caption = kartuArtis(soal, p, T);
 
         if (soal.gambar) {
           try {
@@ -1899,7 +1900,7 @@ module.exports = async function gameHandler(ctx) {
           if (tebakArtisStore.has(jid)) {
             tebakArtisStore.delete(jid);
             try {
-              await client.message.send(jid, `⏰ *Waktu habis!*\n\n🎤 Artisnya: *${soal.nama}*`);
+              await client.message.send(jid, T('game.g127', { v: soal.nama }));
             } catch { /* non-critical */ }
           }
         }, TIMEOUT_MS);
@@ -1908,7 +1909,7 @@ module.exports = async function gameHandler(ctx) {
 
       } catch (e) {
         await react('❌');
-        await reply(`❌ Gagal mulai tebak artis: ${rapikanError(e)}`);
+        await reply(T('game.g128', { v: rapikanError(e) }));
       }
       return true;
     }
@@ -1918,14 +1919,14 @@ module.exports = async function gameHandler(ctx) {
     case 'tebak-film': {
       if (activeGame === 'tebakfilm') {
         const s = tebakFilmStore.get(jid);
-        await reply(`⚠️ Masih ada soal tebak film aktif!\n\nJawab dulu atau ketik *${p}nyerah* untuk skip.`);
+        await reply(T('game.g129', { p: p }));
         return true;
       } else if (activeGame) {
         await reply(
-          `⚠️ Masih ada game *${activeGame}* aktif di sini!\n` +
+          T('game.g46', { activeGame: activeGame }) +
           (sharedStore.dbBacked(jid)
-            ? `Hentikan dulu: *${activeGame === 'Undercover' ? '.uc stop' : '.ww batal'}*`
-            : `Ketik *${p}nyerah* untuk mengakhirinya dulu.`)
+            ? T('game.g47', { v: activeGame === 'Undercover' ? '.uc stop' : '.ww batal' })
+            : T('game.g48', { p: p }))
         );
         return true;
       }
@@ -1967,7 +1968,7 @@ module.exports = async function gameHandler(ctx) {
           soal = { ...acak, gambar: '' };
         }
 
-        const caption = kartuFilm(soal, p);
+        const caption = kartuFilm(soal, p, T);
 
         if (soal.video) {
           try {
@@ -2003,7 +2004,7 @@ module.exports = async function gameHandler(ctx) {
           if (tebakFilmStore.has(jid)) {
             tebakFilmStore.delete(jid);
             try {
-              await client.message.send(jid, `⏰ *Waktu habis!*\n\n🎬 Filmnya: *${soal.judul}*`);
+              await client.message.send(jid, T('game.g130', { v: soal.judul }));
             } catch { /* non-critical */ }
           }
         }, TIMEOUT_MS);
@@ -2012,7 +2013,7 @@ module.exports = async function gameHandler(ctx) {
 
       } catch (e) {
         await react('❌');
-        await reply(`❌ Gagal mulai tebak film: ${rapikanError(e)}`);
+        await reply(T('game.g131', { v: rapikanError(e) }));
       }
       return true;
     }
@@ -2022,14 +2023,14 @@ module.exports = async function gameHandler(ctx) {
     case 'tebak-gambar': {
       if (activeGame === 'tebakgambar') {
         const s = tebakGambarStore.get(jid);
-        await reply(`⚠️ Masih ada soal tebak gambar aktif! _(soal #${s.index})_\n\nJawab dulu atau ketik *${p}nyerah* untuk skip.`);
+        await reply(T('game.g132', { v: s.index, p: p }));
         return true;
       } else if (activeGame) {
         await reply(
-          `⚠️ Masih ada game *${activeGame}* aktif di sini!\n` +
+          T('game.g46', { activeGame: activeGame }) +
           (sharedStore.dbBacked(jid)
-            ? `Hentikan dulu: *${activeGame === 'Undercover' ? '.uc stop' : '.ww batal'}*`
-            : `Ketik *${p}nyerah* untuk mengakhirinya dulu.`)
+            ? T('game.g47', { v: activeGame === 'Undercover' ? '.uc stop' : '.ww batal' })
+            : T('game.g48', { p: p }))
         );
         return true;
       }
@@ -2046,7 +2047,7 @@ module.exports = async function gameHandler(ctx) {
         const index   = hasilApi(data).index;
         const gambar  = hasilApi(data).image;
         const jawaban = hasilApi(data).answer;
-        if (!gambar || !jawaban) throw new Error('Format data soal tidak valid dari API');
+        if (!gambar || !jawaban) throw new Error(T('game.g49'));
 
         // Download + konversi JPEG, sama kaya tebakanime biar tampil di semua platform
         const imgResp   = await axios.get(gambar, { responseType: 'arraybuffer', timeout: 15000 });
@@ -2054,13 +2055,13 @@ module.exports = async function gameHandler(ctx) {
         const imgBuffer = await sharp(Buffer.from(imgResp.data)).jpeg({ quality: 90 }).toBuffer();
 
         const caption =
-          `🖼️ *TEBAK GAMBAR* _(soal #${index})_\n\n` +
-          `_Tebak maksud gambar di atas — jawabannya bisa 1 kata atau 1 kalimat._\n\n` +
+          T('game.g133', { index: index }) +
+          T('game.g134') +
           `┌─────────────────\n` +
-          `│ ⏱️ Timeout: *${TIMEOUT_MS / 1000} detik*\n` +
-          `│ 💬 Ketik jawabannya langsung\n` +
-          `│ 💡 Clue: ketik *${p}clue*\n` +
-          `│ 🏳️ Skip: ketik *${p}nyerah*\n` +
+          T('game.g7', { v: TIMEOUT_MS / 1000 }) +
+          T('game.g135') +
+          T('game.g9', { p: p }) +
+          T('game.g10', { p: p }) +
           `└─────────────────`;
 
         await client.message.send(jid, {
@@ -2074,7 +2075,7 @@ module.exports = async function gameHandler(ctx) {
           if (tebakGambarStore.has(jid)) {
             tebakGambarStore.delete(jid);
             try {
-              await client.message.send(jid, `⏰ *Waktu habis!*\n\n🖼️ Jawabannya: *${jawaban}*`);
+              await client.message.send(jid, T('game.g136', { jawaban: jawaban }));
             } catch { /* non-critical */ }
           }
         }, TIMEOUT_MS);
@@ -2083,7 +2084,7 @@ module.exports = async function gameHandler(ctx) {
 
       } catch (e) {
         await react('❌');
-        await reply(`❌ Gagal ambil soal: ${rapikanError(e)}`);
+        await reply(T('game.g52', { v: rapikanError(e) }));
       }
       return true;
     }
@@ -2092,7 +2093,7 @@ module.exports = async function gameHandler(ctx) {
     case 'nyerah':
     case 'stopasotak': {
       if (!activeGame) {
-        await reply(`❗ Tidak ada game aktif saat ini.`);
+        await reply(T('game.g53'));
         return true;
       }
 
@@ -2100,8 +2101,8 @@ module.exports = async function gameHandler(ctx) {
       // diselesaikan dari .nyerah, biar kuncinya tidak ikut terlepas.
       if (sharedStore.dbBacked(jid)) {
         await reply(
-          `⚠️ Yang aktif sekarang *${activeGame}*, bukan game kuis.\n` +
-          'Hentikan dari command-nya sendiri (mis. *.uc stop* atau *.ww batal*).'
+          T('game.g137', { activeGame: activeGame }) +
+          T('game.g138')
         );
         return true;
       }
@@ -2109,7 +2110,7 @@ module.exports = async function gameHandler(ctx) {
       const session   = sharedStore.get(jid);
       const isStarter = session?.starter === sender;
       if (!isStarter && !ctx.isOwner && !ctx.isAdmin) {
-        await reply(`⛔ Hanya yang memulai game, owner, atau admin yang bisa menghentikan game.`);
+        await reply(T('game.g139'));
         return true;
       }
 
@@ -2118,9 +2119,9 @@ module.exports = async function gameHandler(ctx) {
         clearTimeout(s.timer);
         asahotakStore.delete(jid);
         await reply(
-          `🏳️ *Menyerah!*\n\n` +
-          `❓ Soal: _${s.soal}_\n` +
-          `💡 Jawaban: *${s.jawaban}*`
+          T('game.g140') +
+          T('game.g79', { v: s.soal }) +
+          T('game.g141', { v: s.jawaban })
         );
         return true;
       }
@@ -2132,13 +2133,13 @@ module.exports = async function gameHandler(ctx) {
         await rewardParticipants(botData.id, s.participants);
         const jumlah = s.participants.size;
         await reply(
-          `🏳️ *Menyerah!*\n\n` +
-          `❓ Soal: _${s.question}_\n` +
-          `💡 Jawaban: *${s.answer}*\n\n` +
+          T('game.g140') +
+          T('game.g79', { v: s.question }) +
+          T('game.g80', { v: s.answer }) +
           `📖 _${s.detail}_\n\n` +
           (jumlah > 0
-            ? `🎉 *${jumlah} orang* ikut tebak dan dapat reward partisipasi!`
-            : `😅 Tidak ada yang tebak...`)
+            ? T('game.g81', { jumlah: jumlah })
+            : T('game.g82'))
         );
         return true;
       }
@@ -2149,12 +2150,12 @@ module.exports = async function gameHandler(ctx) {
         clearTimeout(s.timer);
         f100Store.delete(jid);
         await reply(
-          `🏳️ *Menyerah!*\n\n` +
-          `❓ Soal: _${s.soal}_\n\n` +
+          T('game.g140') +
+          T('game.g31', { v: s.soal }) +
           `${board}\n\n` +
           (s.sisa.length > 0
-            ? `💡 Jawaban yang belum ditemukan:\n${s.sisa.map(j => `• ${j}`).join('\n')}`
-            : `🎉 Semua jawaban sudah ditemukan!`)
+            ? T('game.g86', { v: s.sisa.map(j => `• ${j}`).join('\n') })
+            : T('game.g87'))
         );
         return true;
       }
@@ -2164,8 +2165,8 @@ module.exports = async function gameHandler(ctx) {
         clearTimeout(s.timer);
         fisikaStore.delete(jid);
         await reply(
-          `🏳️ *Menyerah!*\n\n` +
-          `💡 Jawaban: *${s.jawabanHuruf}. ${s.jawaban}*\n\n` +
+          T('game.g140') +
+          T('game.g92', { jawabanHuruf: s.jawabanHuruf, jawaban: s.jawaban }) +
           `📖 _${s.deskripsi}_`
         );
         return true;
@@ -2176,8 +2177,8 @@ module.exports = async function gameHandler(ctx) {
         clearTimeout(s.timer);
         islamiStore.delete(jid);
         await reply(
-          `🏳️ *Menyerah!*\n\n` +
-          `💡 Jawaban: *${s.jawabanHuruf}. ${s.jawaban}*\n\n` +
+          T('game.g140') +
+          T('game.g92', { jawabanHuruf: s.jawabanHuruf, jawaban: s.jawaban }) +
           `📖 _${s.deskripsi}_`
         );
         return true;
@@ -2188,8 +2189,8 @@ module.exports = async function gameHandler(ctx) {
         clearTimeout(s.timer);
         mathStore.delete(jid);
         await reply(
-          `🏳️ *Menyerah!*\n\n` +
-          `💡 Jawaban: *${s.jawabanHuruf}. ${s.jawaban}*\n\n` +
+          T('game.g140') +
+          T('game.g92', { jawabanHuruf: s.jawabanHuruf, jawaban: s.jawaban }) +
           `📖 _${s.deskripsi}_`
         );
         return true;
@@ -2200,8 +2201,8 @@ module.exports = async function gameHandler(ctx) {
         clearTimeout(s.timer);
         siapakahakuStore.delete(jid);
         await reply(
-          `🏳️ *Menyerah!*\n\n` +
-          `💡 Jawaban: *${s.jawaban}*`
+          T('game.g140') +
+          T('game.g141', { v: s.jawaban })
         );
         return true;
       }
@@ -2211,8 +2212,8 @@ module.exports = async function gameHandler(ctx) {
         clearTimeout(s.timer);
         singkatanStore.delete(jid);
         await reply(
-          `🏳️ *Menyerah!*\n\n` +
-          `💡 *${s.singkatan}* = *${s.kepanjangan}*\n\n` +
+          T('game.g140') +
+          T('game.g103', { singkatan: s.singkatan, kepanjangan: s.kepanjangan }) +
           `📖 _${s.deskripsi}_`
         );
         return true;
@@ -2223,7 +2224,7 @@ module.exports = async function gameHandler(ctx) {
         clearTimeout(s.timer);
         susunKataStore.delete(jid);
         await reply(
-          `🏳️ *Menyerah!*\n\n` +
+          T('game.g140') +
           `💡 *${s.soal}* → *${s.jawaban}*`
         );
         return true;
@@ -2234,9 +2235,9 @@ module.exports = async function gameHandler(ctx) {
         clearTimeout(s.timer);
         tebakAnimeStore.delete(jid);
         await reply(
-          `🏳️ *Menyerah!*\n\n` +
-          `🎌 Anime: *${s.jawaban}*\n` +
-          `⭐ Score: *${s.score}* | 🎬 ${s.tipe} | 📅 ${s.tahunRilis}`
+          T('game.g140') +
+          T('game.g37', { v: s.jawaban }) +
+          T('game.g38', { v: s.score, v2: s.tipe, v3: s.tahunRilis })
         );
         return true;
       }
@@ -2246,8 +2247,8 @@ module.exports = async function gameHandler(ctx) {
         clearTimeout(s.timer);
         tebakArtisStore.delete(jid);
         await reply(
-          `🏳️ *Menyerah!*\n\n` +
-          `🎤 Artisnya: *${s.nama}*\n` +
+          T('game.g140') +
+          T('game.g39', { v: s.nama }) +
           (s.asal ? `🌏 ${s.asal}` : '') +
           (s.lagu?.length ? `\n💽 _${s.lagu.slice(0, 2).join(' • ')}_` : '')
         );
@@ -2259,8 +2260,8 @@ module.exports = async function gameHandler(ctx) {
         clearTimeout(s.timer);
         tebakFilmStore.delete(jid);
         await reply(
-          `🏳️ *Menyerah!*\n\n` +
-          `🎬 Filmnya: *${s.judul}*` +
+          T('game.g140') +
+          T('game.g142', { v: s.judul }) +
           (s.tahun || s.genre ? `\n📅 ${[s.tahun, s.genre].filter(Boolean).join(' | ')}` : '') +
           (s.sutradara ? `\n🎥 ${s.sutradara}` : '') +
           (s.pemain?.length ? `\n⭐ ${s.pemain.join(' • ')}` : '')
@@ -2273,8 +2274,8 @@ module.exports = async function gameHandler(ctx) {
         clearTimeout(s.timer);
         tebakBenderaStore.delete(jid);
         await reply(
-          `🏳️ *Menyerah!*\n\n` +
-          `${s.bendera} Negaranya: *${s.nama}*`
+          T('game.g140') +
+          T('game.g143', { v: s.bendera, v2: s.nama })
         );
         return true;
       }
@@ -2284,9 +2285,9 @@ module.exports = async function gameHandler(ctx) {
         clearTimeout(s.timer);
         tebakCharaStore.delete(jid);
         await reply(
-          `🏳️ *Menyerah!*\n\n` +
-          `🎭 Karakternya: *${s.name}*\n` +
-          `🎌 Anime: ${s.anime[0] || '-'}`
+          T('game.g140') +
+          T('game.g144', { v: s.name }) +
+          T('game.g43', { v: s.anime[0] || '-' })
         );
         return true;
       }
@@ -2296,8 +2297,8 @@ module.exports = async function gameHandler(ctx) {
         clearTimeout(s.timer);
         tebakGambarStore.delete(jid);
         await reply(
-          `🏳️ *Menyerah!*\n\n` +
-          `🖼️ Jawabannya: *${s.jawaban}* _(soal #${s.index})_`
+          T('game.g140') +
+          T('game.g145', { v: s.jawaban, v2: s.index })
         );
         return true;
       }
