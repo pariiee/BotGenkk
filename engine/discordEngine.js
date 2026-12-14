@@ -349,7 +349,7 @@ async function handleDiscordMessage(client, message, botData, botId) {
   });
   try { setBahasa(ctx.lang); } catch (_) { /* opsional */ }
   try { require('./audioHelper').setBahasa(ctx.lang); } catch (_) { /* opsional */ }
-  try { require('./groupDirectory').setBahasa(ctx.lang); } catch (_) { /* opsional */ }
+  try { require('./groupDirectory').setBahasa(ctx.lang); } catch (_) { /* opsional */ }  try { require('./ruangService').setBahasa(ctx.lang); } catch (_) { /* opsional */ }  try { require('./template').setBahasa(ctx.lang); } catch (_) { /* opsional */ }  try { require('./bridge').setBahasa(ctx.lang); } catch (_) { /* opsional */ }  try { require('./health').setBahasa(ctx.lang); } catch (_) { /* opsional */ }
 
   try {
     const isCmd = ctx.isCmd;
@@ -575,7 +575,7 @@ async function handleDiscordInteraction(client, interaction, botData, botId) {
   });
   try { setBahasa(ctx.lang); } catch (_) { /* opsional */ }
   try { require('./audioHelper').setBahasa(ctx.lang); } catch (_) { /* opsional */ }
-  try { require('./groupDirectory').setBahasa(ctx.lang); } catch (_) { /* opsional */ }
+  try { require('./groupDirectory').setBahasa(ctx.lang); } catch (_) { /* opsional */ }  try { require('./ruangService').setBahasa(ctx.lang); } catch (_) { /* opsional */ }  try { require('./template').setBahasa(ctx.lang); } catch (_) { /* opsional */ }  try { require('./bridge').setBahasa(ctx.lang); } catch (_) { /* opsional */ }  try { require('./health').setBahasa(ctx.lang); } catch (_) { /* opsional */ }
 
   // Built-in commands & Subcommands
   if (interaction.commandName === 'config') {

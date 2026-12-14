@@ -1,5 +1,13 @@
 'use strict';
 
+const i18n = require('./i18n');
+
+/** Bahasa pesan; disegarkan pemanggil sebelum modul ini dipakai. */
+let bahasa = 'id';
+function setBahasa(k) { bahasa = String(k || 'id'); }
+const T = (k, v) => i18n.tr(bahasa)(k, v);
+
+
 /**
  * bridge.js — jalur perintah lintas panel: panel BotGenk → engine zapo.
  *
@@ -75,10 +83,10 @@ async function jalankan({ op, botId, args }) {
   const { db } = require('./store');
 
   const botData = await db.bot.get(botId);
-  if (!botData) { const e = new Error('Bot tidak ditemukan'); e.status = 404; throw e; }
+  if (!botData) { const e = new Error(T('bridge.g1')); e.status = 404; throw e; }
 
   if (botData.platform !== PLATFORM_SINI) {
-    const e = new Error(`Bot ini bukan bot ${PLATFORM_SINI} — jalankan dari panel yang biasa.`);
+    const e = new Error(T('bridge.g2', { PLATFORM_SINI: PLATFORM_SINI }));
     e.status = 400;
     throw e;
   }
@@ -86,7 +94,7 @@ async function jalankan({ op, botId, args }) {
   switch (op) {
     case 'start':
       await wa.startWhatsAppBot(botData, args?.usePairing === true);
-      return { message: 'Bot sedang memulai. Pantau log untuk QR/Pairing Code.' };
+      return { message: T('bridge.g3') };
     case 'stop':
     case 'stop-if-running':
       await wa.stopWhatsAppBot(botId);
@@ -95,7 +103,7 @@ async function jalankan({ op, botId, args }) {
       await wa.restartWhatsAppBot(botId);
       return { message: 'Bot di-restart' };
     default: {
-      const e = new Error('Perintah tidak dikenal: ' + op); e.status = 400; throw e;
+      const e = new Error(T('bridge.g4') + op); e.status = 400; throw e;
     }
   }
 }
@@ -128,4 +136,4 @@ async function route(req, res) {
   }
 }
 
-module.exports = { pasangRelay, kirimEvent, jalankan, route, dariLoopback, PLATFORM_SINI };
+module.exports = { pasangRelay, kirimEvent, jalankan, route, dariLoopback, PLATFORM_SINI, setBahasa };

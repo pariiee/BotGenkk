@@ -1,5 +1,13 @@
 'use strict';
 
+const i18n = require('./i18n');
+
+/** Bahasa pesan; disegarkan pemanggil sebelum modul ini dipakai. */
+let bahasa = 'id';
+function setBahasa(k) { bahasa = String(k || 'id'); }
+const T = (k, v) => i18n.tr(bahasa)(k, v);
+
+
 /**
  * engine/health.js — kesehatan sistem + alarm WhatsApp.
  *
@@ -38,7 +46,7 @@ async function cek() {
     await db.sistem.ping();
     h.db = true;
   } catch (e) {
-    h.alasan.push('database tidak bisa dihubungi');
+    h.alasan.push(T('health.g1'));
   }
 
   if (h.db) {
@@ -48,10 +56,10 @@ async function cek() {
       h.bots_online = Number(r.online || 0);
       const kurang = h.bots_harus_jalan - h.bots_online;
       if (kurang > TOLERANSI_BOT) {
-        h.alasan.push(`${kurang} bot seharusnya jalan tapi belum terhubung`);
+        h.alasan.push(T('health.g2', { kurang: kurang }));
       }
     } catch (e) {
-      h.alasan.push('daftar bot tidak bisa dibaca');
+      h.alasan.push(T('health.g3'));
     }
   }
 
@@ -91,9 +99,9 @@ async function periksaDanAlarm(kirim = null) {
   const nomor = String(process.env.DEVELOPER_NUMBER || '').replace(/\D/g, '');
 
   const teks =
-    `🚨 *Ada yang rusak di server bot*\n\n` +
+    T('health.g4') +
     hasil.alasan.map((a) => `• ${a}`).join('\n') +
-    `\n\nBot online: ${hasil.bots_online} dari ${hasil.bots_harus_jalan} yang seharusnya jalan.` +
+    T('health.g5', { v: hasil.bots_online, v2: hasil.bots_harus_jalan }) +
     `\n\n_Cek: /kountole_`;
 
   // Jalur alarm: Telegram dulu (kalau TELEGRAM_ALERT_TOKEN & CHAT_ID diisi),
@@ -167,4 +175,4 @@ function reset() {
   sedangRusak = false;
 }
 
-module.exports = { cek, periksaDanAlarm, reset, GAGAL_BERTURUT, ULANG_ALARM_MS };
+module.exports = { cek, periksaDanAlarm, reset, GAGAL_BERTURUT, ULANG_ALARM_MS, setBahasa };

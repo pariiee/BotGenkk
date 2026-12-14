@@ -1,5 +1,13 @@
 'use strict';
 
+const i18n = require('./i18n');
+
+/** Bahasa pesan; disegarkan pemanggil sebelum modul ini dipakai. */
+let bahasa = 'id';
+function setBahasa(k) { bahasa = String(k || 'id'); }
+const T = (k, v) => i18n.tr(bahasa)(k, v);
+
+
 /**
  * engine/template.js
  * Render teks template (.setwelcome / .setbye / .setopen / .setclose / …).
@@ -78,19 +86,19 @@ function renderTemplate(teks, ctx = {}) {
 // sudah tersimpan di DB tetap ke-render), tapi sengaja nggak didaftarkan di sini
 // — nama grup cukup `@namegc`. Hapus dari KEYS juga kalau nggak ada teks lama.
 const VAR_INFO = {
-  namegc:    'Nama grup',
-  user:      'Tag member (yang join/keluar)',
+  namegc:    T('tpl.g1'),
+  user:      T('tpl.g2'),
   tagdiri:   'Tag pengirim',
-  tagreply:  'Tag orang yang di-reply',
-  jam:       'Jam sekarang',
-  menit:     'Menit sekarang',
-  detik:     'Detik sekarang',
-  hari:      'Hari sekarang',
-  tanggal:   'Tanggal sekarang',
-  bulan:     'Bulan sekarang (angka)',
-  tahun:     'Tahun sekarang',
-  namabulan: 'Nama bulan sekarang',
-  desc:      'Deskripsi grup',
+  tagreply:  T('tpl.g3'),
+  jam:       T('tpl.g4'),
+  menit:     T('tpl.g5'),
+  detik:     T('tpl.g6'),
+  hari:      T('tpl.g7'),
+  tanggal:   T('tpl.g8'),
+  bulan:     T('tpl.g9'),
+  tahun:     T('tpl.g10'),
+  namabulan: T('tpl.g11'),
+  desc:      T('tpl.g12'),
   pesanan:   'Isi pesanan (khusus setproses/setdone)',
 };
 
@@ -110,4 +118,4 @@ function catatan(perintah) {
   return lines.join('\n');
 }
 
-module.exports = { renderTemplate, catatan };
+module.exports = { renderTemplate, catatan, setBahasa };
