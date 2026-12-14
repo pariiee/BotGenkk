@@ -20,6 +20,12 @@
 
 const kunci = require('./gameStore');
 const { bagiHadiah, teksHadiah } = require('./hadiah');
+const { tr } = require('./i18n');
+
+/** Bahasa instance; plugin memanggil setBahasa(ctx.lang) tiap kali dipakai. */
+let bahasa = 'id';
+function setBahasa(k) { bahasa = String(k || 'id'); }
+const T = (k, v) => tr(bahasa)(k, v);
 
 const WARNA = { m: 'MERAH', k: 'KUNING', h: 'HIJAU', b: 'BIRU' };
 const EMOJI = { m: '🟥', k: '🟨', h: '🟩', b: '🟦' };
@@ -187,43 +193,43 @@ class Uno {
     return kartu.map((k, i) => `${i + 1}. ${label(k)}`).join('\n');
   }
 
-  teksKartu(g, p, judul = 'KARTU KAMU') {
+  teksKartu(g, p, judul = T('uno.g4')) {
     return `🎴 *${judul}*\n` +
-      `Grup: ${g.namaGrup || 'grup'} · warna sekarang: ${EMOJI[urai(g.buang).warna]} ${WARNA[urai(g.buang).warna]}\n` +
+      T('uno.g5', { v: g.namaGrup || 'grup', v2: EMOJI[urai(g.buang).warna], v3: WARNA[urai(g.buang).warna] }) +
       `Kartu terakhir di meja: ${label(g.buang)}\n\n` +
       `${this.daftarKartuTangan(p.kartu) || '(kosong)'}\n\n` +
-      `Jumlah kartu kamu: *${p.kartu.length}*\n` +
-      'Pasang di grup: *.uno <kode>* — contoh *.uno m5*, *.uno mr*, *.uno m+*\n' +
-      'Nggak ada yang cocok? *.uno ambil*';
+      T('uno.g6', { v: p.kartu.length }) +
+      T('uno.g7') +
+      T('uno.g8');
   }
 
   /* ── lobi ────────────────────────────────────────────────────────────── */
   info(p = '.') {
     return `🎴 *UNO — CARA MAIN*\n\n` +
-      `1. ${p}uno buka — buka lobi di grup\n` +
-      `2. ${p}uno join — ikut (2–${MAX_PEMAIN} pemain)\n` +
-      `3. ${p}uno mulai — host mulai, kartu dikirim lewat DM bot\n\n` +
+      T('uno.g9', { p: p }) +
+      T('uno.g10', { p: p, MAX_PEMAIN: MAX_PEMAIN }) +
+      T('uno.g11', { p: p }) +
       `*Kode kartu* (warna + nilai):\n` +
       `🟥 m = merah · 🟨 k = kuning · 🟩 h = hijau · 🟦 b = biru\n` +
-      `• angka: *m5*, *k0*, *h7*, *b3*\n` +
+      T('uno.g12') +
       `• putar balik: *mr / kr / hr / br*\n` +
       `• block (lewati): *ms / ks / hs / bs*\n` +
       `• tarik 2: *m+ / k+ / h+ / b+*\n\n` +
-      `*Perintah main* (di grup):\n` +
+      T('uno.g13') +
       `• ${p}uno <kode> — pasang kartu, misal ${p}uno m5\n` +
-      `• ${p}uno ambil — ambil 1 kartu (wajib kalau nggak ada yang cocok)\n` +
-      `• ${p}uno lewati — lewati setelah ambil kartu yang bisa dipasang\n` +
-      `• ${p}uno kartu — kirim ulang daftar kartumu ke DM\n` +
+      T('uno.g14', { p: p }) +
+      T('uno.g15', { p: p }) +
+      T('uno.g16', { p: p }) +
       `• ${p}uno status — lihat giliran & sisa kartu\n` +
-      `• ${p}uno batal — host/admin hentikan game\n\n` +
-      `Kartu cocok kalau *warna sama* atau *angka/simbol sama*. Habiskan kartu duluan = menang (dapat money + XP).`;
+      T('uno.g17', { p: p }) +
+      T('uno.g18');
   }
 
   async bukaLobi(group, sender, nama, namaGrup) {
     const ada = this.game(group);
-    if (ada) return { pesan: `❌ Masih ada game UNO yang jalan di grup ini (fase: ${ada.fase}).` };
+    if (ada) return { pesan: T('uno.g19', { v: ada.fase }) };
     if (kunci.activeGame(group) && kunci.activeGame(group) !== 'uno') {
-      return { pesan: `❌ Ada game lain yang sedang jalan di grup ini (${kunci.activeGame(group)}). Selesaikan dulu.` };
+      return { pesan: T('uno.g20', { v: kunci.activeGame(group) }) };
     }
 
     const p = { pn: digit(sender), jid: sender, nama: this.bersihNama(nama), kartu: [] };
@@ -247,7 +253,7 @@ class Uno {
 
     return {
       pesan: `🎴 *UNO DIBUKA*\n\nHost: *${p.nama}*\nPemain (1/${MAX_PEMAIN}):\n1. ${p.nama}\n\n` +
-        `Yang mau ikut: *.uno join*\nMulai (minimal ${MIN_PEMAIN} pemain): *.uno mulai*\n` +
+        T('uno.g21', { MIN_PEMAIN: MIN_PEMAIN }) +
         `Lobi tutup otomatis dalam 5 menit.`,
       mentions: [p.jid],
     };
@@ -259,12 +265,12 @@ class Uno {
 
   async gabung(group, sender, nama) {
     const g = this.game(group);
-    if (!g) return { pesan: '❌ Belum ada lobi UNO di grup ini. Mulai dengan *.uno buka*.' };
-    if (g.fase !== 'lobi') return { pesan: '❌ Game sudah jalan, nggak bisa join lagi.' };
+    if (!g) return { pesan: T('uno.g22') };
+    if (g.fase !== 'lobi') return { pesan: T('uno.g23') };
     if (g.pemain.some((p) => digit(p.pn) === digit(sender))) {
-      return { pesan: 'Kamu sudah ikut di daftar pemain.' };
+      return { pesan: T('uno.g24') };
     }
-    if (g.pemain.length >= MAX_PEMAIN) return { pesan: `❌ Pemain sudah penuh (${MAX_PEMAIN}).` };
+    if (g.pemain.length >= MAX_PEMAIN) return { pesan: T('uno.g25', { MAX_PEMAIN: MAX_PEMAIN }) };
 
     const p = { pn: digit(sender), jid: sender, nama: this.bersihNama(nama), kartu: [] };
     g.pemain.push(p);
@@ -273,20 +279,20 @@ class Uno {
     return {
       pesan: `✅ *${p.nama}* ikut main.\n\nPemain (${g.pemain.length}/${MAX_PEMAIN}):\n` +
         g.pemain.map((x, i) => `${i + 1}. ${x.nama}`).join('\n') +
-        `\n\nHost *${g.host.nama}*: ketik *.uno mulai* kalau sudah cukup.`,
+        T('uno.g26', { v: g.host.nama }),
       mentions: [p.jid],
     };
   }
 
   async mulai(group, sender) {
     const g = this.game(group);
-    if (!g) return { pesan: '❌ Belum ada lobi. Buka dulu: *.uno buka*' };
-    if (g.fase !== 'lobi') return { pesan: '❌ Game sudah dimulai.' };
+    if (!g) return { pesan: T('uno.g27') };
+    if (g.fase !== 'lobi') return { pesan: T('uno.g28') };
     if (digit(sender) !== digit(g.host.pn)) {
-      return { pesan: `❌ Cuma host (*${g.host.nama}*) yang bisa memulai.` };
+      return { pesan: T('uno.g29', { v: g.host.nama }) };
     }
     if (g.pemain.length < MIN_PEMAIN) {
-      return { pesan: `❌ Butuh minimal ${MIN_PEMAIN} pemain. Sekarang ${g.pemain.length}.` };
+      return { pesan: T('uno.g30', { MIN_PEMAIN: MIN_PEMAIN, v: g.pemain.length }) };
     }
 
     g.fase = 'jalan';
@@ -316,17 +322,17 @@ class Uno {
 
     const gagalDm = [];
     for (const p of g.pemain) {
-      if (!(await this.kirimDm(p, this.teksKartu(g, p, 'KARTU AWAL KAMU')))) gagalDm.push(p.nama);
+      if (!(await this.kirimDm(p, this.teksKartu(g, p, T('uno.g31'))))) gagalDm.push(p.nama);
     }
 
     const sekarang = g.pemain[g.giliran];
     return {
-      pesan: `🎴 *UNO DIMULAI* (${g.pemain.length} pemain, ${KARTU_AWAL} kartu/orang)\n\n` +
+      pesan: T('uno.g32', { v: g.pemain.length, KARTU_AWAL: KARTU_AWAL }) +
         g.pemain.map((p, i) => `${i + 1}. ${p.nama}`).join('\n') +
         `\n\nKartu terakhir di meja: ${label(g.buang)}\n` +
         (gagalDm.length
-          ? `⚠️ DM gagal ke: ${gagalDm.join(', ')}. Buka chat pribadi bot lalu ketik *.uno kartu*.\n`
-          : '✉️ Daftar kartu sudah dikirim ke DM masing-masing.\n') +
+          ? T('uno.g33', { v: gagalDm.join(', ') })
+          : T('uno.g34')) +
         `\nGiliran pertama: *${sekarang.nama}*`,
       mentions: gagalDm.length ? g.pemain.filter((p) => gagalDm.includes(p.nama)).map((p) => p.jid) : [sekarang.jid],
     };
@@ -347,14 +353,14 @@ class Uno {
 
   async mainkan(group, sender, kodeMentah) {
     const g = this.game(group);
-    if (!g) return { pesan: '❌ Nggak ada game UNO di grup ini.' };
-    if (g.fase !== 'jalan') return { pesan: '❌ Game belum dimulai. Host ketik *.uno mulai*.' };
+    if (!g) return { pesan: T('uno.g35') };
+    if (g.fase !== 'jalan') return { pesan: T('uno.g36') };
 
     const p = this._tangan(g, sender);
-    if (!p) return { pesan: '❌ Kamu bukan pemain di game ini.' };
+    if (!p) return { pesan: T('uno.g37') };
     if (g.pemain[g.giliran] !== p) {
       const kini = g.pemain[g.giliran];
-      return { pesan: `⏳ Sekarang giliran *${kini.nama}*, bukan kamu.`, mentions: [kini.jid] };
+      return { pesan: T('uno.g38', { v: kini.nama }), mentions: [kini.jid] };
     }
 
     const u = urai(kodeMentah);
@@ -367,8 +373,8 @@ class Uno {
     }
     if (!this.cocok(kodePasang, g.buang)) {
       return {
-        pesan: `❌ *${kodePasang}* nggak nyambung dengan ${label(g.buang)}.\n` +
-          'Harus *warna sama* atau *angka/simbol sama*. Kalau nggak ada: *.uno ambil*',
+        pesan: T('uno.g39', { kodePasang: kodePasang, v: label(g.buang) }) +
+          T('uno.g40'),
       };
     }
 
@@ -400,7 +406,7 @@ class Uno {
         if (k) { korban.kartu.push(k); dapat.push(k); }
       }
       this._lanjut(g, 2);
-      await this.kirimDm(korban, `🎴 *KAMU KENA TARIK 2* dari ${p.nama}\n` +
+      await this.kirimDm(korban, T('uno.g42', { v: p.nama }) +
         `Kartu baru: ${dapat.map(label).join(', ') || '(tumpukan habis)'}\n\n` +
         this.daftarKartuTangan(korban.kartu));
     } else {
@@ -408,17 +414,17 @@ class Uno {
     }
 
     // DM kartu terbaru ke pemain yang barusan main
-    await this.kirimDm(p, this.teksKartu(g, p, 'KARTU KAMU SEKARANG'));
+    await this.kirimDm(p, this.teksKartu(g, p, T('uno.g43')));
 
     const kini = g.pemain[g.giliran];
     const ket = efek === 'rev' ? `\n↔️ Putar balik! Arah main dibalik.`
-      : efek === 'stop' ? '\n🚫 Block! Pemain berikutnya dilewati.'
-      : efek === 'draw2' ? '\n➕ Pemain berikutnya ambil 2 kartu dan dilewati.'
+      : efek === 'stop' ? T('uno.g44')
+      : efek === 'draw2' ? T('uno.g45')
       : '';
 
     return {
       pesan: `🎴 *${p.nama}* pasang ${label(kodePasang)}${ket}\n\n` +
-        `Warna sekarang: ${EMOJI[u.warna]} ${WARNA[u.warna]}\n` +
+        T('uno.g46', { v: EMOJI[u.warna], v2: WARNA[u.warna] }) +
         `Giliran: *${kini.nama}* — sisa kartu: ${kini.kartu.length}`,
       mentions: [kini.jid],
     };
@@ -426,18 +432,18 @@ class Uno {
 
   async ambilKartu(group, sender) {
     const g = this.game(group);
-    if (!g) return { pesan: '❌ Nggak ada game UNO di grup ini.' };
-    if (g.fase !== 'jalan') return { pesan: '❌ Game belum dimulai.' };
+    if (!g) return { pesan: T('uno.g35') };
+    if (g.fase !== 'jalan') return { pesan: T('uno.g47') };
 
     const p = this._tangan(g, sender);
-    if (!p) return { pesan: '❌ Kamu bukan pemain di game ini.' };
+    if (!p) return { pesan: T('uno.g37') };
     if (g.pemain[g.giliran] !== p) {
       const kini = g.pemain[g.giliran];
-      return { pesan: `⏳ Bukan giliranmu. Sekarang *${kini.nama}*.`, mentions: [kini.jid] };
+      return { pesan: T('uno.g48', { v: kini.nama }), mentions: [kini.jid] };
     }
 
     const k = this.ambilDariTumpukan(g);
-    if (!k) return { pesan: '😅 Tumpukan kartu habis.' };
+    if (!k) return { pesan: T('uno.g49') };
     p.kartu.push(k);
 
     const cocok = this.cocok(k, g.buang);
@@ -445,10 +451,10 @@ class Uno {
       g.bolehLewat = true;
       return {
         pesan: `🎴 *${p.nama}* ambil 1 kartu.\n\n` +
-          'Kartu yang didapat bisa dipasang — cek DM, lalu *.uno <kode>* atau *.uno lewati*.',
+          T('uno.g50'),
         mentions: [p.jid],
         dmPemain: p,
-        dmTeks: `🎴 *KARTU BARU*\n${label(k)} — *bisa dipasang!*\n\n` +
+        dmTeks: T('uno.g51', { v: label(k) }) +
           this.daftarKartuTangan(p.kartu) +
           '\n\nPasang: *.uno <kode>* · lewati: *.uno lewati*',
       };
@@ -458,28 +464,28 @@ class Uno {
     const kini = g.pemain[g.giliran];
     return {
       pesan: `🎴 *${p.nama}* ambil 1 kartu — nggak cocok, giliran lewat.\n\n` +
-        `Warna sekarang: ${EMOJI[urai(g.buang).warna]} ${WARNA[urai(g.buang).warna]}\n` +
+        T('uno.g46', { v: EMOJI[urai(g.buang).warna], v2: WARNA[urai(g.buang).warna] }) +
         `Giliran: *${kini.nama}* — sisa kartu: ${kini.kartu.length}`,
       mentions: [kini.jid],
       dmPemain: p,
-      dmTeks: `🎴 *KARTU BARU*\n${label(k)} — belum nyambung dengan ${label(g.buang)}.\n\n` +
+      dmTeks: T('uno.g52', { v: label(k), v2: label(g.buang) }) +
         this.daftarKartuTangan(p.kartu),
     };
   }
 
   async lewati(group, sender) {
     const g = this.game(group);
-    if (!g) return { pesan: '❌ Nggak ada game UNO di grup ini.' };
-    if (g.fase !== 'jalan') return { pesan: '❌ Game belum dimulai.' };
+    if (!g) return { pesan: T('uno.g35') };
+    if (g.fase !== 'jalan') return { pesan: T('uno.g47') };
 
     const p = this._tangan(g, sender);
-    if (!p) return { pesan: '❌ Kamu bukan pemain di game ini.' };
+    if (!p) return { pesan: T('uno.g37') };
     if (g.pemain[g.giliran] !== p) {
       const kini = g.pemain[g.giliran];
-      return { pesan: `⏳ Bukan giliranmu. Sekarang *${kini.nama}*.`, mentions: [kini.jid] };
+      return { pesan: T('uno.g48', { v: kini.nama }), mentions: [kini.jid] };
     }
     if (!g.bolehLewat) {
-      return { pesan: '❌ Kamu belum ambil kartu. Kalau nggak ada yang cocok, *.uno ambil* dulu.' };
+      return { pesan: T('uno.g53') };
     }
 
     this._lanjut(g, 1);
@@ -509,7 +515,7 @@ class Uno {
       .map((p, i) => `${i + 1}. ${p.nama} — ${p.kartu.length} kartu`);
 
     await this.kirim(g.group,
-      `🏆 *UNO SELESAI* — ${juara.nama} menang (${alasan})!\n\n` +
+      T('uno.g55', { v: juara.nama, alasan: alasan }) +
       `Sisa kartu:\n${urutan.join('\n')}\n` +
       (baris ? `\n${baris}` : ''),
       { mentions: hadiah.map((h) => h.jid) }
@@ -520,9 +526,9 @@ class Uno {
 
   async batal(group, sender, bolehHentikan = false) {
     const g = this.game(group);
-    if (!g) return { pesan: '❌ Nggak ada game UNO yang jalan.' };
+    if (!g) return { pesan: T('uno.g56') };
     if (!bolehHentikan && digit(sender) !== digit(g.host.pn)) {
-      return { pesan: '❌ Cuma host atau admin grup yang bisa menghentikan game.' };
+      return { pesan: T('uno.g57') };
     }
     g.fase = 'selesai';
     kunci.bukaDb(group, 'uno', this.botId);
@@ -532,20 +538,20 @@ class Uno {
 
   kartuSaya(group, sender) {
     const g = this.game(group);
-    if (!g) return { pesan: '❌ Nggak ada game UNO di grup ini.' };
+    if (!g) return { pesan: T('uno.g35') };
     const p = this._tangan(g, sender);
-    if (!p) return { pesan: '❌ Kamu bukan pemain di game ini.' };
-    if (g.fase === 'lobi') return { pesan: '⏳ Lobi belum dimulai. Kartu dibagikan setelah host ketik *.uno mulai*.' };
+    if (!p) return { pesan: T('uno.g37') };
+    if (g.fase === 'lobi') return { pesan: T('uno.g58') };
     return { pesan: null, dmPemain: p, dmTeks: this.teksKartu(g, p) };
   }
 
   status(group) {
     const g = this.game(group);
-    if (!g) return { pesan: '❌ Nggak ada game UNO di grup ini. Mulai: *.uno buka*' };
+    if (!g) return { pesan: T('uno.g59') };
     if (g.fase === 'lobi') {
       return { pesan: `🎴 *Lobi UNO* (${g.pemain.length}/${MAX_PEMAIN})\n\n` +
         g.pemain.map((p, i) => `${i + 1}. ${p.nama}${p === g.host ? ' 👑' : ''}`).join('\n') +
-        '\n\nHost: *.uno mulai*' };
+        T('uno.g60') };
     }
     const kini = g.pemain[g.giliran];
     return {
@@ -572,7 +578,7 @@ class Uno {
         g.fase = 'selesai';
         kunci.bukaDb(g.group, 'uno', this.botId);
         this.games.delete(g.group);
-        await this.kirim(g.group, '⏰ Lobi UNO ditutup karena 5 menit nggak dimulai. Buka lagi: *.uno buka*');
+        await this.kirim(g.group, T('uno.g61'));
       }
       if (g.fase === 'jalan' && kini > (g.deadline || 0)) {
         const p = g.pemain[g.giliran];
@@ -582,7 +588,7 @@ class Uno {
         const berikut = g.pemain[g.giliran];
         await this.kirim(g.group,
           `⏰ *${p.nama}* kelamaan (2 menit) — otomatis ambil 1 kartu & giliran lewat.\n\n` +
-          `Warna sekarang: ${EMOJI[urai(g.buang).warna]} ${WARNA[urai(g.buang).warna]}\n` +
+          T('uno.g46', { v: EMOJI[urai(g.buang).warna], v2: WARNA[urai(g.buang).warna] }) +
           `Giliran: *${berikut.nama}* — sisa kartu: ${berikut.kartu.length}`,
           { mentions: [berikut.jid] }
         );
@@ -592,4 +598,4 @@ class Uno {
   }
 }
 
-module.exports = { Uno, urai, kode, label, WARNA, EMOJI, MIN_PEMAIN, MAX_PEMAIN };
+module.exports = { Uno, urai, kode, label, WARNA, EMOJI, MIN_PEMAIN, MAX_PEMAIN, setBahasa };
