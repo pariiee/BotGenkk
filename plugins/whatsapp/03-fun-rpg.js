@@ -111,12 +111,12 @@ const SPOT_BAHAN = {
            { n: 'Besi',    w: 30, min: 1, max: 3 },
            { n: 'Emas',    w: 18, min: 1, max: 2 },
            { n: 'Berlian', w: 7,  min: 1, max: 1 } ] },
-  kebon:   { nama: '🌾 Kebon',   biaya: 15, xp: 6,
+  kebon:   { nama: (T) => T('rpg.kebon'),   biaya: 15, xp: 6,
     isi: [ { n: 'Padi',   w: 40, min: 2, max: 6 },
            { n: 'Jagung', w: 35, min: 1, max: 5 },
            { n: 'Cabai',  w: 20, min: 1, max: 3 },
            { n: 'Tebu',   w: 5,  min: 1, max: 2 } ] },
-  tebang:  { nama: '🪓 Tebang',  biaya: 15, xp: 6,
+  tebang:  { nama: (T) => T('rpg.tebang'),  biaya: 15, xp: 6,
     isi: [ { n: 'Kayu',   w: 50, min: 2, max: 7 },
            { n: 'Bambu',  w: 35, min: 1, max: 5 },
            { n: 'Rotan',  w: 15, min: 1, max: 3 } ] },
@@ -125,8 +125,8 @@ const SPOT_COOLDOWN = 15 * 60 * 1000;
 
 // Kejahatan: hadiah gede, tapi ada peluang gagal → hukuman (menit) di penjara.
 const KEJAHATAN = {
-  copet:  { nama: '🥷 *C O P E T*',  biaya: 10, min: 50,   max: 400,  gagal: 0.45, hukuman: 5,  cooldown: 20 * 60 * 1000 },
-  maling: { nama: '🕵️ *M A L I N G*', biaya: 20, min: 200,  max: 1500, gagal: 0.50, hukuman: 10, cooldown: 45 * 60 * 1000 },
+  copet:  { nama: (T) => T('rpg.teks'),  biaya: 10, min: 50,   max: 400,  gagal: 0.45, hukuman: 5,  cooldown: 20 * 60 * 1000 },
+  maling: { nama: (T) => T('rpg.teks_2'), biaya: 20, min: 200,  max: 1500, gagal: 0.50, hukuman: 10, cooldown: 45 * 60 * 1000 },
   rampok: { nama: '🔫 *R A M P O K*', biaya: 35, min: 800,  max: 5000, gagal: 0.55, hukuman: 20, cooldown: 2 * 60 * 60 * 1000 },
 };
 
@@ -155,7 +155,7 @@ const RESEP = [
 ];
 
 // Skill: 4 stat, beli pakai Money. Harga naik tiap level.
-const SKILL_NAMA = { atk: '⚔️ Attack', def: '🛡️ Defense', spd: '💨 Speed', hp: '❤️ Health' };
+const SKILL_NAMA = { atk: (T) => T('rpg.attack'), def: (T) => T('rpg.defense'), spd: () => '💨 Speed', hp: (T) => T('rpg.health') };
 const SKILL_MAKS = 100;
 const biayaSkill = (lv) => 200 * (Number(lv) + 1);
 
@@ -213,12 +213,12 @@ async function pakaiEnergi(botId, jid, member, biaya) {
 }
 
 /** Pesan seragam kalau energi kurang. */
-function pesanEnergiKurang(energi, biaya) {
+function pesanEnergiKurang(energi, biaya, T) {
   const kurang = biaya - energi;
   const menit  = Math.ceil(kurang * ENERGI_REGEN_MENIT);
   return (
-    `😴 *Energi kamu cuma ${energi}/${ENERGI_MAKS}* — butuh *${biaya}*.\n\n` +
-    `Istirahat *${menit} menit* biar pulih ${kurang} poin.`
+    T('rpg.energi_kamu_cuma_butuh', { v1: (energi), v2: (ENERGI_MAKS), v3: (biaya) }) +
+    T('rpg.istirahat_menit_biar_pulih', { v1: (menit), v2: (kurang) })
   );
 }
 
@@ -326,22 +326,22 @@ function kurangiDur(data, slot, kurang) {
 }
 
 /** Teks gear buat profil/inventory. */
-function statGear(member, slot) {
+function statGear(member, slot, T) {
   const lv = gearLevel(member, slot);
-  if (lv < 1) return 'Belum punya';
+  if (lv < 1) return T('rpg.belum_punya');
   const dur  = gearDur(member, slot);
   const it   = gearItem(member, slot);
-  const nama = it ? it.name : (slot === 'weapon' ? 'Senjata' : 'Armor');
-  return dur > 0 ? `${nama} Lv.${lv} (dur ${dur}%)` : `${nama} Lv.${lv} — 💥 RUSAK`;
+  const nama = it ? it.name : (slot === 'weapon' ? T('rpg.senjata') : 'Armor');
+  return dur > 0 ? `${nama} Lv.${lv} (dur ${dur}%)` : T('rpg.lv_rusak', { v1: (nama), v2: (lv) });
 }
 
 /** Baris gear yang baru berubah, buat ditempel ke pesan hasil pertarungan. */
-function barisDur(data, slot, ikon, label) {
+function barisDur(data, slot, ikon, label, T) {
   const g = (data[KEY_GEAR] || {})[slot];
   if (!g) return '';
   return (Number(g.dur) || 0) > 0
     ? `\n${ikon} ${label} Lv.${g.lv} — dur *${g.dur}%*`
-    : `\n💥 *${label} Lv.${g.lv} RUSAK!* Perbaiki: \`.repair\``;
+    : T('rpg.lv_rusak_perbaiki_repair', { v1: (label), v2: (g.lv) });
 }
 
 // ─── Inventory item (disimpan di hewan_json, schema sengaja ga diubah) ───────
@@ -398,11 +398,11 @@ function sisaPenjara(member) {
   return Math.max(0, bebas - Date.now());
 }
 
-function pesanPenjara(ms, p) {
+function pesanPenjara(ms, p, T) {
   const m = Math.floor(ms / 60000);
   const d = Math.floor((ms % 60000) / 1000);
-  return `🚔 *Kamu sedang di penjara!*\n\nBebas dalam *${m}m ${d}d*.\n\n` +
-    `Mau keluar sekarang? Bayar tebusan: *${p}bebaskan*`;
+  return T('rpg.kamu_sedang_di_penjara', { v1: (m), v2: (d) }) +
+    T('rpg.mau_keluar_sekarang_bayar', { v1: (p) });
 }
 
 /** Sisa cooldown command baru (disimpan di hewan_json.cd). */
@@ -645,6 +645,7 @@ async function applyXpGain(botId, jid, amount, extraFields = {}) {
 // ─── Helper: satu handler buat 3 spot bahan (tambang/kebon/tebang) ───────────
 // Bedanya cuma tabel SPOT_BAHAN — jadi nggak perlu 3 case yang isinya kembar.
 async function galiBahan(ctx, kunci) {
+  const T = typeof ctx.t === 'function' ? ctx.t : (k, v) => k;
   const { reply, botData, sender, pushName } = ctx;
   const p      = botData.prefix;
   const spot   = SPOT_BAHAN[kunci];
@@ -655,12 +656,12 @@ async function galiBahan(ctx, kunci) {
   if (sisaCd > 0) {
     const m = Math.floor(sisaCd / 60000);
     const d = Math.floor((sisaCd % 60000) / 1000);
-    await reply(`${spot.nama} masih sepi. Balik lagi dalam *${m}m ${d}d*.`);
+    await reply(T('rpg.masih_sepi_balik_lagi', { v1: (spot.nama(T)), v2: (m), v3: (d) }));
     return true;
   }
 
   const cukup = await pakaiEnergi(botId, sender, member, spot.biaya);
-  if (!cukup.ok) { await reply(pesanEnergiKurang(cukup.energi, spot.biaya)); return true; }
+  if (!cukup.ok) { await reply(pesanEnergiKurang(cukup.energi, spot.biaya, T)); return true; }
 
   // 1–3 kali roll dari tabel berbobot
   const dapat = {};
@@ -681,11 +682,11 @@ async function galiBahan(ctx, kunci) {
   const { xp, level } = calcXpLevel(member.xp, member.level || 1, xpGet);
   await updateMember(botId, sender, { xp, level, hewan_json: JSON.stringify(data) });
 
-  let txt = `${spot.nama} — *HASIL*\n\n` +
+  let txt = T('rpg.hasil', { v1: (spot.nama(T)) }) +
     Object.entries(dapat).map(([n, j]) => `• ${n} ×${j}`).join('\n') +
     `\n\n✨ XP: *+${xpGet}*`;
-  if (level > (member.level || 1)) txt += `\n\n🎉 *LEVEL UP!* Level *${level}* (${getRankByLevel(level)})`;
-  txt += `\n⚡ Energi sisa: *${cukup.energi}*`;
+  if (level > (member.level || 1)) txt += T('rpg.level_up_level', { v1: (level), v2: (getRankByLevel(level)) });
+  txt += T('rpg.energi_sisa', { v1: (cukup.energi) });
   await reply(txt);
   return true;
 }
@@ -772,6 +773,7 @@ function formatNomor(digits) {
 
 module.exports = async function funRpgHandler(ctx) {
   const { command, args, reply, client, jid, sender, pushName, botData, isGroup, isCmd, body, msg, mentioned } = ctx;
+  const T = typeof ctx.t === 'function' ? ctx.t : (k, v) => k;
   const p = botData.prefix;
 
   // ── Dungeon gass listener (non-command) ──────────────────────────────────
@@ -789,7 +791,7 @@ module.exports = async function funRpgHandler(ctx) {
         // Kirim pesan mulai
         const playerMentions = players.map(p => `@${resolveMentionNum(p)}`).join(', ');
         await client.message.send(jid,
-          `⚔️ *DUNGEON DIMULAI!*\n\n🏰 Room: *${room.name}*\nPlayer: ${playerMentions}\n\nSedang berperang di dungeon...`,
+          T('rpg.dungeon_dimulai_room_nplayer', { v1: (room.name), v2: (playerMentions) }),
           { mentions: players }
         );
 
@@ -835,11 +837,11 @@ module.exports = async function funRpgHandler(ctx) {
             dungeonRooms.delete(room.id);
 
             const resultTxt = menang
-              ? `🏆 *MENANG!* Berhasil mengalahkan *${monster.nama}*!\n\n💰 Reward : *+${formatNum(rewardKoin)}* per player\n✨ XP     : *+${rewardXp} XP* per player`
-              : `💀 *KALAH!* *${monster.nama}* terlalu kuat!\n\n✨ XP     : *+${rewardXp} XP* (hiburan) per player`;
+              ? T('rpg.menang_berhasil_mengalahkan_reward', { v1: (monster.nama), v2: (formatNum(rewardKoin)), v3: (rewardXp) })
+              : T('rpg.kalah_terlalu_kuat_xp', { v1: (monster.nama), v2: (rewardXp) });
 
             await client.message.send(jid,
-              `⚔️ *HASIL DUNGEON — ${room.name}*\n\n👹 Monster: *${monster.nama}* (HP: ${monster.hp})\n\n${resultTxt}\n\nPlayer: ${playerMentions}`,
+              T('rpg.hasil_dungeon_monster_hp', { v1: (room.name), v2: (monster.nama), v3: (monster.hp), v4: (resultTxt), v5: (playerMentions) }),
               { mentions: players }
             );
           } catch {}
@@ -862,7 +864,7 @@ module.exports = async function funRpgHandler(ctx) {
         } else {
           const idx = moveNum - 1;
           if (room.board[idx] !== '⬜') {
-            await reply('❌ Kotak itu sudah diisi! Pilih kotak lain.');
+            await reply(T('rpg.kotak_itu_sudah_diisi'));
           } else {
             const symbol = room.p1 === sender ? '❌' : '⭕';
             room.board[idx] = symbol;
@@ -874,14 +876,14 @@ module.exports = async function funRpgHandler(ctx) {
               const m2 = resolveMentionNum(room.p2);
               if (winner === 'draw') {
                 await client.message.send(jid,
-                  `❌⭕ *TICTACTOE — HASIL*\n\n${renderTTTBoard(room.board)}\n\n🤝 *SERI!* Permainan berakhir imbang!`,
+                  T('rpg.tictactoe_hasil_seri_permainan', { v1: (renderTTTBoard(room.board)) }),
                   { mentions: [room.p1, room.p2] }
                 );
               } else {
                 const winnerJid  = winner === '❌' ? room.p1 : room.p2;
                 const winnerMention = resolveMentionNum(winnerJid);
                 await client.message.send(jid,
-                  `❌⭕ *TICTACTOE — HASIL*\n\n${renderTTTBoard(room.board)}\n\n🏆 *@${winnerMention} MENANG!* Selamat!`,
+                  T('rpg.tictactoe_hasil_menang_selamat', { v1: (renderTTTBoard(room.board)), v2: (winnerMention) }),
                   { mentions: [room.p1, room.p2] }
                 );
               }
@@ -891,7 +893,7 @@ module.exports = async function funRpgHandler(ctx) {
               const nextSymbol = room.p1 === nextTurn ? '❌' : '⭕';
               const nextMention = resolveMentionNum(nextTurn);
               await client.message.send(jid,
-                `❌⭕ *TICTACTOE*\n\n${renderTTTBoard(room.board)}\n\nGiliran: @${nextMention} (${nextSymbol})`,
+                T('rpg.tictactoe_ngiliran', { v1: (renderTTTBoard(room.board)), v2: (nextMention), v3: (nextSymbol) }),
                 { mentions: [nextTurn] }
               );
             }
@@ -917,10 +919,10 @@ module.exports = async function funRpgHandler(ctx) {
         const isP1 = room.p === sender;
         if (isP1 && !room.pilih) {
           room.pilih = bodyLower;
-          await reply(`✅ Pilihanmu *${bodyLower}* ${EMOJI_MAP[bodyLower]} sudah dicatat! Menunggu lawan...`);
+          await reply(T('rpg.pilihanmu_sudah_dicatat_menunggu', { v1: (bodyLower), v2: (EMOJI_MAP[bodyLower]) }));
         } else if (!isP1 && !room.pilih2) {
           room.pilih2 = bodyLower;
-          await reply(`✅ Pilihanmu *${bodyLower}* ${EMOJI_MAP[bodyLower]} sudah dicatat! Menunggu lawan...`);
+          await reply(T('rpg.pilihanmu_sudah_dicatat_menunggu', { v1: (bodyLower), v2: (EMOJI_MAP[bodyLower]) }));
         }
 
         // Kalau keduanya sudah pilih, tentukan pemenang
@@ -930,16 +932,16 @@ module.exports = async function funRpgHandler(ctx) {
 
           const m1 = resolveMentionNum(room.p);
           const m2 = resolveMentionNum(room.p2);
-          let resultTxt = `✊✌️✋ *HASIL SUIT*\n\n`;
+          let resultTxt = T('rpg.hasil_suit');
           resultTxt += `@${m1} ${EMOJI_MAP[room.pilih]} ${room.pilih}\n`;
           resultTxt += `@${m2} ${EMOJI_MAP[room.pilih2]} ${room.pilih2}\n\n`;
 
           if (room.pilih === room.pilih2) {
-            resultTxt += `🤝 *SERI!* Tidak ada yang menang.`;
+            resultTxt += T('rpg.seri_tidak_ada_yang');
           } else if (SUIT_WIN_MAP2[room.pilih] === room.pilih2) {
-            resultTxt += `🏆 @${m1} *MENANG!*`;
+            resultTxt += T('rpg.menang', { v1: (m1) });
           } else {
-            resultTxt += `🏆 @${m2} *MENANG!*`;
+            resultTxt += T('rpg.menang', { v1: (m2) });
           }
 
           await client.message.send(jid, resultTxt,
@@ -967,22 +969,22 @@ module.exports = async function funRpgHandler(ctx) {
           const newMoney = (Number(member.money) || 0) + penjahat.reward;
           await updateMember(botId, sender, { money: newMoney, last_koboy: now });
           await reply(
-            `🤠 *KOBOY — TEMBAKAN TEPAT!*\n\n` +
-            `🎯 Kamu menembak ke *${bodyLower}* — BENAR!\n` +
-            `${penjahat.emoji} *${penjahat.nama}* berhasil ditangkap!\n\n` +
+            T('rpg.koboy_tembakan_tepat') +
+            T('rpg.kamu_menembak_ke_benar', { v1: (bodyLower) }) +
+            T('rpg.berhasil_ditangkap', { v1: (penjahat.emoji), v2: (penjahat.nama) }) +
             `💰 Reward: *+${formatNum(penjahat.reward)}*\n` +
             `Total: *${formatNum(newMoney)}*\n\n` +
-            `_Koboy kembali patroli dalam 3 jam_`
+            T('rpg.koboy_kembali_patroli_dalam')
           );
         } else {
           // Tembakan meleset — tidak dapat reward, cooldown tetap jalan
           const member = await getOrCreateMember(botId, sender, pushName);
           await updateMember(botId, sender, { last_koboy: now });
           await reply(
-            `🤠 *KOBOY — MELESET!*\n\n` +
-            `💨 Kamu menembak ke *${bodyLower}* — SALAH!\n` +
-            `${penjahat.emoji} *${penjahat.nama}* berhasil kabur!\n\n` +
-            `_Tidak ada reward. Koboy kembali patroli dalam 3 jam_`
+            T('rpg.koboy_meleset') +
+            T('rpg.kamu_menembak_ke_salah', { v1: (bodyLower) }) +
+            T('rpg.berhasil_kabur', { v1: (penjahat.emoji), v2: (penjahat.nama) }) +
+            T('rpg.tidak_ada_reward_koboy')
           );
         }
         return true;
@@ -1005,26 +1007,26 @@ module.exports = async function funRpgHandler(ctx) {
           const newMoney = (Number(member.money) || 0) + koinGet;
           await updateMember(botId, sender, { money: newMoney, last_airdrop: now });
           await reply(
-            `📦 *AIRDROP — TEPAT!*\n\n` +
-            `🎯 Angka rahasia: *${angka}* — kamu benar!\n\n` +
+            T('rpg.airdrop_tepat') +
+            T('rpg.angka_rahasia_kamu_benar', { v1: (angka) }) +
             `💰 Reward: *+${formatNum(koinGet)}*\n` +
             `Total: *${formatNum(newMoney)}*\n\n` +
-            `_Airdrop berikutnya dalam 2 jam_`
+            T('rpg.airdrop_berikutnya_dalam_jam')
           );
         } else {
           // Salah — reward kecil hiburan
           const koinGet  = Math.floor(Math.random() * 51) + 10; // 10–60
           const newMoney = (Number(member.money) || 0) + koinGet;
           const selisih  = Math.abs(angkaInput - angka);
-          const hint     = selisih <= 2 ? '🔥 Hampir!' : selisih <= 4 ? '😅 Lumayan dekat' : '❄️ Jauh sekali';
+          const hint     = selisih <= 2 ? T('rpg.hampir') : selisih <= 4 ? T('rpg.lumayan_dekat') : T('rpg.jauh_sekali');
           await updateMember(botId, sender, { money: newMoney, last_airdrop: now });
           await reply(
-            `📦 *AIRDROP — SALAH!*\n\n` +
-            `Kamu tebak *${angkaInput}*, angka rahasia: *${angka}*\n` +
+            T('rpg.airdrop_salah') +
+            T('rpg.kamu_tebak_angka_rahasia', { v1: (angkaInput), v2: (angka) }) +
             `${hint}\n\n` +
             `💰 Hiburan: *+${formatNum(koinGet)}*\n` +
             `Total: *${formatNum(newMoney)}*\n\n` +
-            `_Airdrop berikutnya dalam 2 jam_`
+            T('rpg.airdrop_berikutnya_dalam_jam')
           );
         }
         return true;
@@ -1040,7 +1042,7 @@ module.exports = async function funRpgHandler(ctx) {
     try {
       const mJail = await getOrCreateMember(botData.id, sender, pushName);
       const sisa  = sisaPenjara(mJail);
-      if (sisa > 0) { await reply(pesanPenjara(sisa, p)); return true; }
+      if (sisa > 0) { await reply(pesanPenjara(sisa, p, T)); return true; }
     } catch { /* DB lagi rewel → biarin handler-nya yang ngeluh */ }
   }
 
@@ -1055,27 +1057,27 @@ module.exports = async function funRpgHandler(ctx) {
           const num = m.phoneNumber || m.jid || '';
           return !num.includes(sender.split('@')[0]);
         });
-        if (others.length === 0) { await reply('Tidak ada member lain di grup'); return true; }
+        if (others.length === 0) { await reply(T('rpg.tidak_ada_member_lain')); return true; }
         const partnerP  = others[Math.floor(Math.random() * others.length)];
         const partnerJid = partnerP.phoneNumber || partnerP.jid;
         const compat    = Math.floor(Math.random() * 51) + 50;
-        const emoji     = compat >= 90 ? '🔥 Pasangan sempurna!' : compat >= 70 ? '😊 Cocok banget!' : '🙈 Lumayan cocok~';
+        const emoji     = compat >= 90 ? T('rpg.pasangan_sempurna') : compat >= 70 ? T('rpg.cocok_banget') : T('rpg.lumayan_cocok');
         await client.message.send(jid,
-          `💕 *Jodoh Hari Ini*\n\n@${resolveMentionNum(sender)} ❤️ @${resolveMentionNum(partnerJid)}\n\nKompatibilitas: *${compat}%*\n\n${emoji}`,
+          T('rpg.jodoh_hari_ini_nkompatibilitas', { v1: (resolveMentionNum(sender)), v2: (resolveMentionNum(partnerJid)), v3: (compat), v4: (emoji) }),
           { mentions: [sender, partnerJid] }
         );
-      } catch (e) { await reply(`Gagal mencari jodoh: ${rapikanError(e)}`); }
+      } catch (e) { await reply(T('rpg.gagal_mencari_jodoh', { v1: (rapikanError(e)) })); }
       return true;
     }
 
     // ── tembak ────────────────────────────────────────────────────────────
     case 'tembak': {
       const mentioned = getMentioned(ctx);
-      if (!mentioned[0]) { await reply(`Penggunaan: ${p}tembak @target`); return true; }
+      if (!mentioned[0]) { await reply(T('rpg.penggunaan_tembak_target', { v1: (p) })); return true; }
       const target = mentioned[0];
       tembakStore.set(sender, target);
       await client.message.send(jid,
-        `🎯 *${pushName}* menembak hati @${resolveMentionNum(target)}!\n\nApa kamu mau menerima? Ketik ${p}terima atau ${p}tolak`,
+        T('rpg.menembak_hati_napa_kamu', { v1: (pushName), v2: (resolveMentionNum(target)), v3: (p), v4: (p) }),
         { mentions: [target] }
       );
       return true;
@@ -1084,10 +1086,10 @@ module.exports = async function funRpgHandler(ctx) {
     // ── terima ────────────────────────────────────────────────────────────
     case 'terima': {
       const shooter = [...tembakStore.entries()].find(([, t]) => t === sender)?.[0];
-      if (!shooter) { await reply('Tidak ada yang menembak kamu'); return true; }
+      if (!shooter) { await reply(T('rpg.tidak_ada_yang_menembak')); return true; }
       tembakStore.delete(shooter);
       await client.message.send(jid,
-        `💘 *${pushName}* menerima tembakan dari @${resolveMentionNum(shooter)}!\n\nSelamat, kalian resmi jadian! 🎉`,
+        T('rpg.menerima_tembakan_dari_nselamat', { v1: (pushName), v2: (resolveMentionNum(shooter)) }),
         { mentions: [shooter, sender] }
       );
       return true;
@@ -1096,10 +1098,10 @@ module.exports = async function funRpgHandler(ctx) {
     // ── tolak ─────────────────────────────────────────────────────────────
     case 'tolak': {
       const shooter = [...tembakStore.entries()].find(([, t]) => t === sender)?.[0];
-      if (!shooter) { await reply('Tidak ada yang menembak kamu'); return true; }
+      if (!shooter) { await reply(T('rpg.tidak_ada_yang_menembak')); return true; }
       tembakStore.delete(shooter);
       await client.message.send(jid,
-        `💔 *${pushName}* menolak tembakan dari @${resolveMentionNum(shooter)}.\n\nMaaf ya... 😢`,
+        T('rpg.menolak_tembakan_dari_nmaaf', { v1: (pushName), v2: (resolveMentionNum(shooter)) }),
         { mentions: [shooter, sender] }
       );
       return true;
@@ -1109,10 +1111,10 @@ module.exports = async function funRpgHandler(ctx) {
     case 'confess': {
       const mentioned = getMentioned(ctx);
       const msg       = args.filter(a => !a.startsWith('@')).join(' ');
-      if (!mentioned[0] || !msg) { await reply(`Penggunaan: ${p}confess @target <pesan>`); return true; }
+      if (!mentioned[0] || !msg) { await reply(T('rpg.penggunaan_confess_target_pesan', { v1: (p) })); return true; }
       const target = mentioned[0];
       await client.message.send(jid,
-        `💌 *Confess Anonim*\n\nUntuk @${resolveMentionNum(target)}:\n\n"${msg}"`,
+        T('rpg.confess_anonim_nuntuk', { v1: (resolveMentionNum(target)), v2: (msg) }),
         { mentions: [target] }
       );
       return true;
@@ -1120,11 +1122,11 @@ module.exports = async function funRpgHandler(ctx) {
 
     // ── kapan ─────────────────────────────────────────────────────────────
     case 'kapan': {
-      const things  = ['nikah', 'wisuda', 'dapat kerja', 'beli rumah', 'dapat jodoh', 'sukses'];
-      const answers = ['Minggu depan InsyaAllah', 'Bulan depan', 'Tahun ini', '3 tahun lagi', 'Segera', 'Rahasia Allah'];
+      const things  = ['nikah', 'wisuda', T('rpg.dapat_kerja'), T('rpg.beli_rumah'), T('rpg.dapat_jodoh'), 'sukses'];
+      const answers = ['Minggu depan InsyaAllah', 'Bulan depan', T('rpg.tahun_ini'), T('rpg.tahun_lagi'), 'Segera', T('rpg.rahasia_allah')];
       const thing   = args.join(' ') || things[Math.floor(Math.random() * things.length)];
       const ans     = answers[Math.floor(Math.random() * answers.length)];
-      await reply(`🔮 *Kapan ${thing}?*\n\nJawaban: *${ans}*`);
+      await reply(T('rpg.kapan_njawaban', { v1: (thing), v2: (ans) }));
       return true;
     }
 
@@ -1134,36 +1136,36 @@ module.exports = async function funRpgHandler(ctx) {
 
     case 'mulaigiveaway': {
       if (!isGroup) { await reply(mess.OnlyGroup); return true; }
-      if (giveawayStore.has(jid)) { await reply('Sudah ada giveaway aktif'); return true; }
+      if (giveawayStore.has(jid)) { await reply(T('rpg.sudah_ada_giveaway_aktif')); return true; }
       const [prize, ...titleParts] = args;
-      const title = titleParts.join(' ') || 'Hadiah Spesial';
-      if (!prize) { await reply(`Penggunaan: ${p}mulaigiveaway <hadiah> <judul>`); return true; }
+      const title = titleParts.join(' ') || T('rpg.hadiah_spesial');
+      if (!prize) { await reply(T('rpg.penggunaan_mulaigiveaway_hadiah_judul', { v1: (p) })); return true; }
       giveawayStore.set(jid, { title, prize, host: sender, participants: new Set() });
       await client.message.send(jid,
-        `🎁 *GIVEAWAY DIMULAI!*\n\nJudul  : ${title}\nHadiah : ${prize}\nHost   : @${resolveMentionNum(sender)}\n\nKetik ${p}ikut untuk ikutan!`,
+        T('rpg.giveaway_dimulai_njudul_nhadiah', { v1: (title), v2: (prize), v3: (resolveMentionNum(sender)), v4: (p) }),
         { mentions: [sender] }
       );
       return true;
     }
 
     case 'ikut': {
-      if (!giveawayStore.has(jid)) { await reply(`Belum ada giveaway aktif. Tunggu admin ketik ${p}mulaigiveaway`); return true; }
+      if (!giveawayStore.has(jid)) { await reply(T('rpg.belum_ada_giveaway_aktif', { v1: (p) })); return true; }
       const gw = giveawayStore.get(jid);
-      if (gw.participants.has(sender)) { await reply('Kamu sudah terdaftar!'); return true; }
+      if (gw.participants.has(sender)) { await reply(T('rpg.kamu_sudah_terdaftar')); return true; }
       gw.participants.add(sender);
-      await reply(`✅ *${pushName}* berhasil ikut giveaway!\nTotal peserta: ${gw.participants.size}`);
+      await reply(T('rpg.berhasil_ikut_giveaway_ntotal', { v1: (pushName), v2: (gw.participants.size) }));
       return true;
     }
 
     case 'rollgiveaway': {
       const gw = giveawayStore.get(jid);
-      if (!gw) { await reply('Tidak ada giveaway aktif'); return true; }
+      if (!gw) { await reply(T('rpg.tidak_ada_giveaway_aktif')); return true; }
       const participants = [...gw.participants];
-      if (participants.length === 0) { await reply('Tidak ada peserta giveaway'); return true; }
+      if (participants.length === 0) { await reply(T('rpg.tidak_ada_peserta_giveaway')); return true; }
       const winner = participants[Math.floor(Math.random() * participants.length)];
       gw.winner = winner;
       await client.message.send(jid,
-        `🎊 *PEMENANG GIVEAWAY*\n\nJudul  : ${gw.title}\nHadiah : ${gw.prize}\n\n🏆 Pemenang: @${resolveMentionNum(winner)}\n\nSelamat! Hubungi host untuk klaim hadiah.`,
+        T('rpg.pemenang_giveaway_njudul_nhadiah', { v1: (gw.title), v2: (gw.prize), v3: (resolveMentionNum(winner)) }),
         { mentions: [winner, gw.host] }
       );
       return true;
@@ -1171,27 +1173,27 @@ module.exports = async function funRpgHandler(ctx) {
 
     case 'cekgiveaway': {
       const gw = giveawayStore.get(jid);
-      if (!gw) { await reply('Tidak ada giveaway aktif'); return true; }
+      if (!gw) { await reply(T('rpg.tidak_ada_giveaway_aktif')); return true; }
       await reply(
-        `🎁 *Info Giveaway*\n\nJudul    : ${gw.title}\nHadiah   : ${gw.prize}\nPeserta  : ${gw.participants.size}\nPemenang : ${gw.winner ? `@${resolveMentionNum(gw.winner)}` : 'Belum diroll'}`
+        T('rpg.info_giveaway_njudul_nhadiah', { v1: (gw.title), v2: (gw.prize), v3: (gw.participants.size), v4: (gw.winner ? `@${resolveMentionNum(gw.winner)}` : 'Belum diroll') })
       );
       return true;
     }
 
     case 'cekmenang': {
       const gw = giveawayStore.get(jid);
-      if (!gw || !gw.winner) { await reply('Belum ada pemenang'); return true; }
+      if (!gw || !gw.winner) { await reply(T('rpg.belum_ada_pemenang')); return true; }
       await client.message.send(jid,
-        `🏆 Pemenang giveaway *${gw.title}* adalah @${resolveMentionNum(gw.winner)}`,
+        T('rpg.pemenang_giveaway_adalah', { v1: (gw.title), v2: (resolveMentionNum(gw.winner)) }),
         { mentions: [gw.winner] }
       );
       return true;
     }
 
     case 'hapusgiveaway': {
-      if (!giveawayStore.has(jid)) { await reply('Tidak ada giveaway aktif'); return true; }
+      if (!giveawayStore.has(jid)) { await reply(T('rpg.tidak_ada_giveaway_aktif')); return true; }
       giveawayStore.delete(jid);
-      await reply('🗑️ Giveaway dihapus');
+      await reply(T('rpg.giveaway_dihapus'));
       return true;
     }
 
@@ -1227,7 +1229,7 @@ module.exports = async function funRpgHandler(ctx) {
           if (pnKontak) targetPn = pnKontak;
         }
         if (!isUserJid(targetPn)) {
-          await reply('❌ User tidak valid.');
+          await reply(T('rpg.user_tidak_valid'));
           return true;
         }
         target = targetPn;
@@ -1240,7 +1242,7 @@ module.exports = async function funRpgHandler(ctx) {
         // Kalau yang di-reply/di-tag adalah bot-nya sendiri → bukan member
         const botPhone = (botData.bot_number || '').replace(/\D/g, '');
         if (!isSelf && target.split('@')[0].split(':')[0] === botPhone) {
-          await reply('Itu akun bot-nya sendiri 😄 bukan member.\nReply/tag *orang* buat liat profil mereka.');
+          await reply(T('rpg.itu_akun_bot_nya'));
           return true;
         }
         let m;
@@ -1253,8 +1255,8 @@ module.exports = async function funRpgHandler(ctx) {
         // balik `undefined` dari getOrCreateMember.
         if (!m) {
           await reply(isSelf
-            ? 'Profil lu belum kebaca nih — coba ketik command lain dulu, terus ulang *.me*.'
-            : `User ${adaNomor ? '@' + resolveMentionNum(target) : 'itu'} belum terdaftar.\n_Orangnya belum pernah chat bot — suruh dia ketik command apa aja dulu._`);
+            ? T('rpg.profil_lu_belum_kebaca')
+            : T('rpg.user_belum_terdaftar_orangnya', { v1: (adaNomor ? '@' + resolveMentionNum(target) : 'itu') }));
           return true;
         }
         // Auto-repair: kalau XP numpuk > threshold (bug lama gacha), langsung
@@ -1272,7 +1274,7 @@ module.exports = async function funRpgHandler(ctx) {
           m.xp = xp; m.level = level;
         }
         const phone   = target.split('@')[0].split(':')[0];
-        const numFmt  = adaNomor ? formatNomor(phone) : 'tersembunyi (WhatsApp)';
+        const numFmt  = adaNomor ? formatNomor(phone) : T('rpg.tersembunyi_whatsapp');
         // Username resmi: pakai yang dikirim WhatsApp di pesan ini, lalu tabel
         // identitas, lalu store kontak, terakhir tanya server (maks 3 detik).
         const jidCari  = adaNomor ? target : (lidAsli || target);
@@ -1299,27 +1301,27 @@ module.exports = async function funRpgHandler(ctx) {
           `┌─⊷ PROFILE${isSelf ? '' : ` — ${m.name || 'member'}`}\n` +
           `┃👤 • Name: ${m.name || (isSelf ? pushName : 'member')}\n` +
           `┃📞 • Number: ${numFmt}\n` +
-          (username ? `┃🏷️ • Username: @${username}\n` : '') +
+          (username ? T('rpg.username', { v1: (username) }) : '') +
           (adaNomor ? `┃🔗 • Link: https://wa.me/${phone}\n` : `┃🆔 • ID WA: ${phone}\n`) +
           `└──────────────\n\n` +
           `┌─⊷ RPG INFO\n` +
-          `┃📊 • Level: ${m.level}\n` +
+          T('rpg.level', { v1: (m.level) }) +
           `┃🔰 • Rank: ${rank}\n` +
           `┃✨ • XP: ${formatNum(m.xp)} / ${formatNum(xpNeeded)}\n` +
           `┃💰 • Money: ${formatNum(m.money)}\n` +
           `┃💎 • Limit: ${m.lim}\n` +
           `└──────────────\n\n` +
           `┌─⊷ STAT & GEAR\n` +
-          `┃❤️ • Health: ${Number(m.healt) || 0}/100\n` +
+          T('rpg.health_100', { v1: (Number(m.healt) || 0) }) +
           `┃⚡ • Energi: ${barEnergi(energiSekarang(m))}\n` +
-          `┃🗡️ • Senjata: ${statGear(m, 'weapon')}\n` +
-          `┃🛡️ • Armor: ${statGear(m, 'armor')}\n` +
+          T('rpg.senjata_2', { v1: (statGear(m, 'weapon', T)) }) +
+          T('rpg.armor', { v1: (statGear(m, 'armor', T)) }) +
           `┃🏦 • Bank: ${formatNum(m.bank_money || 0)}\n` +
-          `┃💼 • Kerja: ${m.job ? `${m.job} (${Number(m.jobexp) || 0}%)` : 'Belum melamar'}\n` +
+          T('rpg.kerja', { v1: (m.job ? `${m.job} (${Number(m.jobexp) || 0}%)` : 'Belum melamar') }) +
           (() => { const s = bacaSkill(m); return (s.atk + s.def + s.hp) > 0
-            ? `┃⚡ • Skill: atk ${s.atk} · def ${s.def} · hp ${s.hp}\n` : ''; })() +
+            ? T('rpg.skill_atk_def_hp', { v1: (s.atk), v2: (s.def), v3: (s.hp) }) : ''; })() +
           (sisaPenjara(m) > 0
-            ? `┃⛓️ • Penjara: ${Math.ceil(sisaPenjara(m) / 60000)} menit lagi\n` : '') +
+            ? T('rpg.penjara_menit_lagi', { v1: (Math.ceil(sisaPenjara(m) / 60000)) }) : '') +
           `└──────────────\n\n` +
           `┌─⊷ STATUS\n` +
           `┃📌 • Registered: ${m.registered ? 'Yes' : 'No'}\n` +
@@ -1334,7 +1336,7 @@ module.exports = async function funRpgHandler(ctx) {
           await client.message.send(jid, txt, { mentions: [mentionJid] });
         }
       } catch (e) {
-        await reply(`Gagal load profil: ${rapikanError(e)}`);
+        await reply(T('rpg.gagal_load_profil', { v1: (rapikanError(e)) }));
       }
       return true;
     }
@@ -1348,21 +1350,21 @@ module.exports = async function funRpgHandler(ctx) {
         const m    = await getOrCreateMember(botData.id, sender, pushName);
         const rank = getRankByLevel(Number(m.level));
         await reply(
-          `⚔️ *Profil RPG*\n\n` +
-          `Nama   : ${pushName}\n` +
-          `Level  : ${m.level} (${rank})\n` +
+          T('rpg.profil_rpg') +
+          T('rpg.nama', { v1: (pushName) }) +
+          T('rpg.level_2', { v1: (m.level), v2: (rank) }) +
           `XP     : ${formatNum(m.xp)}/${formatNum(xpForLevel(Number(m.level)))}\n` +
           `Money  : ${formatNum(m.money)} 🪙\n` +
           `Limit  : ${m.lim}\n` +
           `─── STAT ───\n` +
-          `❤️ Health : ${Number(m.healt) || 0}/100\n` +
+          T('rpg.health_100_2', { v1: (Number(m.healt) || 0) }) +
           `⚡ Energi : ${barEnergi(energiSekarang(m))}\n` +
-          `🗡️ Senjata : ${statGear(m, 'weapon')}\n` +
-          `🛡️ Armor  : ${statGear(m, 'armor')}\n` +
+          T('rpg.senjata_3', { v1: (statGear(m, 'weapon', T)) }) +
+          T('rpg.armor_2', { v1: (statGear(m, 'armor', T)) }) +
           `🏦 Bank   : ${formatNum(m.bank_money || 0)}\n` +
-          `💼 Kerja  : ${m.job ? `${m.job} (${Number(m.jobexp) || 0}%)` : 'Belum melamar'}`
+          T('rpg.kerja_2', { v1: (m.job ? `${m.job} (${Number(m.jobexp) || 0}%)` : 'Belum melamar') })
         );
-      } catch (e) { await reply(`Gagal: ${rapikanError(e)}`); }
+      } catch (e) { await reply(T('rpg.gagal', { v1: (rapikanError(e)) })); }
       return true;
     }
 
@@ -1371,13 +1373,13 @@ module.exports = async function funRpgHandler(ctx) {
       try {
         const botId = botData.id;
         const m = await getOrCreateMember(botId, sender, pushName);
-        if (!m) { await reply('❌ User tidak valid.'); return true; }
+        if (!m) { await reply(T('rpg.user_tidak_valid')); return true; }
 
         // Cek ramah di JS dulu: kalau masih cooldown, tidak perlu hit DB lagi.
         const sisaCd = cdRemain(m.last_claim, DAILY_COOLDOWN);
         if (sisaCd > 0) {
           const remaining = Math.ceil(sisaCd / 3600000);
-          await reply(`⏳ Kamu sudah klaim hari ini. Coba lagi dalam *${remaining} jam*`);
+          await reply(T('rpg.kamu_sudah_klaim_hari', { v1: (remaining) }));
           return true;
         }
 
@@ -1395,20 +1397,20 @@ module.exports = async function funRpgHandler(ctx) {
         const dapat = await klaimBerkala(botId, sender, 'last_claim', DAILY_COOLDOWN,
           { money: total, ...(isPrem ? { lim: 50 } : {}) });
         if (!dapat) {
-          await reply(`⏳ Kamu sudah klaim hari ini. Coba lagi besok.`);
+          await reply(T('rpg.kamu_sudah_klaim_hari_2'));
           return true;
         }
 
         const sesudah = await findMember(botId, sender);
         const premTag = isPrem ? '\n⭐ *Bonus Premium aktif!*' : '';
         await reply(
-          `🎁 *Daily Claim*${premTag}\n\n` +
+          T('rpg.daily_claim', { v1: (premTag) }) +
           `+${base} base\n` +
           `+${bonus} bonus\n` +
           (isPrem ? `+50 limit\n` : '') +
           `\nTotal: ${formatNum(sesudah?.money ?? total)} 🪙\nLimit: ${sesudah?.lim ?? '-'}`
         );
-      } catch (e) { await reply(`Gagal: ${rapikanError(e)}`); }
+      } catch (e) { await reply(T('rpg.gagal', { v1: (rapikanError(e)) })); }
       return true;
     }
 
@@ -1418,9 +1420,9 @@ module.exports = async function funRpgHandler(ctx) {
         `${item.lv ? ` _(gear Lv.${item.lv})_` : ''}` +
         `${item.kelas ? ` _(kelas: ${item.kelas})_` : ''}`;
       const grup = [
-        ['⚔️ SENJATA — fighter: pedang · sihir: tongkat · support/heal: buku', i => i.type === 'weapon'],
-        ['🛡️ ARMOR & JUBAH', i => i.type === 'armor'],
-        ['🧪 RAMUAN & SIHIR', i => i.type === 'potion' || i.type === 'magic'],
+        [T('rpg.senjata_fighter_pedang_sihir'), i => i.type === 'weapon'],
+        [T('rpg.armor_jubah'), i => i.type === 'armor'],
+        [T('rpg.ramuan_sihir'), i => i.type === 'potion' || i.type === 'magic'],
         ['🥤 MINUMAN ENERGI', i => i.type === 'drink'],
         ['🔑 LAINNYA', i => i.type === 'special'],
       ];
@@ -1433,10 +1435,10 @@ module.exports = async function funRpgHandler(ctx) {
         .join('\n\n');
       await reply(
         `🏪 *Toko RPG*\n\n${list}\n\n` +
-        `🛒 Beli : ${p}buy <nomor>  _(harga beli)_\n` +
-        `💵 Jual : ${p}sell <nomor>  _(harga jual, selalu lebih rendah)_\n` +
-        `Pakai : ${p}pakai <nomor>  _(potion / minuman)_\n` +
-        `Gear rusak diperbaiki dengan ${p}repair`
+        T('rpg.beli_buy_nomor_harga', { v1: (p) }) +
+        T('rpg.jual_sell_nomor_harga', { v1: (p) }) +
+        T('rpg.pakai_pakai_nomor_potion', { v1: (p) }) +
+        T('rpg.gear_rusak_diperbaiki_dengan', { v1: (p) })
       );
       return true;
     }
@@ -1446,11 +1448,11 @@ module.exports = async function funRpgHandler(ctx) {
       try {
         const id = parseInt((args[0] || '').trim(), 10);
         const item = STORE_ITEMS.find(i => i.id === id);
-        if (!item) { await reply(`❌ Item nomor *${args[0] || '-'}* tidak ada di toko.\n\nLiat daftar: ${p}store`); return true; }
+        if (!item) { await reply(T('rpg.item_nomor_tidak_ada', { v1: (args[0] || '-'), v2: (p) })); return true; }
 
         const member = await getOrCreateMember(botData.id, sender, pushName);
         if ((Number(member.money) || 0) < item.price) {
-          await reply(`❌ Money tidak cukup!\n\nHarga: *${formatNum(item.price)}*\nMoney kamu: *${formatNum(member.money || 0)}*`);
+          await reply(T('rpg.money_tidak_cukup_nharga', { v1: (formatNum(item.price)), v2: (formatNum(member.money || 0)) }));
           return true;
         }
 
@@ -1473,12 +1475,12 @@ module.exports = async function funRpgHandler(ctx) {
             pasangGear(data, slot, item.lv, DUR_MAKS, item.id);
             info = `\n\n${emojiItem(item)} *${item.name} langsung dipakai* (Lv.${item.lv}, dur ${DUR_MAKS}%).`;
           } else {
-            info = `\n\n📦 Disimpan di inventory — gear Lv.${item.lv} nggak lebih bagus dari Lv.${lvLama} yang kamu pakai.`;
+            info = T('rpg.disimpan_di_inventory_gear', { v1: (item.lv), v2: (lvLama) });
           }
         } else if (item.type === 'potion') {
-          info = `\n\n🧪 Pakai dengan: ${p}pakai ${item.id}`;
+          info = T('rpg.pakai_dengan_pakai', { v1: (p), v2: (item.id) });
         } else if (item.type === 'drink') {
-          info = `\n\n🥤 Minum dengan: ${p}pakai ${item.id}`;
+          info = T('rpg.minum_dengan_pakai', { v1: (p), v2: (item.id) });
         }
 
         data[KEY_ITEM] = inv;
@@ -1486,11 +1488,11 @@ module.exports = async function funRpgHandler(ctx) {
         await updateMember(botData.id, sender, fields);
 
         await reply(
-          `✅ *${item.name}* dibeli!\n\n` +
+          T('rpg.dibeli', { v1: (item.name) }) +
           `💸 Bayar : *${formatNum(item.price)}* 🪙\n` +
           `💰 Money : *${formatNum(fields.money)}*` + info
         );
-      } catch (e) { await reply(`Gagal beli: ${rapikanError(e)}`); }
+      } catch (e) { await reply(T('rpg.gagal_beli', { v1: (rapikanError(e)) })); }
       return true;
     }
 
@@ -1500,7 +1502,7 @@ module.exports = async function funRpgHandler(ctx) {
         const botId = Number(botData.id);
         const id = parseInt((args[0] || '').trim(), 10);
         const item = STORE_ITEMS.find(i => i.id === id);
-        if (!item) { await reply(`❌ Item nomor *${args[0] || '-'}* tidak ada di toko.\n\nLiat daftar: ${p}store`); return true; }
+        if (!item) { await reply(T('rpg.item_nomor_tidak_ada', { v1: (args[0] || '-'), v2: (p) })); return true; }
 
         // Satu transaksi: cek inventory + tambah money + tulis ulang JSON.
         // Cek di dalam transaksi biar dua `.sell` barengan nggak dobel jual.
@@ -1528,25 +1530,25 @@ module.exports = async function funRpgHandler(ctx) {
         const info = (hasil && hasil.ok) ? hasil.hasil : null;
         if (!info || info.gagal) {
           if (info && info.gagal === 'kosong') {
-            await reply(`❌ Kamu nggak punya *${item.name}*.\n\nCek isi tas: ${p}inventory`);
+            await reply(T('rpg.kamu_nggak_punya_ncek', { v1: (item.name), v2: (p) }));
             return true;
           }
           if (info && info.gagal === 'dipakai') {
-            await reply(`❌ *${item.name}* itu gear yang lagi kamu pakai.\n\nBeli cadangan dulu kalau mau dijual.`);
+            await reply(T('rpg.itu_gear_yang_lagi', { v1: (item.name) }));
             return true;
           }
-          await reply(`❌ Gagal jual: data RPG kamu belum ada. Daftar dulu: ${p}unreg`);
+          await reply(T('rpg.gagal_jual_data_rpg', { v1: (p) }));
           return true;
         }
 
         await reply(
-          `✅ *${item.name}* terjual!\n\n` +
-          `💵 Dapat : *+${formatNum(info.dapat)}* 🪙\n` +
+          T('rpg.terjual', { v1: (item.name) }) +
+          T('rpg.dapat', { v1: (formatNum(info.dapat)) }) +
           `💰 Money : *${formatNum(info.moneyAwal + info.dapat)}* 🪙\n` +
-          `📦 Sisa  : ${info.sisa} di inventory\n\n` +
-          `Harga jual lebih rendah dari harga beli (${p}store).`
+          T('rpg.sisa_di_inventory', { v1: (info.sisa) }) +
+          T('rpg.harga_jual_lebih_rendah', { v1: (p) })
         );
-      } catch (e) { await reply(`Gagal jual: ${rapikanError(e)}`); }
+      } catch (e) { await reply(T('rpg.gagal_jual', { v1: (rapikanError(e)) })); }
       return true;
     }
 
@@ -1556,13 +1558,13 @@ module.exports = async function funRpgHandler(ctx) {
         const botId = botData.id;
         const hariArg = parseInt((args[0] || '').trim(), 10);
         const hari = (!isNaN(hariArg) && hariArg > 0) ? hariArg : 1;
-        if (hari > 365) { await reply('❌ Maksimal 365 hari sekali beli.'); return true; }
+        if (hari > 365) { await reply(T('rpg.maksimal_365_hari_sekali')); return true; }
 
         const HARGA_PREM = 500000; // Money per hari premium
         const harga = HARGA_PREM * hari;
 
         const member = await getOrCreateMember(botId, sender, pushName);
-        if (!member) { await reply('❌ User tidak valid.'); return true; }
+        if (!member) { await reply(T('rpg.user_tidak_valid')); return true; }
 
         // Perpanjang dari expired lama kalau premium masih aktif, bukan dari
         // sekarang — biar hari yang dibayar nggak kebuang.
@@ -1575,20 +1577,20 @@ module.exports = async function funRpgHandler(ctx) {
         if (!ok) {
           const m2 = await findMember(botId, sender);
           await reply(
-            `❌ Money tidak cukup!\n\n` +
-            `Harga: *${formatNum(harga)}* 🪙 (${hari} hari)\n` +
-            `Money kamu: *${formatNum(m2?.money || 0)}* 🪙\n\n` +
-            `Cari Money pakai ${p}kerja, ${p}mancing, atau ${p}daily.`
+            T('rpg.money_tidak_cukup') +
+            T('rpg.harga_hari', { v1: (formatNum(harga)), v2: (hari) }) +
+            T('rpg.money_kamu', { v1: (formatNum(m2?.money || 0)) }) +
+            T('rpg.cari_money_pakai_kerja', { v1: (p), v2: (p), v3: (p) })
           );
           return true;
         }
         const sesudah = await findMember(botId, sender);
         await reply(
-          `⭐ *Premium aktif — dibayar pakai Money!*\n\n` +
-          `+${hari} hari premium\nExpired: *${baru.toLocaleDateString('id-ID')}*\n\n` +
+          T('rpg.premium_aktif_dibayar_pakai') +
+          T('rpg.hari_premium_nexpired', { v1: (hari), v2: (baru.toLocaleDateString('id-ID')) }) +
           `💰 Money: *${formatNum(sesudah?.money ?? 0)}* 🪙`
         );
-      } catch (e) { await reply(`Gagal: ${rapikanError(e)}`); }
+      } catch (e) { await reply(T('rpg.gagal', { v1: (rapikanError(e)) })); }
       return true;
     }
 
@@ -1598,39 +1600,39 @@ module.exports = async function funRpgHandler(ctx) {
         const botId = botData.id;
         const jumlahArg = parseInt((args[0] || '').trim(), 10);
         const jumlah = (!isNaN(jumlahArg) && jumlahArg > 0) ? jumlahArg : 10;
-        if (jumlah > 200) { await reply('❌ Maksimal 200 limit sekali beli.'); return true; }
+        if (jumlah > 200) { await reply(T('rpg.maksimal_200_limit_sekali')); return true; }
 
         const HARGA_LIM = 200; // Money per 1 limit
         const harga = HARGA_LIM * jumlah;
 
         const member = await getOrCreateMember(botId, sender, pushName);
-        if (!member) { await reply('❌ User tidak valid.'); return true; }
+        if (!member) { await reply(T('rpg.user_tidak_valid')); return true; }
 
         const ok = await db.rpg.beliPaket(botId, sender, { harga, tambah: { lim: jumlah } });
         if (!ok) {
           const m2 = await findMember(botId, sender);
           await reply(
-            `❌ Money tidak cukup!\n\n` +
+            T('rpg.money_tidak_cukup') +
             `Harga: *${formatNum(harga)}* 🪙 (${jumlah} limit)\n` +
-            `Money kamu: *${formatNum(m2?.money || 0)}* 🪙\n\n` +
-            `Cari Money pakai ${p}kerja, ${p}mancing, atau ${p}daily.`
+            T('rpg.money_kamu', { v1: (formatNum(m2?.money || 0)) }) +
+            T('rpg.cari_money_pakai_kerja', { v1: (p), v2: (p), v3: (p) })
           );
           return true;
         }
         const sesudah = await findMember(botId, sender);
         await reply(
           `🔋 *Limit ditambahkan!*\n\n` +
-          `+${jumlah} limit\nLimit sekarang: *${sesudah?.lim ?? jumlah}*\n\n` +
+          T('rpg.limit_nlimit_sekarang', { v1: (jumlah), v2: (sesudah?.lim ?? jumlah) }) +
           `💰 Money: *${formatNum(sesudah?.money ?? 0)}* 🪙`
         );
-      } catch (e) { await reply(`Gagal: ${rapikanError(e)}`); }
+      } catch (e) { await reply(T('rpg.gagal', { v1: (rapikanError(e)) })); }
       return true;
     }
 
     case 'inventory': {
       try {
         const m    = await getOrCreateMember(botData.id, sender, pushName);
-        if (!m) { await reply('Tas lu belum kebaca nih — coba ulang sebentar lagi.'); return true; }
+        if (!m) { await reply(T('rpg.tas_lu_belum_kebaca')); return true; }
         const inv  = bacaItem(m);
         const rows = Object.entries(inv)
           .map(([id, n]) => {
@@ -1642,15 +1644,15 @@ module.exports = async function funRpgHandler(ctx) {
 
         const daftar = rows.length
           ? rows.map(r => `• *${r.nama}* ×${r.n}`).join('\n')
-          : '_Kosong. Belanja dulu di ' + p + 'store_';
+          : T('rpg.kosong_belanja_dulu_di') + p + 'store_';
 
         await reply(
-          `🎒 *Inventory*\n\n${daftar}\n\n` +
-          `🗡️ Senjata : ${statGear(m, 'weapon')}\n` +
-          `🛡️ Armor : ${statGear(m, 'armor')}\n` +
+          T('rpg.inventory', { v1: (daftar) }) +
+          T('rpg.senjata_3', { v1: (statGear(m, 'weapon', T)) }) +
+          T('rpg.armor_3', { v1: (statGear(m, 'armor', T)) }) +
           `⚡ Energi : ${barEnergi(energiSekarang(m))}`
         );
-      } catch (e) { await reply(`Gagal: ${rapikanError(e)}`); }
+      } catch (e) { await reply(T('rpg.gagal', { v1: (rapikanError(e)) })); }
       return true;
     }
 
@@ -1666,7 +1668,7 @@ module.exports = async function funRpgHandler(ctx) {
         const m   = await getOrCreateMember(botData.id, sender, pushName);
         const inv = bacaItem(m);
         const punya = Number(inv[String(item.id)]) || 0;
-        if (punya < 1) { await reply(`❌ Kamu nggak punya *${item.name}*.\n\nBeli dulu: ${p}beli ${item.id}`); return true; }
+        if (punya < 1) { await reply(T('rpg.kamu_nggak_punya_nbeli', { v1: (item.name), v2: (p), v3: (item.id) })); return true; }
 
         const data = bacaJson(m);
         const fields = {};
@@ -1677,25 +1679,25 @@ module.exports = async function funRpgHandler(ctx) {
           const lvLama = gearLevel(m, slot);
           const sama   = item.lv === lvLama && (gearItem(m, slot) || {}).id !== item.id;
           if (item.lv < lvLama || (item.lv === lvLama && !sama)) {
-            await reply(`❌ ${slot === 'weapon' ? 'Senjata' : 'Armor'} kamu udah *Lv.${lvLama}* — lebih bagus dari *${item.name}* (Lv.${item.lv}).`);
+            await reply(T('rpg.kamu_udah_lv_lebih', { v1: (slot === 'weapon' ? 'Senjata' : 'Armor'), v2: (lvLama), v3: (item.name), v4: (item.lv) }));
             return true;
           }
           pasangGear(data, slot, item.lv, DUR_MAKS, item.id);
-          txt = `${emojiItem(item)} *${item.name}* dipasang — Lv.${item.lv}, dur *${DUR_MAKS}%*`;
+          txt = T('rpg.dipasang_lv_dur', { v1: (emojiItem(item)), v2: (item.name), v3: (item.lv), v4: (DUR_MAKS) });
         } else if (item.type === 'drink') {
           const energi = energiSekarang(m);            // sudah termasuk regen
           if (energi >= ENERGI_MAKS) {
-            await reply(`⚡ Energi kamu masih *penuh* (${ENERGI_MAKS}/${ENERGI_MAKS}).\n\nSimpan *${item.name}*-nya dulu, minum kalau energinya sudah berkurang.`);
+            await reply(T('rpg.energi_kamu_masih_penuh', { v1: (ENERGI_MAKS), v2: (ENERGI_MAKS), v3: (item.name) }));
             return true;                                // item tidak dikonsumsi
           }
           const energiBaru = Math.min(ENERGI_MAKS, energi + (Number(item.energi) || 0));
           fields.energi = energiBaru;
           fields.last_energi = new Date().toISOString().slice(0, 19).replace('T', ' ');
-          txt = `🥤 *${item.name}* diminum!\n⚡ Energi: *${barEnergi(energiBaru)}* (+${energiBaru - energi})`;
+          txt = T('rpg.diminum_energi', { v1: (item.name), v2: (barEnergi(energiBaru)), v3: (energiBaru - energi) });
         } else {
           const hpBaru = Math.min(100, (Number(m.healt) || 0) + 50);
           fields.healt = hpBaru;
-          txt = `🧪 *${item.name}* diminum!\n❤️ Health: *${hpBaru}/100*`;
+          txt = T('rpg.diminum_health_100', { v1: (item.name), v2: (hpBaru) });
         }
 
         inv[String(item.id)] = punya - 1;
@@ -1704,8 +1706,8 @@ module.exports = async function funRpgHandler(ctx) {
         fields.hewan_json = JSON.stringify(data);
         await updateMember(botData.id, sender, fields);
 
-        await reply(`${txt}\n🎒 Sisa : *${punya - 1}*`);
-      } catch (e) { await reply(`Gagal: ${rapikanError(e)}`); }
+        await reply(T('rpg.sisa', { v1: (txt), v2: (punya - 1) }));
+      } catch (e) { await reply(T('rpg.gagal', { v1: (rapikanError(e)) })); }
       return true;
     }
 
@@ -1722,8 +1724,8 @@ module.exports = async function funRpgHandler(ctx) {
         if (!perlu.length) {
           const punya = ['weapon', 'armor'].filter(slot => gearLevel(m, slot) > 0);
           await reply(punya.length
-            ? `✅ Gear kamu masih utuh semua — nggak ada yang perlu diperbaiki.`
-            : `❌ Kamu belum punya gear.\n\nBeli dulu di ${p}store`);
+            ? T('rpg.gear_kamu_masih_utuh')
+            : T('rpg.kamu_belum_punya_gear', { v1: (p) }));
           return true;
         }
 
@@ -1731,7 +1733,7 @@ module.exports = async function funRpgHandler(ctx) {
           const lv  = gearLevel(m, slot);
           const dur = gearDur(m, slot);
           const it  = gearItem(m, slot);
-          return { slot, lv, dur, it, nama: it ? it.name : (slot === 'weapon' ? 'Senjata' : 'Armor'),
+          return { slot, lv, dur, it, nama: it ? it.name : (slot === 'weapon' ? T('rpg.senjata') : 'Armor'),
                    biaya: biayaRepair(slot, lv, it ? it.id : 0) };
         });
         const total = rincian.reduce((s, r) => s + r.biaya, 0);
@@ -1739,8 +1741,8 @@ module.exports = async function funRpgHandler(ctx) {
         if ((Number(m.money) || 0) < total) {
           const list = rincian.map(r => `• ${r.slot === 'weapon' ? '🗡️' : '🛡️'} ${r.nama} Lv.${r.lv} (dur ${r.dur}%) — *${formatNum(r.biaya)}* 🪙`).join('\n');
           await reply(
-            `❌ Money kamu nggak cukup buat benerin semua gear.\n\n${list}\n\n` +
-            `Total butuh: *${formatNum(total)}* 🪙\nMoney kamu: *${formatNum(m.money || 0)}*`
+            T('rpg.money_kamu_nggak_cukup', { v1: (list) }) +
+            T('rpg.total_butuh_nmoney_kamu', { v1: (formatNum(total)), v2: (formatNum(m.money || 0)) })
           );
           return true;
         }
@@ -1758,11 +1760,11 @@ module.exports = async function funRpgHandler(ctx) {
         });
 
         await reply(
-          `🔧 *Gear diperbaiki!*\n\n${list}\n\n` +
+          T('rpg.gear_diperbaiki', { v1: (list) }) +
           `💸 Total : *${formatNum(total)}* 🪙\n` +
           `💰 Money : *${formatNum((Number(m.money) || 0) - total)}*`
         );
-      } catch (e) { await reply(`Gagal repair: ${rapikanError(e)}`); }
+      } catch (e) { await reply(T('rpg.gagal_repair', { v1: (rapikanError(e)) })); }
       return true;
     }
 
@@ -1774,11 +1776,11 @@ module.exports = async function funRpgHandler(ctx) {
       }
       try {
         const rows = await db.rpg.topKaya(botData.id);
-        if (rows.length === 0) { await reply('Belum ada data RPG'); return true; }
+        if (rows.length === 0) { await reply(T('rpg.belum_ada_data_rpg')); return true; }
         const list     = rows.map((r, i) => `${i + 1}. @${resolveMentionNum(r.jid)} — ${formatNum(r.money)} 🪙`).join('\n');
         const mentions = rows.map(r => r.jid);
-        await client.message.send(jid, `🏆 *Top Money*\n\n${list}`, { mentions: mentions });
-      } catch (e) { await reply(`Gagal: ${rapikanError(e)}`); }
+        await client.message.send(jid, T('rpg.top_money', { v1: (list) }), { mentions: mentions });
+      } catch (e) { await reply(T('rpg.gagal', { v1: (rapikanError(e)) })); }
       return true;
     }
 
@@ -1795,25 +1797,25 @@ module.exports = async function funRpgHandler(ctx) {
       const target = mentioned[0];
 
       if (!target) {
-        await reply(`✊✌️✋ *SUIT PvP*\n\n> Tag orang yang mau kamu tantang!\n\nContoh: ${p}suitpvp @628xxx`);
+        await reply(T('rpg.suit_pvp_tag_orang', { v1: (p) }));
         return true;
       }
       if (target === sender) {
-        await reply('❌ Tidak bisa menantang diri sendiri!');
+        await reply(T('rpg.tidak_bisa_menantang_diri'));
         return true;
       }
 
       // Cek apakah sender sudah dalam game
       const senderInGame = [...suitGames.values()].find(r => r.jid === jid && [r.p, r.p2].includes(sender));
       if (senderInGame) {
-        await reply('❌ Kamu masih dalam game suit! Selesaikan dulu.');
+        await reply(T('rpg.kamu_masih_dalam_game'));
         return true;
       }
 
       // Cek apakah target sudah dalam game
       const targetInGame = [...suitGames.values()].find(r => r.jid === jid && [r.p, r.p2].includes(target));
       if (targetInGame) {
-        await reply('❌ Orang itu sedang bermain suit dengan orang lain!');
+        await reply(T('rpg.orang_itu_sedang_bermain'));
         return true;
       }
 
@@ -1825,7 +1827,7 @@ module.exports = async function funRpgHandler(ctx) {
         if (suitGames.has(roomId)) {
           suitGames.delete(roomId);
           await client.message.send(jid,
-            `⏱️ *TIMEOUT!*\n\n@${mentionP2} tidak merespon dalam 90 detik!\nSuit dibatalkan.`,
+            T('rpg.timeout_tidak_merespon_dalam', { v1: (mentionP2) }),
             { mentions: [target] }
           );
         }
@@ -1840,7 +1842,7 @@ module.exports = async function funRpgHandler(ctx) {
       });
 
       await client.message.send(jid,
-        `✊✌️✋ *SUIT PvP*\n\n@${mentionP} menantang @${mentionP2} untuk bermain suit!\n\nBalas dengan: *batu*, *gunting*, atau *kertas*\n⏱️ Waktu: 90 detik`,
+        T('rpg.suit_pvp_menantang_untuk', { v1: (mentionP), v2: (mentionP2) }),
         { mentions: [sender, target] }
       );
       return true;
@@ -1851,7 +1853,7 @@ module.exports = async function funRpgHandler(ctx) {
     case 'hunt': {
       const botId  = botData.id;
       const member = await getOrCreateMember(botId, sender, pushName);
-      if (!member) { await reply('❌ User tidak valid.'); return true; }
+      if (!member) { await reply(T('rpg.user_tidak_valid')); return true; }
 
       // Cek cooldown 1 jam
       const sisaCd = cdRemain(member.last_berburu, 3600000);
@@ -1859,12 +1861,12 @@ module.exports = async function funRpgHandler(ctx) {
         const h = Math.floor(sisaCd / 3600000);
         const m = Math.floor((sisaCd % 3600000) / 60000);
         const s = Math.floor((sisaCd % 60000) / 1000);
-        await reply(`Sepertinya kamu sudah kecapean!\nIstirahat dulu sekitar *${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}* untuk bisa melanjutkan berburu.`);
+        await reply(T('rpg.sepertinya_kamu_sudah_kecapean', { v1: (String(h).padStart(2,'0')), v2: (String(m).padStart(2,'0')), v3: (String(s).padStart(2,'0')) }));
         return true;
       }
 
       const energiAwal = energiSekarang(member);
-      if (energiAwal < 20) { await reply(pesanEnergiKurang(energiAwal, 20)); return true; }
+      if (energiAwal < 20) { await reply(pesanEnergiKurang(energiAwal, 20, T)); return true; }
 
       // 12 hewan, random 0-9 masing-masing
       const HEWAN = ['🐂','🐅','🐘','🐐','🐼','🐊','🐃','🐮','🐒','🐗','🐖','🐓'];
@@ -1895,16 +1897,16 @@ module.exports = async function funRpgHandler(ctx) {
       });
       const dapat = txHasil.ok && txHasil.hasil === true;
       if (!dapat) {
-        await reply(`Sepertinya kamu sudah kecapean!\n\nCoba lagi nanti.`);
+        await reply(T('rpg.sepertinya_kamu_sudah_kecapean_2'));
         return true;
       }
 
       const sesudah = await findMember(botId, sender);
 
       // Kirim animasi 3 pesan dengan setTimeout
-      await reply('🏹 Sedang mencari mangsa...');
+      await reply(T('rpg.sedang_mencari_mangsa'));
       setTimeout(async () => {
-        try { await client.message.send(jid, 'Mendapatkan sasaran! 🎯'); } catch {}
+        try { await client.message.send(jid, T('rpg.mendapatkan_sasaran')); } catch {}
       }, 3000);
       setTimeout(async () => {
         try {
@@ -1915,7 +1917,7 @@ module.exports = async function funRpgHandler(ctx) {
           const baris5 = `${HEWAN[4]} = [ ${hasil[4]} ]         ${HEWAN[10]} = [ ${hasil[10]} ]`;
           const baris6 = `${HEWAN[5]} = [ ${hasil[5]} ]         ${HEWAN[11]} = [ ${hasil[11]} ]`;
           await client.message.send(jid,
-            `• *Hasil Berburu*\n\n*${baris1}*\n*${baris2}*\n*${baris3}*\n*${baris4}*\n*${baris5}*\n*${baris6}*\n\n💰 Nilai: *+${formatNum(totalKoin)}*\nTotal: *${formatNum(sesudah?.money ?? '-')}*\n⚡ Energi sisa: *${energiAwal - 20}*`
+            T('rpg.hasil_berburu_nilai_ntotal', { v1: (baris1), v2: (baris2), v3: (baris3), v4: (baris4), v5: (baris5), v6: (baris6), v7: (formatNum(totalKoin)), v8: (formatNum(sesudah?.money ?? '-')), v9: (energiAwal - 20) })
           );
         } catch {}
       }, 6000);
@@ -1925,12 +1927,12 @@ module.exports = async function funRpgHandler(ctx) {
     // ── bertarung / fight ─────────────────────────────────────────────────────
     case 'bertarung':
     case 'fight': {
-      if (!isGroup) { await reply('Bertarung hanya bisa dilakukan di grup!'); return true; }
+      if (!isGroup) { await reply(T('rpg.bertarung_hanya_bisa_dilakukan')); return true; }
       const botId    = botData.id;
       const mentioned = getMentioned(ctx);
       const opponent = mentioned[0];
-      if (!opponent) { await reply(`Penggunaan: ${p}bertarung @user`); return true; }
-      if (opponent === sender) { await reply('❌ Tidak bisa bertarung dengan diri sendiri!'); return true; }
+      if (!opponent) { await reply(T('rpg.penggunaan_bertarung_user', { v1: (p) })); return true; }
+      if (opponent === sender) { await reply(T('rpg.tidak_bisa_bertarung_dengan')); return true; }
 
       const member = await getOrCreateMember(botId, sender, pushName);
       const oppRow = await getOrCreateMember(botId, opponent, resolveMentionNum(opponent));
@@ -1938,40 +1940,40 @@ module.exports = async function funRpgHandler(ctx) {
       // Cooldown 10 detik
       const cdSisa = cdRemain(member.last_bertarung, 10000);
       if (cdSisa > 0) {
-        await reply(`Tunggu *${Math.ceil(cdSisa / 1000)} detik* sebelum bertarung lagi!`);
+        await reply(T('rpg.tunggu_detik_sebelum_bertarung', { v1: (Math.ceil(cdSisa / 1000)) }));
         return true;
       }
 
       // Bet random 10.000 – 500.000 koin
       const bet = Math.floor(Math.random() * 490001) + 10000;
       if ((Number(member.money) || 0) < bet) {
-        await reply(`❌ Money tidak cukup untuk bertarung!\nDibutuhkan: *${formatNum(bet)}*\nMoney kamu: *${formatNum(member.money || 0)}*`);
+        await reply(T('rpg.money_tidak_cukup_untuk', { v1: (formatNum(bet)), v2: (formatNum(member.money || 0)) }));
         return true;
       }
 
       const ALASAN_MENANG = [
-        'berhasil menggunakan kekuatan elemental untuk menghancurkan pertahanan lawan',
-        'melancarkan serangan mematikan dengan gerakan akrobatik yang membingungkan lawan',
-        'bermain cerdas dan memanfaatkan kelengahan lawan',
-        'bot merasa kasihan dan memberikan kemenangan',
-        'melawan orang yang kurang beruntung hari ini',
+        T('rpg.berhasil_menggunakan_kekuatan_elemental'),
+        T('rpg.melancarkan_serangan_mematikan_dengan'),
+        T('rpg.bermain_cerdas_dan_memanfaatkan'),
+        T('rpg.bot_merasa_kasihan_dan_memberikan_kemenangan'),
+        T('rpg.melawan_orang_yang_kurang'),
       ];
       const ALASAN_KALAH = [
-        'lengah di saat kritis dan terkena serangan telak',
-        'kurang latihan sehingga kewalahan menghadapi lawan',
-        'terlalu percaya diri dan akhirnya keok',
-        'kesialan menghampiri di momen genting',
-        'kalah strategi dari lawan yang lebih berpengalaman',
+        T('rpg.lengah_di_saat_kritis_dan_terkena_serangan_telak'),
+        T('rpg.kurang_latihan_sehingga_kewalahan'),
+        T('rpg.terlalu_percaya_diri_dan_akhirnya_keok'),
+        T('rpg.kesialan_menghampiri_di_momen_genting'),
+        T('rpg.kalah_strategi_dari_lawan'),
       ];
 
       const senderMention  = resolveMentionNum(sender);
       const opponentMention = resolveMentionNum(opponent);
 
       await react('⚔️');
-      await reply('Mempersiapkan arena...');
+      await reply(T('rpg.mempersiapkan_arena'));
 
       setTimeout(async () => {
-        try { await client.message.send(jid, 'Bertarung... ⚔️'); } catch {}
+        try { await client.message.send(jid, T('rpg.bertarung')); } catch {}
       }, 2000);
 
       setTimeout(async () => {
@@ -1997,11 +1999,11 @@ module.exports = async function funRpgHandler(ctx) {
           const winnerJid  = menang ? sender : opponent;
           const winnerName = menang ? pushName : resolveMentionNum(opponent);
 
-          let txt = `⚔️ *HASIL BERTARUNG*\n\n`;
+          let txt = T('rpg.hasil_bertarung');
           txt += `@${senderMention} vs @${opponentMention}\n\n`;
           txt += menang
-            ? `🏆 *@${senderMention} MENANG!*\n${alasan}\n\n+${formatNum(bet)}\nKoin kamu: *${formatNum(winnerMoney)}*`
-            : `💀 *@${senderMention} KALAH!*\n${alasan}\n\n-${formatNum(bet)}\nKoin kamu: *${formatNum(loserMoney)}*`;
+            ? T('rpg.menang_nkoin_kamu', { v1: (senderMention), v2: (alasan), v3: (formatNum(bet)), v4: (formatNum(winnerMoney)) })
+            : T('rpg.kalah_nkoin_kamu', { v1: (senderMention), v2: (alasan), v3: (formatNum(bet)), v4: (formatNum(loserMoney)) });
 
           await client.message.send(jid, txt, { mentions: [sender, opponent] });
         } catch {}
@@ -2035,7 +2037,7 @@ module.exports = async function funRpgHandler(ctx) {
       const jobInput = args.join(' ').toLowerCase().trim();
       if (!jobInput || !JOB_LIST[jobInput]) {
         const list = Object.keys(JOB_LIST).map((j, i) =>
-          `${i+1}. ${j.split(' ').map(w => w[0].toUpperCase() + w.slice(1)).join(' ')} (min level ${JOB_LIST[j].minLevel})`
+          T('rpg.min_level', { v1: (i+1), v2: (j.split(' ').map(w => w[0].toUpperCase() + w.slice(1)).join(' ')), v3: (JOB_LIST[j].minLevel) })
         ).join('\n');
         await reply(`乂 *LIST JOB*\n\n${list}\n\nContoh: ${p}lamarkerja gojek`);
         return true;
@@ -2043,21 +2045,21 @@ module.exports = async function funRpgHandler(ctx) {
 
       const jobData = JOB_LIST[jobInput];
       if ((member.level || 1) < jobData.minLevel) {
-        await reply(`❌ Level kamu belum cukup!\n\nDibutuhkan level *${jobData.minLevel}*, kamu baru level *${member.level || 1}*`);
+        await reply(T('rpg.level_kamu_belum_cukup', { v1: (jobData.minLevel), v2: (member.level || 1) }));
         return true;
       }
 
       const kapital = jobInput.split(' ').map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
       await updateMember(botId, sender, { job: jobInput, jobexp: 0 });
-      await reply('Sedang memproses lamaran...');
+      await reply(T('rpg.sedang_memproses_lamaran'));
       setTimeout(async () => {
         try {
           await client.message.send(jid,
-            `🎉 *Selamat, lamaran kerja kamu diterima!*\n\n` +
-            `💼 Pekerjaan: *${kapital}*\n` +
-            `⭐ Level min : ${jobData.minLevel}\n` +
-            `💰 Gaji     : ${formatNum(jobData.gaji.min)}–${formatNum(jobData.gaji.max)}/hari\n\n` +
-            `Ketik ${p}job untuk melihat detail pekerjaan.\nKetik ${p}gajian untuk ambil gaji harian.`
+            T('rpg.selamat_lamaran_kerja_kamu') +
+            T('rpg.pekerjaan', { v1: (kapital) }) +
+            T('rpg.level_min', { v1: (jobData.minLevel) }) +
+            T('rpg.gaji_hari', { v1: (formatNum(jobData.gaji.min)), v2: (formatNum(jobData.gaji.max)) }) +
+            T('rpg.ketik_job_untuk_melihat', { v1: (p), v2: (p) })
           );
         } catch {}
       }, 3000);
@@ -2070,17 +2072,17 @@ module.exports = async function funRpgHandler(ctx) {
       const member = await getOrCreateMember(botId, sender, pushName);
 
       if (!member.job || member.job === 'Pengangguran') {
-        await reply(`❌ Kamu belum punya pekerjaan!\n\nKetik ${p}lamarkerja untuk melamar pekerjaan.`);
+        await reply(T('rpg.kamu_belum_punya_pekerjaan', { v1: (p) }));
         return true;
       }
 
       const kapital = member.job.split(' ').map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
       await reply(
-        `💼 *JOB INFO*\n\n` +
-        `👤 Nama       : *${member.name || pushName}*\n` +
-        `💼 Pekerjaan  : *${kapital}*\n` +
+        T('rpg.job_info') +
+        T('rpg.nama_2', { v1: (member.name || pushName) }) +
+        T('rpg.pekerjaan_2', { v1: (kapital) }) +
         `📊 Job EXP    : *${member.jobexp || 0}%* / 500%\n\n` +
-        `Job EXP meningkat setiap kamu mengambil gaji.\nKetik ${p}gajian untuk ambil gaji harian.`
+        T('rpg.job_exp_meningkat_setiap', { v1: (p) })
       );
       return true;
     }
@@ -2091,7 +2093,7 @@ module.exports = async function funRpgHandler(ctx) {
       const member = await getOrCreateMember(botId, sender, pushName);
 
       if (!member.job || member.job === 'Pengangguran') {
-        await reply(`❌ Kamu belum punya pekerjaan!\n\nKetik ${p}lamarkerja untuk melamar pekerjaan.`);
+        await reply(T('rpg.kamu_belum_punya_pekerjaan', { v1: (p) }));
         return true;
       }
 
@@ -2103,7 +2105,7 @@ module.exports = async function funRpgHandler(ctx) {
         const h = Math.floor(sisaCd / 3600000);
         const m = Math.floor((sisaCd % 3600000) / 60000);
         const s = Math.floor((sisaCd % 60000) / 1000);
-        await reply(`Kamu sudah ambil gaji hari ini!\nTunggu *${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}* lagi.`);
+        await reply(T('rpg.kamu_sudah_ambil_gaji', { v1: (String(h).padStart(2,'0')), v2: (String(m).padStart(2,'0')), v3: (String(s).padStart(2,'0')) }));
         return true;
       }
 
@@ -2127,7 +2129,7 @@ module.exports = async function funRpgHandler(ctx) {
       const batas = new Date(Date.now() - 86400000);
       const res = await db.rpg.gajian(botId, sender, gaji, batas);
       if (res.affectedRows !== 1) {
-        await reply(`Kamu sudah ambil gaji hari ini!\n\nTunggu sampai besok.`);
+        await reply(T('rpg.kamu_sudah_ambil_gaji_2'));
         return true;
       }
 
@@ -2135,20 +2137,20 @@ module.exports = async function funRpgHandler(ctx) {
       const jobexp = Number(sesudah?.jobexp) || 0;
 
       await reply(
-        `💼 *GAJIAN*\n\n` +
+        T('rpg.gajian') +
         `👤 ${member.name || pushName}\n` +
-        `💼 Pekerjaan : *${kapital}*\n` +
-        `💰 Gaji      : *+${formatNum(gaji)}*\n` +
+        T('rpg.pekerjaan_3', { v1: (kapital) }) +
+        T('rpg.gaji', { v1: (formatNum(gaji)) }) +
         `📊 Job EXP   : *${jobexp}%* / 500%\n\n` +
         `Total: *${formatNum(sesudah?.money ?? '-')}*\n` +
-        `⚡ Energi sisa: *${energiSekarang(sesudah || member)}*`
+        T('rpg.energi_sisa_2', { v1: (energiSekarang(sesudah || member)) })
       );
       return true;
     }
 
     // ── dungeon ───────────────────────────────────────────────────────────────
     case 'dungeon': {
-      if (!isGroup) { await reply('Dungeon hanya bisa dimainkan di grup!'); return true; }
+      if (!isGroup) { await reply(T('rpg.dungeon_hanya_bisa_dimainkan')); return true; }
       const botId  = botData.id;
       const member = await getOrCreateMember(botId, sender, pushName);
       const roomName = args.join(' ').trim() || null;
@@ -2163,21 +2165,21 @@ module.exports = async function funRpgHandler(ctx) {
       if (sword < 1) {
         await reply(
           gearLevel(member, 'weapon') >= 1
-            ? `💥 *Senjatamu rusak!* Perbaiki dulu: ${p}repair`
-            : `⚔️ Kamu butuh *senjata* untuk masuk dungeon!\n\nBeli dulu di ${p}store`
+            ? T('rpg.senjatamu_rusak_perbaiki_dulu', { v1: (p) })
+            : T('rpg.kamu_butuh_senjata_untuk', { v1: (p) })
         );
         return true;
       }
       if (armor < 1) {
         await reply(
           gearLevel(member, 'armor') >= 1
-            ? `💥 *Armormu rusak!* Perbaiki dulu: ${p}repair`
-            : `🛡️ Kamu butuh *armor* untuk masuk dungeon!\n\nBeli dulu di ${p}store`
+            ? T('rpg.armormu_rusak_perbaiki_dulu', { v1: (p) })
+            : T('rpg.kamu_butuh_armor_untuk', { v1: (p) })
         );
         return true;
       }
       if (healt < 90) {
-        await reply(`❤️ Health kamu terlalu rendah (*${healt}/100*)!\n\nMinum *Ramuan Health* (${p}beli 3 → ${p}pakai 3)`);
+        await reply(T('rpg.health_kamu_terlalu_rendah', { v1: (healt), v2: (p), v3: (p) }));
         return true;
       }
 
@@ -2186,7 +2188,7 @@ module.exports = async function funRpgHandler(ctx) {
       if (cdSisa > 0) {
         const m = Math.floor(cdSisa / 60000);
         const s = Math.floor((cdSisa % 60000) / 1000);
-        await reply(`Tunggu *${m}m ${s}d* sebelum masuk dungeon lagi!`);
+        await reply(T('rpg.tunggu_sebelum_masuk_dungeon', { v1: (m), v2: (s) }));
         return true;
       }
 
@@ -2194,11 +2196,11 @@ module.exports = async function funRpgHandler(ctx) {
       const alreadyIn = [...dungeonRooms.values()].find(r =>
         [r.p1, r.p2, r.p3, r.p4].includes(sender)
       );
-      if (alreadyIn) { await reply('Kamu masih di dalam Dungeon!'); return true; }
+      if (alreadyIn) { await reply(T('rpg.kamu_masih_di_dalam')); return true; }
 
       // Energi dipotong TERAKHIR, setelah semua syarat lolos
       const cukupEnergi = await pakaiEnergi(botId, sender, member, 30);
-      if (!cukupEnergi.ok) { await reply(pesanEnergiKurang(cukupEnergi.energi, 30)); return true; }
+      if (!cukupEnergi.ok) { await reply(pesanEnergiKurang(cukupEnergi.energi, 30, T)); return true; }
 
       // Cari room WAITING yang cocok
       const existingRoom = [...dungeonRooms.values()].find(r =>
@@ -2214,14 +2216,14 @@ module.exports = async function funRpgHandler(ctx) {
         } else if (!existingRoom.p4) {
           existingRoom.p4 = sender;
         } else {
-          await reply('Room dungeon sudah penuh (4 player)!');
+          await reply(T('rpg.room_dungeon_sudah_penuh'));
           return true;
         }
 
         const players = [existingRoom.p1, existingRoom.p2, existingRoom.p3, existingRoom.p4].filter(Boolean);
         const playerMentions = players.map(p => `@${resolveMentionNum(p)}`).join(', ');
         await client.message.send(jid,
-          `⚔️ *DUNGEON — ${existingRoom.name}*\n\n@${resolveMentionNum(sender)} bergabung!\n\nPlayer (${players.length}/4): ${playerMentions}\n\nKetik *gass* untuk mulai dungeon!`,
+          T('rpg.dungeon_bergabung_nplayer_nketik', { v1: (existingRoom.name), v2: (resolveMentionNum(sender)), v3: (players.length), v4: (playerMentions) }),
           { mentions: players }
         );
       } else {
@@ -2235,11 +2237,11 @@ module.exports = async function funRpgHandler(ctx) {
         });
 
         await client.message.send(jid,
-          `⚔️ *DUNGEON DIBUKA!*\n\n` +
+          T('rpg.dungeon_dibuka') +
           `🏰 Room  : *${rName}*\n` +
-          `👤 Host  : @${resolveMentionNum(sender)}\n\n` +
-          `Ketik *${p}dungeon ${rName}* untuk bergabung (max 4 player)\n` +
-          `Ketik *gass* untuk mulai solo atau setelah ada teman bergabung!`,
+          T('rpg.host', { v1: (resolveMentionNum(sender)) }) +
+          T('rpg.ketik_dungeon_untuk_bergabung', { v1: (p), v2: (rName) }) +
+          T('rpg.ketik_gass_untuk_mulai'),
           { mentions: [sender] }
         );
       }
@@ -2255,24 +2257,24 @@ module.exports = async function funRpgHandler(ctx) {
 
       if (isLevel) {
         const rows = await db.rpg.topLevel(botId);
-        if (!rows.length) { await reply('Belum ada data RPG.'); return true; }
-        let txt = `🏆 *TOP LEVEL*\n\n`;
+        if (!rows.length) { await reply(T('rpg.belum_ada_data_rpg_2')); return true; }
+        let txt = T('rpg.top_level');
         rows.forEach((r, i) => {
           const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}.`;
-          txt += `${medal} *${r.name || 'Unknown'}*\n   Level ${r.level} — ${formatNum(r.xp)} XP\n`;
+          txt += T('rpg.level_xp', { v1: (medal), v2: (r.name || 'Unknown'), v3: (r.level), v4: (formatNum(r.xp)) });
         });
-        txt += `\nKetik ${p}lb untuk top Money`;
+        txt += T('rpg.nketik_lb_untuk_top', { v1: (p) });
         await reply(txt);
       } else {
         const rows = await db.rpg.topSaldo(botId);
-        if (!rows.length) { await reply('Belum ada data RPG.'); return true; }
+        if (!rows.length) { await reply(T('rpg.belum_ada_data_rpg_2')); return true; }
         let txt = `💰 *TOP MONEY*\n\n`;
         rows.forEach((r, i) => {
           const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}.`;
           const total = (Number(r.money) || 0) + (Number(r.bank_money) || 0);
           txt += `${medal} *${r.name || 'Unknown'}*\n   ${formatNum(total)}\n`;
         });
-        txt += `\nKetik ${p}lb level untuk top level`;
+        txt += T('rpg.nketik_lb_level_untuk', { v1: (p) });
         await reply(txt);
       }
       return true;
@@ -2280,7 +2282,7 @@ module.exports = async function funRpgHandler(ctx) {
 
     // ── tambang / kebon / tebang — cari bahan mentah ──────────────────────────
     case 'tambang': case 'kebon': case 'tebang': {
-      return galiBahan({ reply, botData, sender, pushName }, command);
+      return galiBahan({ reply, botData, sender, pushName, t: T }, command);
     }
 
     // ── bahan — lihat kantong bahan ───────────────────────────────────────────
@@ -2294,11 +2296,11 @@ module.exports = async function funRpgHandler(ctx) {
       }
       const isi = Object.entries(bahan).filter(([, j]) => j > 0);
       await reply(
-        `乂 *🧺 B A H A N* 乂\n\n` +
+        T('rpg.teks_3') +
         (isi.length ? isi.map(([n, j]) => `  ◦ *${n}* : ${formatNum(j)}`).join('\n')
-                    : '  ◦ _(kosong — coba .tambang / .kebon / .tebang)_') +
-        `\n\n乂 *🔨 R E S E P* 乂\n\n` + pakai.join('\n') +
-        `\n\n> *${p}craft <nama>* untuk bikin`
+                    : T('rpg.kosong_coba_tambang_kebon')) +
+        T('rpg.teks_4') + pakai.join('\n') +
+        T('rpg.craft_nama_untuk_bikin', { v1: (p) })
       );
       return true;
     }
@@ -2310,12 +2312,12 @@ module.exports = async function funRpgHandler(ctx) {
 
       if (!nama) {
         await reply(
-          `乂 *🔨 C R A F T* 乂\n\n` +
+          T('rpg.teks_5') +
           RESEP.map(r => {
             const it = STORE_ITEMS.find(i => i.id === r.id);
             return it ? `> ${emojiItem(it)} *${it.name}* ← ${Object.entries(r.bahan).map(([n, j]) => `${n} ${j}`).join(', ')}` : null;
           }).filter(Boolean).join('\n') +
-          `\n\nContoh: *${p}craft Pedang Kayu*`
+          T('rpg.ncontoh_craft_pedang_kayu', { v1: (p) })
         );
         return true;
       }
@@ -2325,7 +2327,7 @@ module.exports = async function funRpgHandler(ctx) {
         return it && it.name.toLowerCase() === nama;
       });
       if (!resep) {
-        await reply(`❌ Resep *${args.join(' ')}* nggak ada. Lihat daftarnya: *${p}craft*`);
+        await reply(T('rpg.resep_nggak_ada_lihat', { v1: (args.join(' ')), v2: (p) }));
         return true;
       }
 
@@ -2334,9 +2336,9 @@ module.exports = async function funRpgHandler(ctx) {
       const kurang = Object.entries(resep.bahan).filter(([n, j]) => (bahan[n] || 0) < j);
       if (kurang.length) {
         await reply(
-          `❌ Bahan buat *${item.name}* masih kurang:\n\n` +
+          T('rpg.bahan_buat_masih_kurang', { v1: (item.name) }) +
           kurang.map(([n, j]) => `• *${n}* : ${bahan[n] || 0}/${j}`).join('\n') +
-          `\n\nLihat bahanmu: *${p}bahan*`
+          T('rpg.nlihat_bahanmu_bahan', { v1: (p) })
         );
         return true;
       }
@@ -2357,17 +2359,17 @@ module.exports = async function funRpgHandler(ctx) {
           pasangGear(data, item.type, item.lv, DUR_MAKS, item.id);
           info = `\n\n${emojiItem(item)} *${item.name}* otomatis kepasang — Lv.${item.lv}, dur *${DUR_MAKS}%*.`;
         } else {
-          info = `\n\n📦 Masuk tas — gear Lv.${item.lv} nggak lebih bagus dari Lv.${lvLama} yang kepasang.`;
+          info = T('rpg.masuk_tas_gear_lv', { v1: (item.lv), v2: (lvLama) });
         }
       } else {
-        info = item.type === 'potion' ? `\n\n🧪 Pakai dengan: *${p}pakai ${item.id}*` : `\n\nCek tas: *${p}inventory*`;
+        info = item.type === 'potion' ? T('rpg.pakai_dengan_pakai_2', { v1: (p), v2: (item.id) }) : T('rpg.ncek_tas_inventory', { v1: (p) });
       }
       await updateMember(botData.id, sender, { hewan_json: JSON.stringify(data) });
 
       await reply(
-        `🔨 *C R A F T  S U K S E S*\n\n` +
+        T('rpg.teks_6') +
         `${emojiItem(item)} *${item.name}* ×1\n\n` +
-        `Bahan terpakai:\n` + Object.entries(resep.bahan).map(([n, j]) => `• ${n} −${j}  _(sisa ${bahan[n]})_`).join('\n') +
+        T('rpg.bahan_terpakai') + Object.entries(resep.bahan).map(([n, j]) => T('rpg.sisa_2', { v1: (n), v2: (j), v3: (bahan[n]) })).join('\n') +
         info
       );
       return true;
@@ -2386,22 +2388,22 @@ module.exports = async function funRpgHandler(ctx) {
       const kunci  = map[sub];
 
       const daftar = () => Object.entries(SKILL_NAMA).map(([k, lbl]) =>
-        `  ◦ ${lbl} : *${skill[k]}*  →  naik: *${formatNum(biayaSkill(skill[k]))}*`
+        T('rpg.naik', { v1: (lbl(T)), v2: (skill[k]), v3: (formatNum(biayaSkill(skill[k]))) })
       ).join('\n');
 
       if (!kunci) {
         await reply(
-          `乂 *⚔️ S K I L L* 乂\n\n${daftar()}\n\n` +
-          `  ◦ 👛 Kantong : *${formatNum(Number(member.money) || 0)}*\n` +
+          T('rpg.teks_7', { v1: (daftar()) }) +
+          T('rpg.kantong', { v1: (formatNum(Number(member.money) || 0)) }) +
           `  ◦ 📊 Total   : *${formatNum((Number(member.money) || 0) + (Number(member.bank_money) || 0))}*\n\n` +
-          `> *${p}skill <atk|def|spd|hp> [jumlah]* — boleh langsung 5 / 10 level\n` +
-          `> Contoh: *${p}skill atk 10*\n` +
-          `> Maks level: *${SKILL_MAKS}*`
+          T('rpg.skill_atk_def_spd', { v1: (p) }) +
+          T('rpg.contoh_skill_atk_10', { v1: (p) }) +
+          T('rpg.maks_level', { v1: (SKILL_MAKS) })
         );
         return true;
       }
 
-      if (skill[kunci] >= SKILL_MAKS) { await reply(`❌ ${SKILL_NAMA[kunci]} sudah mentok *${SKILL_MAKS}*.`); return true; }
+      if (skill[kunci] >= SKILL_MAKS) { await reply(T('rpg.sudah_mentok', { v1: (SKILL_NAMA[kunci](T)), v2: (SKILL_MAKS) })); return true; }
 
       const minta = parseInt(args[1], 10) || 1;
       const uang  = Number(member.money) || 0;
@@ -2410,8 +2412,8 @@ module.exports = async function funRpgHandler(ctx) {
       if (rencana.dapat < 1) {
         const harga1 = biayaSkill(skill[kunci]);
         await reply(
-          `❌ Money tidak cukup!\n\n` +
-          `Naik 1 level butuh *${formatNum(harga1)}*, kamu punya *${formatNum(uang)}*.`
+          T('rpg.money_tidak_cukup') +
+          T('rpg.naik_level_butuh_kamu', { v1: (formatNum(harga1)), v2: (formatNum(uang)) })
         );
         return true;
       }
@@ -2423,14 +2425,14 @@ module.exports = async function funRpgHandler(ctx) {
       await updateMember(botId, sender, { money: uang - rencana.biaya, hewan_json: JSON.stringify(data) });
 
       await reply(
-        `⚔️ *S K I L L  N A I K*\n\n` +
-        `${SKILL_NAMA[kunci]} → *${skill[kunci]}* (dari ${lvAwal}, +${rencana.dapat} level)\n` +
-        `💸 Biaya: *${formatNum(rencana.biaya)}*\n` +
-        `👛 Kantong: *${formatNum(uang - rencana.biaya)}*` +
+        T('rpg.teks_8') +
+        T('rpg.dari_level', { v1: (SKILL_NAMA[kunci](T)), v2: (skill[kunci]), v3: (lvAwal), v4: (rencana.dapat) }) +
+        T('rpg.biaya', { v1: (formatNum(rencana.biaya)) }) +
+        T('rpg.kantong_2', { v1: (formatNum(uang - rencana.biaya)) }) +
         (rencana.dapat < rencana.target
-          ? `\n\n⚠️ Cuma kebeli *${rencana.dapat}* dari *${rencana.target}* level — uangnya kurang.`
+          ? T('rpg.cuma_kebeli_dari_level', { v1: (rencana.dapat), v2: (rencana.target) })
           : '') +
-        (skill[kunci] >= SKILL_MAKS ? `\n🎉 Mentok di maks *${SKILL_MAKS}*.` : '')
+        (skill[kunci] >= SKILL_MAKS ? T('rpg.mentok_di_maks', { v1: (SKILL_MAKS) }) : '')
       );
       return true;
     }
@@ -2443,25 +2445,25 @@ module.exports = async function funRpgHandler(ctx) {
 
       if (!target) {
         const sisa = sisaPenjara(member);
-        if (!sisa) { await reply(`🚔 *P E N J A R A*\n\n_sel kosong — kamu warga taat hukum._`); return true; }
-        await reply(pesanPenjara(sisa, p));
+        if (!sisa) { await reply(T('rpg.sel_kosong_kamu_warga')); return true; }
+        await reply(pesanPenjara(sisa, p, T));
         return true;
       }
 
       if (member.job !== 'polisi') {
-        await reply(`🚫 Cuma *Polisi* yang boleh ngurung orang.\n\nKerja sebagai polisi: *${p}lamarkerja*`);
+        await reply(T('rpg.cuma_polisi_yang_boleh', { v1: (p) }));
         return true;
       }
-      if (target === sender) { await reply('❌ Nggak bisa nangkep diri sendiri.'); return true; }
+      if (target === sender) { await reply(T('rpg.nggak_bisa_nangkep_diri')); return true; }
 
       const korban = await getOrCreateMember(botId, target, resolveMentionNum(target));
       const kd     = bacaJson(korban);
       kd[KEY_JAIL] = Date.now() + 10 * 60000;
       await updateMember(botId, target, { hewan_json: JSON.stringify(kd) });
       await reply(
-        `🚔 *D I T A N G K A P!*\n\n` +
-        `@${resolveMentionNum(target)} dikurung *10 menit* oleh Polisi *${pushName}*.\n\n` +
-        `> Tebus: *${p}bebaskan*`
+        T('rpg.teks_9') +
+        T('rpg.dikurung_10_menit_oleh', { v1: (resolveMentionNum(target)), v2: (pushName) }) +
+        T('rpg.tebus_bebaskan', { v1: (p) })
       );
       return true;
     }
@@ -2471,17 +2473,17 @@ module.exports = async function funRpgHandler(ctx) {
       const botId  = botData.id;
       const member = await getOrCreateMember(botId, sender, pushName);
       const sisa   = sisaPenjara(member);
-      if (!sisa) { await reply(`✅ Kamu nggak sedang di penjara.`); return true; }
+      if (!sisa) { await reply(T('rpg.kamu_nggak_sedang_di')); return true; }
 
       const biaya = 200 * Math.max(1, Math.ceil(sisa / 60000));
       if ((Number(member.money) || 0) < biaya) {
-        await reply(`❌ Tebusan *${formatNum(biaya)}* — Money kamu cuma *${formatNum(Number(member.money) || 0)}*.\n\nTunggu aja *${Math.ceil(sisa / 60000)} menit* atau minta tolong teman.`);
+        await reply(T('rpg.tebusan_money_kamu_cuma', { v1: (formatNum(biaya)), v2: (formatNum(Number(member.money) || 0)), v3: (Math.ceil(sisa / 60000)) }));
         return true;
       }
       const data = bacaJson(member);
       delete data[KEY_JAIL];
       await updateMember(botId, sender, { money: (Number(member.money) || 0) - biaya, hewan_json: JSON.stringify(data) });
-      await reply(`🔓 *B E B A S!*\n\nKamu bayar tebusan *${formatNum(biaya)}* dan keluar dari sel.`);
+      await reply(T('rpg.nkamu_bayar_tebusan_dan', { v1: (formatNum(biaya)) }));
       return true;
     }
 
@@ -2492,17 +2494,17 @@ module.exports = async function funRpgHandler(ctx) {
       const co      = KEJAHATAN[command];
 
       const sisaJail = sisaPenjara(member);
-      if (sisaJail) { await reply(pesanPenjara(sisaJail, p)); return true; }
+      if (sisaJail) { await reply(pesanPenjara(sisaJail, p, T)); return true; }
 
       const sisaCd = sisaCdJson(member, command);
       if (sisaCd > 0) {
         const m = Math.floor(sisaCd / 60000), d = Math.floor((sisaCd % 60000) / 1000);
-        await reply(`${co.nama} masih panas. Sembunyi dulu *${m}m ${d}d*.`);
+        await reply(T('rpg.masih_panas_sembunyi_dulu', { v1: (co.nama(T)), v2: (m), v3: (d) }));
         return true;
       }
 
       const cukup = await pakaiEnergi(botId, sender, member, co.biaya);
-      if (!cukup.ok) { await reply(pesanEnergiKurang(cukup.energi, co.biaya)); return true; }
+      if (!cukup.ok) { await reply(pesanEnergiKurang(cukup.energi, co.biaya, T)); return true; }
 
       const data  = bacaJson(member);
       const skill = bacaSkill(member);
@@ -2513,9 +2515,9 @@ module.exports = async function funRpgHandler(ctx) {
         data[KEY_JAIL] = Date.now() + co.hukuman * 60000;
         await updateMember(botId, sender, { hewan_json: JSON.stringify(data) });
         await reply(
-          `🚨 *T E R T A N G K A P!*\n\n` +
-          `Aksimu kepergok polisi. Kamu dibui *${co.hukuman} menit*.\n\n` +
-          `> Tebus: *${p}bebaskan*`
+          T('rpg.teks_10') +
+          T('rpg.aksimu_kepergok_polisi_kamu', { v1: (co.hukuman) }) +
+          T('rpg.tebus_bebaskan', { v1: (p) })
         );
         return true;
       }
@@ -2526,11 +2528,11 @@ module.exports = async function funRpgHandler(ctx) {
       await updateMember(botId, sender, { money: (Number(member.money) || 0) + uang, hewan_json: JSON.stringify(data) });
 
       await reply(
-        `${co.nama} — *BERHASIL*\n\n` +
-        `💰 Dapat: *${formatNum(uang)}*\n` +
-        `👛 Kantong: *${formatNum((Number(member.money) || 0) + uang)}*` +
-        (bonus > 1 ? `\n\n> ⚔️ Attack *${skill.atk}* → bonus ×${bonus}` : '') +
-        `\n\n_⚠️ Gagal = masuk penjara_`
+        T('rpg.berhasil', { v1: (co.nama(T)) }) +
+        T('rpg.dapat_2', { v1: (formatNum(uang)) }) +
+        T('rpg.kantong_2', { v1: (formatNum((Number(member.money) || 0) + uang)) }) +
+        (bonus > 1 ? T('rpg.attack_bonus', { v1: (skill.atk), v2: (bonus) }) : '') +
+        T('rpg.gagal_masuk_penjara')
       );
       return true;
     }
@@ -2543,12 +2545,12 @@ module.exports = async function funRpgHandler(ctx) {
       const bank   = Number(member.bank_money) || 0;
       await reply(
         `乂 *💰 M O N E Y* 乂\n\n` +
-        `  ◦ *👛 Kantong* : ${formatNum(dompet)}\n` +
+        T('rpg.kantong_3', { v1: (formatNum(dompet)) }) +
         `  ◦ *🏦 Bank*    : ${formatNum(bank)}\n` +
         `  ◦ *📊 Total*   : ${formatNum(dompet + bank)}\n\n` +
-        `> *${p}atm <jumlah>* untuk nabung\n` +
-        `> *${p}atm pull <jumlah>* untuk tarik\n` +
-        `> *${p}atm all* / *${p}atm pull all* — semua sekaligus`
+        T('rpg.atm_jumlah_untuk_nabung', { v1: (p) }) +
+        T('rpg.atm_pull_jumlah_untuk', { v1: (p) }) +
+        T('rpg.atm_all_atm_pull', { v1: (p), v2: (p) })
       );
       return true;
     }
@@ -2565,14 +2567,14 @@ module.exports = async function funRpgHandler(ctx) {
       // `.atm` polos = nanya, bukan nampilin saldo (lihat saldo: `.money`)
       if (aksi === 'info') {
         await reply(
-          `🏦 *ATM — mau ngapain?*\n\n` +
-          `📥 *Setor* — taruh Money kantong ke bank\n` +
-          `   ${p}atm 100 — setor 100\n` +
-          `   ${p}atm all — setor SEMUA Money di kantong\n\n` +
-          `📤 *Tarik* — ambil Money dari bank\n` +
-          `   ${p}atm pull 100 — tarik 100\n` +
-          `   ${p}atm pull all — tarik SEMUA dari bank\n\n` +
-          `💡 Lihat saldo: *${p}money*\n` +
+          T('rpg.atm_mau_ngapain') +
+          T('rpg.setor_taruh_money_kantong') +
+          T('rpg.atm_100_setor_100', { v1: (p) }) +
+          T('rpg.atm_all_setor_semua', { v1: (p) }) +
+          T('rpg.tarik_ambil_money_dari') +
+          T('rpg.atm_pull_100_tarik', { v1: (p) }) +
+          T('rpg.atm_pull_all_tarik', { v1: (p) }) +
+          T('rpg.lihat_saldo_money', { v1: (p) }) +
           `_Kantong: *${formatNum(dompet)}* | Bank: *${formatNum(bank)}*_`
         );
         return true;
@@ -2582,20 +2584,20 @@ module.exports = async function funRpgHandler(ctx) {
         const n = semua ? dompet : minta;
         if (!n || isNaN(n) || n <= 0) {
           await reply(semua
-            ? `❌ Kantong kamu kosong, nggak ada yang bisa disetor.`
-            : `Penggunaan: ${p}atm <jumlah>\natau: ${p}atm all — setor semua Money di kantong`);
+            ? T('rpg.kantong_kamu_kosong_nggak')
+            : T('rpg.penggunaan_atm_jumlah_natau', { v1: (p), v2: (p) }));
           return true;
         }
-        if (!semua && n < 10) { await reply('❌ Minimal simpan 10 Money!'); return true; }
+        if (!semua && n < 10) { await reply(T('rpg.minimal_simpan_10_money')); return true; }
         if (dompet < n) {
-          await reply(`❌ Money di kantong nggak cukup!\n\nKantong: *${formatNum(dompet)}*`);
+          await reply(T('rpg.money_di_kantong_nggak', { v1: (formatNum(dompet)) }));
           return true;
         }
         await updateMember(botId, sender, { money: dompet - n, bank_money: bank + n });
         await reply(
-          `🏦 *SETOR BANK*${semua ? ' (SEMUA)' : ''}\n\n` +
-          `✅ *${formatNum(n)} Money* masuk bank!\n\n` +
-          `👛 Kantong : *${formatNum(dompet - n)}*\n` +
+          T('rpg.setor_bank', { v1: (semua ? ' (SEMUA)' : '') }) +
+          T('rpg.money_masuk_bank', { v1: (formatNum(n)) }) +
+          T('rpg.kantong_4', { v1: (formatNum(dompet - n)) }) +
           `🏦 Bank    : *${formatNum(bank + n)}*`
         );
         return true;
@@ -2605,20 +2607,20 @@ module.exports = async function funRpgHandler(ctx) {
         const n = semua ? bank : minta;
         if (!n || isNaN(n) || n <= 0) {
           await reply(semua
-            ? `❌ Bank kamu kosong, nggak ada yang bisa ditarik.`
-            : `Penggunaan: ${p}atm pull <jumlah>\natau: ${p}atm pull all`);
+            ? T('rpg.bank_kamu_kosong_nggak')
+            : T('rpg.penggunaan_atm_pull_jumlah', { v1: (p), v2: (p) }));
           return true;
         }
-        if (!semua && n < 10) { await reply('❌ Minimal tarik 10 Money!'); return true; }
+        if (!semua && n < 10) { await reply(T('rpg.minimal_tarik_10_money')); return true; }
         if (bank < n) {
-          await reply(`❌ Saldo bank nggak cukup!\n\nBank: *${formatNum(bank)}*`);
+          await reply(T('rpg.saldo_bank_nggak_cukup', { v1: (formatNum(bank)) }));
           return true;
         }
         await updateMember(botId, sender, { money: dompet + n, bank_money: bank - n });
         await reply(
-          `🏦 *TARIK BANK*${semua ? ' (SEMUA)' : ''}\n\n` +
-          `✅ *${formatNum(n)} Money* ditarik ke kantong!\n\n` +
-          `👛 Kantong : *${formatNum(dompet + n)}*\n` +
+          T('rpg.tarik_bank', { v1: (semua ? ' (SEMUA)' : '') }) +
+          T('rpg.money_ditarik_ke_kantong', { v1: (formatNum(n)) }) +
+          T('rpg.kantong_4', { v1: (formatNum(dompet + n)) }) +
           `🏦 Bank    : *${formatNum(bank - n)}*`
         );
         return true;
@@ -2626,12 +2628,12 @@ module.exports = async function funRpgHandler(ctx) {
 
       await reply(
         `🏦 *ATM — Perintah*\n\n` +
-        `${p}atm <jumlah> — setor ke bank (contoh: ${p}atm 100)\n` +
-        `${p}atm all — setor SEMUA uang di kantong\n` +
-        `${p}atm pull <jumlah> — tarik dari bank (contoh: ${p}atm pull 100)\n` +
-        `${p}atm pull all — tarik semua dari bank\n` +
-        `${p}bank simpan/tarik <jumlah> — sama aja\n\n` +
-        `💡 Lihat saldo: *${p}money*`
+        T('rpg.atm_jumlah_setor_ke', { v1: (p), v2: (p) }) +
+        T('rpg.atm_all_setor_semua_2', { v1: (p) }) +
+        T('rpg.atm_pull_jumlah_tarik', { v1: (p), v2: (p) }) +
+        T('rpg.atm_pull_all_tarik_2', { v1: (p) }) +
+        T('rpg.bank_simpan_tarik_jumlah', { v1: (p) }) +
+        T('rpg.lihat_saldo_money_2', { v1: (p) })
       );
       return true;
     }
@@ -2640,18 +2642,18 @@ module.exports = async function funRpgHandler(ctx) {
     case 'mancing': {
       const botId  = botData.id;
       const member = await getOrCreateMember(botId, sender, pushName);
-      if (!member) { await reply('❌ User tidak valid.'); return true; }
+      if (!member) { await reply(T('rpg.user_tidak_valid')); return true; }
 
       // Cek ramah di JS (biar pesannya spesifik), penjaga sebenarnya di DB.
       const sisaCd = cdRemain(member.last_mancing, MANCING_COOLDOWN);
       if (sisaCd > 0) {
         const mnt = Math.floor(sisaCd / 60000);
         const dtk = Math.floor((sisaCd % 60000) / 1000);
-        await reply(`🎣 Joran masih basah!\n\nCoba lagi dalam *${mnt}m ${dtk}d*`);
+        await reply(T('rpg.joran_masih_basah_ncoba', { v1: (mnt), v2: (dtk) }));
         return true;
       }
       const energiAwal = energiSekarang(member);
-      if (energiAwal < 15) { await reply(pesanEnergiKurang(energiAwal, 15)); return true; }
+      if (energiAwal < 15) { await reply(pesanEnergiKurang(energiAwal, 15, T)); return true; }
 
       // Animasi mancing (single message langsung)
       const ikan   = pickIkan();
@@ -2674,29 +2676,29 @@ module.exports = async function funRpgHandler(ctx) {
         absolut:     { xp: newXp, level: newLevel },
       });
       if (!dapat) {
-        await reply(`🎣 Joran masih basah!\n\nCoba lagi nanti.`);
+        await reply(T('rpg.joran_masih_basah_ncoba_2'));
         return true;
       }
 
       const sesudah = await findMember(botId, sender);
-      const TIER_LABELS = { Kecil: '🟢 Kecil', Sedang: '🟡 Sedang', Besar: '🟠 Besar', Langka: '🔴 Langka', Sampah: '⚫ Sampah' };
+      const TIER_LABELS = { Kecil: T('rpg.kecil'), Sedang: T('rpg.sedang'), Besar: T('rpg.besar'), Langka: T('rpg.langka'), Sampah: T('rpg.sampah') };
 
       let txt =
-        `🎣 *MANCING*\n\n` +
-        `${ikan.emoji} Dapat: *${ikan.nama}*\n` +
-        `📦 Tier : ${TIER_LABELS[ikan.tier]}\n`;
+        T('rpg.mancing') +
+        T('rpg.dapat_3', { v1: (ikan.emoji), v2: (ikan.nama) }) +
+        T('rpg.tier', { v1: (TIER_LABELS[ikan.tier]) });
 
       if (ikan.tier === 'Sampah') {
-        txt += `\n😅 Wah, dapat sampah! Lebih beruntung next time~`;
+        txt += T('rpg.wah_dapat_sampah_lebih');
       } else {
         txt +=
           `💰 Nilai: *+${formatNum(reward)}*\n` +
           `✨ XP   : *+${xpGet} XP*`;
         if (newLevel > (member.level || 1)) {
-          txt += `\n\n🎉 *LEVEL UP!* Naik ke level *${newLevel}* (${getRankByLevel(newLevel)})`;
+          txt += T('rpg.level_up_naik_ke', { v1: (newLevel), v2: (getRankByLevel(newLevel)) });
         }
         if (ctx.isPremium) txt += `\n⭐ Bonus XP premium diterapkan!`;
-        txt += `\n\nTotal: *${formatNum(sesudah?.money ?? '-')}*\n⚡ Energi sisa: *${energiAwal - 15}*`;
+        txt += T('rpg.ntotal_energi_sisa', { v1: (formatNum(sesudah?.money ?? '-')), v2: (energiAwal - 15) });
       }
 
       await reply(txt);
@@ -2731,14 +2733,14 @@ module.exports = async function funRpgHandler(ctx) {
         nama = baseName || 'User';
       }
 
-      if (nama.length < 3 || nama.length > 30) { await reply('❌ Nama harus 3–30 karakter!'); return true; }
+      if (nama.length < 3 || nama.length > 30) { await reply(T('rpg.nama_harus_30_karakter')); return true; }
 
       // Auto-buat row kalau belum ada, lalu set nama
       await getOrCreateMember(botId, targetJid, nama);
       await db.rpg.setName(botId, targetJid, nama);
 
       await reply(
-        `✅ *Nama berhasil diubah!*\n\n` +
+        T('rpg.nama_berhasil_diubah') +
         `👤 ${targetLabel === 'dirimu' ? 'Namamu sekarang' : `Nama ${targetLabel} sekarang`}: *${nama}*`
       );
       return true;
@@ -2767,7 +2769,7 @@ module.exports = async function funRpgHandler(ctx) {
       const checkRows = [await db.rpg.find(botId, targetJid)];
 
       if (!checkRows[0] || !checkRows[0].registered) {
-        await reply(`❌ ${targetJid === sender ? 'Kamu' : targetLabel} belum terdaftar!`);
+        await reply(T('rpg.belum_terdaftar', { v1: (targetJid === sender ? 'Kamu' : targetLabel) }));
         return true;
       }
 
@@ -2777,9 +2779,9 @@ module.exports = async function funRpgHandler(ctx) {
       await db.rpg.unreg(botId, targetJid);
 
       if (targetJid === sender) {
-        await reply(`✅ Akunmu (*${namaTarget}*) telah dihapus dari bot ini.\n\nKamu akan terdaftar otomatis lagi saat kirim command apa pun.`);
+        await reply(T('rpg.akunmu_telah_dihapus_dari', { v1: (namaTarget) }));
       } else {
-        await reply(`✅ Akun *${namaTarget}* berhasil di-unreg oleh owner.`);
+        await reply(T('rpg.akun_berhasil_di_unreg', { v1: (namaTarget) }));
       }
       return true;
     }
@@ -2788,7 +2790,7 @@ module.exports = async function funRpgHandler(ctx) {
     case 'kerja': {
       const botId = botData.id;
       const member = await getOrCreateMember(botId, sender, pushName);
-      if (!member) { await reply('❌ User tidak valid.'); return true; }
+      if (!member) { await reply(T('rpg.user_tidak_valid')); return true; }
 
       // Cek cooldown
       const sisaCd = cdRemain(member.last_kerja, KERJA_COOLDOWN);
@@ -2796,11 +2798,11 @@ module.exports = async function funRpgHandler(ctx) {
         const jam = Math.floor(sisaCd / 3600000);
         const mnt = Math.floor((sisaCd % 3600000) / 60000);
         const dtk = Math.floor((sisaCd % 60000) / 1000);
-        await reply(`⏳ Kamu masih lelah!\n\nIstirahat dulu: *${jam}j ${mnt}m ${dtk}d*`);
+        await reply(T('rpg.kamu_masih_lelah_nistirahat', { v1: (jam), v2: (mnt), v3: (dtk) }));
         return true;
       }
       const energiAwal = energiSekarang(member);
-      if (energiAwal < 25) { await reply(pesanEnergiKurang(energiAwal, 25)); return true; }
+      if (energiAwal < 25) { await reply(pesanEnergiKurang(energiAwal, 25, T)); return true; }
 
       const JOBS = [
         { nama: 'Petani',    min: 80,  max: 200, xp: 5  },
@@ -2828,20 +2830,20 @@ module.exports = async function funRpgHandler(ctx) {
         absolut:     { xp: newXp, level: newLevel },
       });
       if (!dapat) {
-        await reply(`⏳ Kamu masih lelah!\n\nCoba lagi nanti.`);
+        await reply(T('rpg.kamu_masih_lelah_ncoba'));
         return true;
       }
 
       const sesudah = await findMember(botId, sender);
       let txt =
-        `💼 *KERJA — ${job.nama}*\n\n` +
-        `💰 Dapat: *+${formatNum(reward)}*\n` +
+        T('rpg.kerja_3', { v1: (job.nama) }) +
+        T('rpg.dapat_4', { v1: (formatNum(reward)) }) +
         `✨ XP   : *+${xpGet} XP*`;
       if (newLevel > (member.level || 1)) {
-        txt += `\n\n🎉 *LEVEL UP!* Kamu naik ke level *${newLevel}* (${getRankByLevel(newLevel)})`;
+        txt += T('rpg.level_up_kamu_naik', { v1: (newLevel), v2: (getRankByLevel(newLevel)) });
       }
-      if (ctx.isPremium) txt += `\n⭐ Bonus XP premium sudah diterapkan!`;
-      txt += `\n\nTotal: *${formatNum(sesudah?.money ?? '-')}*\n⚡ Energi sisa: *${energiAwal - 25}*`;
+      if (ctx.isPremium) txt += T('rpg.bonus_xp_premium_sudah');
+      txt += T('rpg.ntotal_energi_sisa', { v1: (formatNum(sesudah?.money ?? '-')), v2: (energiAwal - 25) });
       await reply(txt);
       return true;
     }
@@ -2855,7 +2857,7 @@ module.exports = async function funRpgHandler(ctx) {
     case 'bagilimit':
     case 'transfer':
     case 'tf': {
-      if (!isGroup) { await reply('Transfer hanya bisa dilakukan di grup.'); return true; }
+      if (!isGroup) { await reply(T('rpg.transfer_hanya_bisa_dilakukan')); return true; }
       const botId     = botData.id;
       const dariAlias = ['tflimit', 'tfl', 'bagilimit'].includes(command);
 
@@ -2887,36 +2889,36 @@ module.exports = async function funRpgHandler(ctx) {
           const sudah = await hitungTransferHari(botId, sender);
           const saya  = await findMember(botId, sender);
           await reply(
-            '💎 *TRANSFER LIMIT*\n\n' +
-            'Limit kamu: *' + (Number(saya && saya.lim) || 0) + '*\n' +
-            'Kuota transfer hari ini: *' + sudah + '/' + TRANSFER_LIMIT_HARIAN + '*\n\n' +
-            'Penggunaan: ' + p + 'tf limit @user <jumlah>\n' +
-            'Contoh: ' + p + 'tf limit @John 20'
+            T('rpg.transfer_limit') +
+            T('rpg.limit_kamu') + (Number(saya && saya.lim) || 0) + '*\n' +
+            T('rpg.kuota_transfer_hari_ini') + sudah + '/' + TRANSFER_LIMIT_HARIAN + '*\n\n' +
+            T('rpg.penggunaan') + p + T('rpg.tf_limit_user_jumlah') +
+            T('rpg.contoh') + p + 'tf limit @John 20'
           );
           return true;
         }
         await reply(
           'Penggunaan:\n' +
-          p + 'tf money @user <jumlah>\n' +
-          p + 'tf limit @user <jumlah>\n\n' +
-          'Contoh: ' + p + 'tf money @John 1000\n' +
+          p + T('rpg.tf_money_user_jumlah') +
+          p + T('rpg.tf_limit_user_jumlah_2') +
+          T('rpg.contoh') + p + 'tf money @John 1000\n' +
           '_Tanpa opsi = money._'
         );
         return true;
       }
-      if (target === sender) { await reply('❌ Tidak bisa transfer ke diri sendiri!'); return true; }
-      if (nominal <= 0) { await reply('❌ Jumlah tidak valid!'); return true; }
-      if (jenis === 'money' && nominal < 10) { await reply('❌ Minimal transfer 10 Money!'); return true; }
+      if (target === sender) { await reply(T('rpg.tidak_bisa_transfer_ke')); return true; }
+      if (nominal <= 0) { await reply(T('rpg.jumlah_tidak_valid')); return true; }
+      if (jenis === 'money' && nominal < 10) { await reply(T('rpg.minimal_transfer_10_money')); return true; }
 
       // Pastikan kedua row ada — di luar transaksi; idempotent.
       const pengirim = await getOrCreateMember(botId, sender, pushName);
-      if (!pengirim) { await reply('❌ User tidak valid.'); return true; }
+      if (!pengirim) { await reply(T('rpg.user_tidak_valid')); return true; }
       let targetRow = await findMember(botId, target);
       if (!targetRow) targetRow = await getOrCreateMember(botId, target, resolveMentionNum(target));
       if (!targetRow) {
         await reply(
-          '❌ User tidak ditemukan.\n\n' +
-          'Tag/kutip pesannya, atau tulis nomornya langsung — contoh: ' + p + 'tf 62812xxxx 1000'
+          T('rpg.user_tidak_ditemukan') +
+          T('rpg.tag_kutip_pesannya_atau') + p + 'tf 62812xxxx 1000'
         );
         return true;
       }
@@ -2924,10 +2926,10 @@ module.exports = async function funRpgHandler(ctx) {
       const sudah = await hitungTransferHari(botId, sender);
       if (sudah >= TRANSFER_LIMIT_HARIAN) {
         await reply(
-          '❌ *Limit transfer harian habis!*\n\n' +
-          'Maksimal *' + TRANSFER_LIMIT_HARIAN + '×* transfer per hari (money maupun limit).\n' +
-          'Sudah dipakai: *' + sudah + '/' + TRANSFER_LIMIT_HARIAN + '*\n\n' +
-          'Coba lagi besok ya.'
+          T('rpg.limit_transfer_harian_habis') +
+          T('rpg.maksimal') + TRANSFER_LIMIT_HARIAN + T('rpg.transfer_per_hari_money') +
+          T('rpg.sudah_dipakai') + sudah + '/' + TRANSFER_LIMIT_HARIAN + '*\n\n' +
+          T('rpg.coba_lagi_besok_ya')
         );
         return true;
       }
@@ -2938,18 +2940,18 @@ module.exports = async function funRpgHandler(ctx) {
         try {
           resLim = await transferLimit(botId, sender, target, nominal);
         } catch (e) {
-          await reply('❌ Gagal transfer limit: ' + rapikanError(e));
+          await reply(T('rpg.gagal_transfer_limit') + rapikanError(e));
           return true;
         }
         if (!resLim.ok) {
           if (resLim.reason === 'insufficient') {
             await reply(
-              '❌ Limit tidak cukup!\n\n' +
-              'Limit kamu: *' + (Number(pengirim.lim) || 0) + '*\n' +
-              'Dibutuhkan: *' + nominal + '*'
+              T('rpg.limit_tidak_cukup') +
+              T('rpg.limit_kamu') + (Number(pengirim.lim) || 0) + '*\n' +
+              T('rpg.dibutuhkan') + nominal + '*'
             );
           } else {
-            await reply('❌ Transfer limit gagal, coba lagi nanti.');
+            await reply(T('rpg.transfer_limit_gagal_coba'));
           }
           return true;
         }
@@ -2957,17 +2959,17 @@ module.exports = async function funRpgHandler(ctx) {
         try {
           await catatTransfer(botId, sender, target, nominal, nominal, 0);
         } catch (e) {
-          console.error('[transfer] gagal catat riwayat limit:', e.message);
+          console.error(T('rpg.transfer_gagal_catat_riwayat'), e.message);
         }
 
         await client.message.send(jid,
-          '💎 *TRANSFER LIMIT BERHASIL*\n\n' +
-          'Dari  : @' + resolveMentionNum(sender) + '\n' +
+          T('rpg.transfer_limit_berhasil') +
+          T('rpg.dari') + resolveMentionNum(sender) + '\n' +
           'Ke    : @' + resolveMentionNum(target) + '\n' +
-          'Jumlah: *' + nominal + ' limit*\n\n' +
-          'Sisa limit kamu: *' + resLim.dariBaru + '*\n' +
+          T('rpg.jumlah') + nominal + ' limit*\n\n' +
+          T('rpg.sisa_limit_kamu') + resLim.dariBaru + '*\n' +
           'Limit @' + resolveMentionNum(target) + ': *' + resLim.keBaru + '*\n' +
-          'Kuota transfer hari ini: *' + (sudah + 1) + '/' + TRANSFER_LIMIT_HARIAN + '*',
+          T('rpg.kuota_transfer_hari_ini') + (sudah + 1) + '/' + TRANSFER_LIMIT_HARIAN + '*',
           { mentions: [sender, target] }
         );
         return true;
@@ -2982,14 +2984,14 @@ module.exports = async function funRpgHandler(ctx) {
       try {
         res = await transferMoney(botId, sender, target, diterima, nominal);
       } catch (e) {
-        await reply(`❌ Gagal transfer: ${rapikanError(e)}`);
+        await reply(T('rpg.gagal_transfer', { v1: (rapikanError(e)) }));
         return true;
       }
       if (!res.ok) {
         if (res.reason === 'insufficient') {
-          await reply(`❌ Money tidak cukup!\n\nMoney kamu: *${formatNum(pengirim.money || 0)}*\nDibutuhkan: *${formatNum(nominal)}*`);
+          await reply(T('rpg.money_tidak_cukup_nmoney', { v1: (formatNum(pengirim.money || 0)), v2: (formatNum(nominal)) }));
         } else {
-          await reply('❌ Transfer gagal, coba lagi nanti.');
+          await reply(T('rpg.transfer_gagal_coba_lagi'));
         }
         return true;
       }
@@ -2997,18 +2999,18 @@ module.exports = async function funRpgHandler(ctx) {
       try {
         await catatTransfer(botId, sender, target, nominal, diterima, tax);
       } catch (e) {
-        console.error('[transfer] gagal catat riwayat:', e.message);
+        console.error(T('rpg.transfer_gagal_catat_riwayat_2'), e.message);
       }
 
       await client.message.send(jid,
-        `💸 *TRANSFER BERHASIL*\n\n` +
-        `Dari  : @${resolveMentionNum(sender)}\n` +
+        T('rpg.transfer_berhasil') +
+        T('rpg.dari_2', { v1: (resolveMentionNum(sender)) }) +
         `Ke    : @${resolveMentionNum(target)}\n` +
-        `Jumlah: *${formatNum(nominal)}*\n` +
-        `Pajak : *${formatNum(tax)}* (2%)\n` +
-        `Diterima: *${formatNum(diterima)}*\n\n` +
-        `Sisa Money kamu: *${formatNum(res.dariBaru)}*\n` +
-        `Kuota transfer hari ini: *${sudah + 1}/${TRANSFER_LIMIT_HARIAN}*`,
+        T('rpg.jumlah_2', { v1: (formatNum(nominal)) }) +
+        T('rpg.pajak', { v1: (formatNum(tax)) }) +
+        T('rpg.diterima', { v1: (formatNum(diterima)) }) +
+        T('rpg.sisa_money_kamu', { v1: (formatNum(res.dariBaru)) }) +
+        T('rpg.kuota_transfer_hari_ini_2', { v1: (sudah + 1), v2: (TRANSFER_LIMIT_HARIAN) }),
         { mentions: [sender, target] }
       );
       return true;
@@ -3024,20 +3026,20 @@ module.exports = async function funRpgHandler(ctx) {
       if (!['heads', 'tails', 'h', 't', 'angka', 'gambar'].includes(pilihan) || !nominal || isNaN(nominal)) {
         await reply(
           `🪙 *COIN FLIP*\n\n` +
-          `Penggunaan: ${p}coinflip <heads/tails> <jumlah>\n\n` +
-          `Contoh: ${p}coinflip heads 200\n` +
+          T('rpg.penggunaan_coinflip_heads_tails', { v1: (p) }) +
+          T('rpg.contoh_coinflip_heads_200', { v1: (p) }) +
           `Alias: h = heads, t = tails, angka = heads, gambar = tails`
         );
         return true;
       }
-      if (nominal < 10) { await reply('❌ Minimal taruhan 10 Money!'); return true; }
-      if (nominal > 50000) { await reply('❌ Maksimal taruhan 50.000 Money!'); return true; }
+      if (nominal < 10) { await reply(T('rpg.minimal_taruhan_10_money')); return true; }
+      if (nominal > 50000) { await reply(T('rpg.maksimal_taruhan_50_000')); return true; }
 
       // Pastikan row ada. Cek saldo di sini untuk pesan yang manusiawi;
       // updateMoneyDelta mengunci baris yang sama dan revalidasi atomik.
       const member = await getOrCreateMember(botId, sender, pushName);
       if (!member || (Number(member.money) || 0) < nominal) {
-        await reply(`❌ Money tidak cukup!\n\nMoney kamu: *${formatNum(member?.money || 0)}*`);
+        await reply(T('rpg.money_tidak_cukup_nmoney_2', { v1: (formatNum(member?.money || 0)) }));
         return true;
       }
 
@@ -3051,9 +3053,9 @@ module.exports = async function funRpgHandler(ctx) {
       const r = await updateMoneyDelta(botId, sender, delta);
       if (!r.ok) {
         if (r.reason === 'insufficient') {
-          await reply(`❌ Money tidak cukup (saldo berubah saat taruhan).`);
+          await reply(T('rpg.money_tidak_cukup_saldo'));
         } else {
-          await reply(`❌ Gagal: ${rapikanError(new Error(r.reason))}`);
+          await reply(T('rpg.gagal_2', { v1: (rapikanError(new Error(r.reason))) }));
         }
         return true;
       }
@@ -3061,10 +3063,10 @@ module.exports = async function funRpgHandler(ctx) {
       await reply(
         `🪙 *COIN FLIP*\n\n` +
         `Pilihanmu : *${isHeads ? 'Heads (Angka)' : 'Tails (Gambar)'}*\n` +
-        `Hasil     : *${result === 'heads' ? '🔵 Heads (Angka)' : '🟡 Tails (Gambar)'}*\n\n` +
+        T('rpg.hasil_2', { v1: (result === 'heads' ? '🔵 Heads (Angka)' : '🟡 Tails (Gambar)') }) +
         (menang
-          ? `🎉 *MENANG!* +${formatNum(nominal)}`
-          : `😢 *KALAH!* -${formatNum(nominal)}`) +
+          ? T('rpg.menang_2', { v1: (formatNum(nominal)) })
+          : T('rpg.kalah', { v1: (formatNum(nominal)) })) +
         `\n\nSisa Money: *${formatNum(r.money)}*`
       );
       return true;
@@ -3073,16 +3075,16 @@ module.exports = async function funRpgHandler(ctx) {
     // ── tictactoe ─────────────────────────────────────────────────────────────
     case 'tictactoe_old':
     case 'ttt_old': {
-      if (!isGroup) { await reply('Tictactoe hanya bisa dimainkan di grup!'); return true; }
+      if (!isGroup) { await reply(T('rpg.tictactoe_hanya_bisa_dimainkan')); return true; }
       const mentioned = getMentioned(ctx);
       const target    = mentioned[0];
-      if (!target) { await reply(`Penggunaan: ${p}tictactoe @lawan\n\nContoh: ${p}ttt @John`); return true; }
-      if (target === sender) { await reply('❌ Tidak bisa main melawan diri sendiri!'); return true; }
+      if (!target) { await reply(T('rpg.penggunaan_tictactoe_lawan_ncontoh', { v1: (p), v2: (p) })); return true; }
+      if (target === sender) { await reply(T('rpg.tidak_bisa_main_melawan')); return true; }
 
       const roomId = `ttt:${jid}:${sender}:${target}`;
       // Cek apakah sudah ada game aktif di grup ini
       const activeRoom = [...tictactoeGames.values()].find(r => r.jid === jid);
-      if (activeRoom) { await reply('❌ Masih ada game Tictactoe aktif di grup ini! Selesaikan dulu.'); return true; }
+      if (activeRoom) { await reply(T('rpg.masih_ada_game_tictactoe')); return true; }
 
       const board = Array(9).fill('⬜');
       tictactoeGames.set(roomId, {
@@ -3097,11 +3099,11 @@ module.exports = async function funRpgHandler(ctx) {
       const mentionP2 = resolveMentionNum(target);
 
       await client.message.send(jid,
-        `❌⭕ *TICTACTOE*\n\n` +
-        `@${mentionP1} (❌) vs @${mentionP2} (⭕)\n\n` +
+        T('rpg.tictactoe') +
+        T('rpg.vs', { v1: (mentionP1), v2: (mentionP2) }) +
         `${renderTTTBoard(board)}\n\n` +
-        `Giliran: @${mentionP1} (❌)\n\n` +
-        `Cara main: ketik angka 1–9 sesuai posisi:\n` +
+        T('rpg.giliran', { v1: (mentionP1) }) +
+        T('rpg.cara_main_ketik_angka') +
         `1️⃣2️⃣3️⃣\n4️⃣5️⃣6️⃣\n7️⃣8️⃣9️⃣`,
         { mentions: [sender, target] }
       );
@@ -3126,7 +3128,7 @@ module.exports = async function funRpgHandler(ctx) {
       ];
 
       if ((member.money || 0) < GACHA_COST) {
-        await reply(`❌ Money tidak cukup!\nBiaya gacha: *${formatNum(GACHA_COST)}*\nKoin kamu: *${formatNum(member.money || 0)}*`);
+        await reply(T('rpg.money_tidak_cukup_nbiaya', { v1: (formatNum(GACHA_COST)), v2: (formatNum(member.money || 0)) }));
         return true;
       }
 
@@ -3148,8 +3150,8 @@ module.exports = async function funRpgHandler(ctx) {
       const rMoney = await updateMoneyDelta(botId, sender, -GACHA_COST + koinDapat);
       if (!rMoney.ok) {
         await reply(rMoney.reason === 'insufficient'
-          ? `❌ Money tidak cukup!\nBiaya gacha: *${formatNum(GACHA_COST)}*`
-          : '❌ Gagal memproses gacha, coba lagi.');
+          ? T('rpg.money_tidak_cukup_nbiaya_2', { v1: (formatNum(GACHA_COST)) })
+          : T('rpg.gagal_memproses_gacha_coba'));
         return true;
       }
       const newMoney = rMoney.money;
@@ -3158,14 +3160,14 @@ module.exports = async function funRpgHandler(ctx) {
       const rarityEmoji = { Common: '⚪', Uncommon: '🟢', Rare: '🔵', Epic: '🟣', Legendary: '🟡' };
       await reply(
         `🎰 *GACHA*\n\n` +
-        `Biaya: -${formatNum(GACHA_COST)}\n\n` +
+        T('rpg.biaya_2', { v1: (formatNum(GACHA_COST)) }) +
         `╔══════════════╗\n` +
         `║  ${hasil.emoji} ${hasil.nama.padEnd(12)}\n` +
         `║  ${rarityEmoji[hasil.rarity] || '⚪'} ${hasil.rarity}\n` +
         `╚══════════════╝\n\n` +
-        `💰 Dapat: +${formatNum(koinDapat)}\n` +
+        T('rpg.dapat_5', { v1: (formatNum(koinDapat)) }) +
         `⭐ XP: +${hasil.xp}\n` +
-        (res.leveledUp ? `\n🎉 *LEVEL UP!* Naik ke level *${res.newLevel}* (${getRankByLevel(res.newLevel)})` : '') +
+        (res.leveledUp ? T('rpg.level_up_naik_ke_2', { v1: (res.newLevel), v2: (getRankByLevel(res.newLevel)) }) : '') +
         `\n\nSisa Money: *${formatNum(newMoney)}*`
       );
       return true;
@@ -3182,7 +3184,7 @@ module.exports = async function funRpgHandler(ctx) {
       const SLOT_WEIGHTS = [30, 25, 20, 12, 5, 5, 3];
 
       if ((member.money || 0) < SLOT_COST) {
-        await reply(`❌ Money tidak cukup!\nBiaya slot: *${formatNum(SLOT_COST)}*\nKoin kamu: *${formatNum(member.money || 0)}*`);
+        await reply(T('rpg.money_tidak_cukup_nbiaya_3', { v1: (formatNum(SLOT_COST)), v2: (formatNum(member.money || 0)) }));
         return true;
       }
 
@@ -3201,7 +3203,7 @@ module.exports = async function funRpgHandler(ctx) {
 
       // Hitung kemenangan
       let multiplier = 0;
-      let resultText = '😢 Tidak menang';
+      let resultText = T('rpg.tidak_menang');
       if (a === b && b === c) {
         // Jackpot — tiga sama
         const jackpots = { '💎': 50, '🍀': 30, '⭐': 20, '🔔': 15, '🍇': 10, '🍒': 8, '🍋': 6 };
@@ -3214,7 +3216,7 @@ module.exports = async function funRpgHandler(ctx) {
       } else if (reels.includes('💎')) {
         // Ada diamond = kembali modal
         multiplier = 1;
-        resultText = '💎 Ada diamond, balik modal!';
+        resultText = T('rpg.ada_diamond_balik_modal');
       }
 
       const menang   = Math.floor(SLOT_COST * multiplier);
@@ -3224,8 +3226,8 @@ module.exports = async function funRpgHandler(ctx) {
       const r        = await updateMoneyDelta(botId, sender, delta);
       if (!r.ok) {
         await reply(r.reason === 'insufficient'
-          ? `❌ Money tidak cukup!\nBiaya slot: *${formatNum(SLOT_COST)}*`
-          : '❌ Gagal memproses slot, coba lagi.');
+          ? T('rpg.money_tidak_cukup_nbiaya_4', { v1: (formatNum(SLOT_COST)) })
+          : T('rpg.gagal_memproses_slot_coba'));
         return true;
       }
       const newMoney = r.money;
@@ -3237,8 +3239,8 @@ module.exports = async function funRpgHandler(ctx) {
         `╚═══════════╝\n\n` +
         `${resultText}\n` +
         `Bayar: -${formatNum(SLOT_COST)}\n` +
-        `Dapat: +${formatNum(menang)}\n\n` +
-        `Sisa Money: *${formatNum(newMoney)}*\n\n` +
+        T('rpg.dapat_6', { v1: (formatNum(menang)) }) +
+        T('rpg.sisa_money', { v1: (formatNum(newMoney)) }) +
         `_══ Jackpot ══_\n` +
         `_💎 x50  🍀 x30  ⭐ x20  🔔 x15_\n` +
         `_🍇 x10  🍒 x8   🍋 x6_`
@@ -3250,7 +3252,7 @@ module.exports = async function funRpgHandler(ctx) {
     case 'hourly': {
       const botId  = botData.id;
       const member = await getOrCreateMember(botId, sender, pushName);
-      if (!member) { await reply('❌ User tidak valid.'); return true; }
+      if (!member) { await reply(T('rpg.user_tidak_valid')); return true; }
 
       const HOURLY_COOLDOWN = 3600 * 1000; // 1 jam
       const sisaCd = cdRemain(member.last_hourly, HOURLY_COOLDOWN);
@@ -3258,7 +3260,7 @@ module.exports = async function funRpgHandler(ctx) {
       if (sisaCd > 0) {
         const mnt = Math.floor(sisaCd / 60000);
         const dtk = Math.floor((sisaCd % 60000) / 1000);
-        await reply(`⏳ *HOURLY* masih cooldown!\n\nCoba lagi dalam *${mnt}m ${dtk}d*`);
+        await reply(T('rpg.hourly_masih_cooldown_ncoba', { v1: (mnt), v2: (dtk) }));
         return true;
       }
 
@@ -3273,7 +3275,7 @@ module.exports = async function funRpgHandler(ctx) {
         { money: koinGet },
         { xp: newXp, level: newLevel });
       if (!dapat) {
-        await reply(`⏳ *HOURLY* masih cooldown!\n\nCoba lagi nanti.`);
+        await reply(T('rpg.hourly_masih_cooldown_ncoba_2'));
         return true;
       }
 
@@ -3282,9 +3284,9 @@ module.exports = async function funRpgHandler(ctx) {
         `⏰ *HOURLY CLAIM*\n\n` +
         `💰 Money : *+${formatNum(koinGet)}*\n` +
         `✨ XP   : *+${xpGet}*`;
-      if (newLevel > (member.level || 1)) txt += `\n\n🎉 *LEVEL UP!* → Level *${newLevel}* (${getRankByLevel(newLevel)})`;
+      if (newLevel > (member.level || 1)) txt += T('rpg.level_up_level_2', { v1: (newLevel), v2: (getRankByLevel(newLevel)) });
       if (ctx.isPremium) txt += `\n⭐ Bonus XP premium!`;
-      txt += `\n\nTotal: *${formatNum(sesudah?.money ?? '-')}*\nKlaim lagi dalam *1 jam*`;
+      txt += T('rpg.ntotal_nklaim_lagi_dalam', { v1: (formatNum(sesudah?.money ?? '-')) });
       await reply(txt);
       return true;
     }
@@ -3302,7 +3304,7 @@ module.exports = async function funRpgHandler(ctx) {
         const hari = Math.floor(sisaCd / 86400000);
         const jam  = Math.floor((sisaCd % 86400000) / 3600000);
         const mnt  = Math.floor((sisaCd % 3600000) / 60000);
-        await reply(`⏳ *WEEKLY* masih cooldown!\n\nCoba lagi dalam *${hari}h ${jam}j ${mnt}m*`);
+        await reply(T('rpg.weekly_masih_cooldown_ncoba', { v1: (hari), v2: (jam), v3: (mnt) }));
         return true;
       }
 
@@ -3317,7 +3319,7 @@ module.exports = async function funRpgHandler(ctx) {
         { money: koinGet, lim: limGet },
         { xp: newXp, level: newLevel });
       if (!dapat) {
-        await reply(`⏳ *WEEKLY* masih cooldown!\n\nCoba lagi nanti.`);
+        await reply(T('rpg.weekly_masih_cooldown_ncoba_2'));
         return true;
       }
 
@@ -3328,9 +3330,9 @@ module.exports = async function funRpgHandler(ctx) {
         `💰 Money : *+${formatNum(koinGet)}*\n` +
         `✨ XP    : *+${xpGet}*\n` +
         `🔋 Limit : *+${limGet}*`;
-      if (newLevel > (member.level || 1)) txt += `\n\n🎉 *LEVEL UP!* → Level *${newLevel}* (${getRankByLevel(newLevel)})`;
+      if (newLevel > (member.level || 1)) txt += T('rpg.level_up_level_2', { v1: (newLevel), v2: (getRankByLevel(newLevel)) });
       if (ctx.isPremium) txt += `\n⭐ Bonus XP premium!`;
-      txt += `\n\nTotal: *${formatNum(sesudah?.money ?? '-')}*\nKlaim lagi dalam *7 hari*`;
+      txt += T('rpg.ntotal_nklaim_lagi_dalam_2', { v1: (formatNum(sesudah?.money ?? '-')) });
       await reply(txt);
       return true;
     }
@@ -3347,19 +3349,19 @@ module.exports = async function funRpgHandler(ctx) {
       if (sisaCd > 0) {
         const jam = Math.floor(sisaCd / 3600000);
         const mnt = Math.floor((sisaCd % 3600000) / 60000);
-        await reply(`⏳ Misi harian sudah selesai!\n\nKembali dalam *${jam}j ${mnt}m*`);
+        await reply(T('rpg.misi_harian_sudah_selesai', { v1: (jam), v2: (mnt) }));
         return true;
       }
 
       // Random misi dari pool
       const MISI_POOL = [
-        { nama: 'Kalahkan 5 monster hutan',     koin: [800,  1200], xp: 30, emoji: '🌲' },
-        { nama: 'Kumpulkan 10 material langka',  koin: [1000, 1500], xp: 40, emoji: '💎' },
-        { nama: 'Jelajahi gua misterius',        koin: [900,  1300], xp: 35, emoji: '🕳️' },
-        { nama: 'Antar pesan ke desa terpencil', koin: [700,  1100], xp: 25, emoji: '📜' },
-        { nama: 'Selamatkan penduduk desa',      koin: [1200, 2000], xp: 50, emoji: '🏘️' },
-        { nama: 'Bunuh bos dungeon mini',        koin: [1500, 2500], xp: 60, emoji: '👹' },
-        { nama: 'Cari harta karun terpendam',    koin: [1100, 1800], xp: 45, emoji: '🗺️' },
+        { nama: T('rpg.kalahkan_monster_hutan'),     koin: [800,  1200], xp: 30, emoji: '🌲' },
+        { nama: T('rpg.kumpulkan_10_material_langka'),  koin: [1000, 1500], xp: 40, emoji: '💎' },
+        { nama: T('rpg.jelajahi_gua_misterius'),        koin: [900,  1300], xp: 35, emoji: '🕳️' },
+        { nama: T('rpg.antar_pesan_ke_desa'), koin: [700,  1100], xp: 25, emoji: '📜' },
+        { nama: T('rpg.selamatkan_penduduk_desa'),      koin: [1200, 2000], xp: 50, emoji: '🏘️' },
+        { nama: T('rpg.bunuh_bos_dungeon_mini'),        koin: [1500, 2500], xp: 60, emoji: '👹' },
+        { nama: T('rpg.cari_harta_karun_terpendam'),    koin: [1100, 1800], xp: 45, emoji: '🗺️' },
       ];
       const misi     = MISI_POOL[Math.floor(Math.random() * MISI_POOL.length)];
       const koinGet  = Math.floor(Math.random() * (misi.koin[1] - misi.koin[0] + 1)) + misi.koin[0];
@@ -3381,21 +3383,21 @@ module.exports = async function funRpgHandler(ctx) {
         { money: koinGet + bonusKoin },
         { xp: newXp, level: newLevel });
       if (!dapat) {
-        await reply(`⏳ Misi harian sudah selesai!\n\nKembali nanti.`);
+        await reply(T('rpg.misi_harian_sudah_selesai_2'));
         return true;
       }
 
       const sesudah = await findMember(botId, sender);
 
       let txt =
-        `📋 *MISI HARIAN*\n\n` +
-        `${misi.emoji} Misi: *${misi.nama}*\n\n` +
+        T('rpg.misi_harian') +
+        T('rpg.misi', { v1: (misi.emoji), v2: (misi.nama) }) +
         `💰 Reward : *+${formatNum(koinGet)}*\n` +
         `✨ XP     : *+${xpGet}*` +
         bonusTxt;
-      if (newLevel > (member.level || 1)) txt += `\n\n🎉 *LEVEL UP!* → Level *${newLevel}* (${getRankByLevel(newLevel)})`;
+      if (newLevel > (member.level || 1)) txt += T('rpg.level_up_level_2', { v1: (newLevel), v2: (getRankByLevel(newLevel)) });
       if (ctx.isPremium) txt += `\n⭐ Bonus XP premium!`;
-      txt += `\n\nTotal: *${formatNum(sesudah?.money ?? '-')}*\nMisi baru tersedia dalam *24 jam*`;
+      txt += T('rpg.ntotal_nmisi_baru_tersedia', { v1: (formatNum(sesudah?.money ?? '-')) });
       await reply(txt);
       return true;
     }
@@ -3412,7 +3414,7 @@ module.exports = async function funRpgHandler(ctx) {
       if (sisaCd > 0) {
         const jam = Math.floor(sisaCd / 3600000);
         const mnt = Math.floor((sisaCd % 3600000) / 60000);
-        await reply(`⚔️ Kamu masih lelah setelah petualangan!\n\nIstirahat dulu: *${jam}j ${mnt}m*`);
+        await reply(T('rpg.kamu_masih_lelah_setelah', { v1: (jam), v2: (mnt) }));
         return true;
       }
 
@@ -3425,11 +3427,11 @@ module.exports = async function funRpgHandler(ctx) {
 
       if (sword < 1 || armor < 1) {
         await reply(
-          `⚔️ *Kamu belum siap bertualang!*\n\n` +
-          `Butuh senjata *dan* armor yang masih bisa dipakai (durability > 0).\n\n` +
-          `🗡️ Senjata: ${statGear(member, 'weapon')}\n` +
-          `🛡️ Armor: ${statGear(member, 'armor')}\n\n` +
-          `Beli di: ${p}store  •  benerin: ${p}repair`
+          T('rpg.kamu_belum_siap_bertualang') +
+          T('rpg.butuh_senjata_dan_armor') +
+          T('rpg.senjata_4', { v1: (statGear(member, 'weapon', T)) }) +
+          T('rpg.armor_4', { v1: (statGear(member, 'armor', T)) }) +
+          T('rpg.beli_di_store_benerin', { v1: (p), v2: (p) })
         );
         return true;
       }
@@ -3437,7 +3439,7 @@ module.exports = async function funRpgHandler(ctx) {
       // Energi dipotong TERAKHIR, setelah semua syarat lolos — biar pemain
       // nggak kehilangan energi buat aktivitas yang tetep ditolak.
       const cukupEnergi = await pakaiEnergi(botId, sender, member, 40);
-      if (!cukupEnergi.ok) { await reply(pesanEnergiKurang(cukupEnergi.energi, 40)); return true; }
+      if (!cukupEnergi.ok) { await reply(pesanEnergiKurang(cukupEnergi.energi, 40, T)); return true; }
 
       // Monster berdasarkan level
       const MONSTERS = [
@@ -3473,7 +3475,7 @@ module.exports = async function funRpgHandler(ctx) {
         // Monster serang player
         const dmgToP = Math.max(1, monster.atk - playerDef + Math.floor(Math.random() * 5));
         pHp -= dmgToP;
-        if (ronde <= 3) log.push(`Ronde ${ronde}: Kamu -${dmgToM} Health monster | Monster -${dmgToP} Health kamu`);
+        if (ronde <= 3) log.push(T('rpg.ronde_kamu_health_monster', { v1: (ronde), v2: (dmgToM), v3: (dmgToP) }));
       }
 
       const menang = mHp <= 0;
@@ -3500,19 +3502,19 @@ module.exports = async function funRpgHandler(ctx) {
         });
 
         let txt =
-          `⚔️ *ADVENTURE — MENANG!*\n\n` +
-          `${monster.emoji} Musuh: *${monster.nama}*\n` +
-          `🗡️ Sword: Lv.${sword} | 🛡️ Armor: Lv.${armor}\n\n` +
+          T('rpg.adventure_menang') +
+          T('rpg.musuh', { v1: (monster.emoji), v2: (monster.nama) }) +
+          T('rpg.sword_lv_armor_lv', { v1: (sword), v2: (armor) }) +
           log.join('\n') + (log.length ? '\n...\n' : '') +
-          `\n✅ *${monster.nama} dikalahkan dalam ${ronde} ronde!*\n\n` +
+          T('rpg.dikalahkan_dalam_ronde', { v1: (monster.nama), v2: (ronde) }) +
           `💰 Reward : *+${formatNum(koinGet)}*\n` +
           `✨ XP     : *+${xpGet}*\n` +
-          `❤️ Health sisa: *${newHp}*` +
-          barisDur(data, 'weapon', '🗡️', 'Sword') +
-          barisDur(data, 'armor',  '🛡️', 'Armor');
-        if (newLevel > level) txt += `\n\n🎉 *LEVEL UP!* → Level *${newLevel}* (${getRankByLevel(newLevel)})`;
+          T('rpg.health_sisa', { v1: (newHp) }) +
+          barisDur(data, 'weapon', '🗡️', 'Sword', T) +
+          barisDur(data, 'armor',  '🛡️', 'Armor', T);
+        if (newLevel > level) txt += T('rpg.level_up_level_2', { v1: (newLevel), v2: (getRankByLevel(newLevel)) });
         if (ctx.isPremium) txt += `\n⭐ Bonus XP premium!`;
-        txt += `\n\nTotal: *${formatNum(newMoney)}*\n⚡ Energi sisa: *${cukupEnergi.energi}*\nAdventure lagi dalam *2 jam*`;
+        txt += T('rpg.ntotal_energi_sisa_nadventure', { v1: (formatNum(newMoney)), v2: (cukupEnergi.energi) });
         await reply(txt);
       } else {
         // Kalah — HP turun drastis, tidak dapat reward, gear lebih aus
@@ -3525,16 +3527,16 @@ module.exports = async function funRpgHandler(ctx) {
           last_adventure: now2,
         });
         await reply(
-          `⚔️ *ADVENTURE — KALAH!*\n\n` +
-          `${monster.emoji} Musuh: *${monster.nama}*\n` +
-          `🗡️ Sword: Lv.${sword} | 🛡️ Armor: Lv.${armor}\n\n` +
+          T('rpg.adventure_kalah') +
+          T('rpg.musuh', { v1: (monster.emoji), v2: (monster.nama) }) +
+          T('rpg.sword_lv_armor_lv', { v1: (sword), v2: (armor) }) +
           log.join('\n') + (log.length ? '\n...\n' : '') +
-          `\n💀 Kamu tidak mampu mengalahkan *${monster.nama}*!\n\n` +
-          `❤️ Health tersisa: *${newHp}* (kamu melarikan diri)` +
-          barisDur(data, 'weapon', '🗡️', 'Sword') +
-          barisDur(data, 'armor',  '🛡️', 'Armor') +
-          `\n\n_Upgrade sword & armor di ${p}store, atau naikkan level dulu!_\n` +
-          `Adventure lagi dalam *2 jam*`
+          T('rpg.kamu_tidak_mampu_mengalahkan', { v1: (monster.nama) }) +
+          T('rpg.health_tersisa_kamu_melarikan', { v1: (newHp) }) +
+          barisDur(data, 'weapon', '🗡️', 'Sword', T) +
+          barisDur(data, 'armor',  '🛡️', 'Armor', T) +
+          T('rpg.upgrade_sword_armor_di', { v1: (p) }) +
+          T('rpg.adventure_lagi_dalam_jam')
         );
       }
       return true;
@@ -3552,7 +3554,7 @@ module.exports = async function funRpgHandler(ctx) {
       if (sisaCd > 0) {
         const jam = Math.floor(sisaCd / 3600000);
         const mnt = Math.floor((sisaCd % 3600000) / 60000);
-        await reply(`🤠 Kamu masih dalam perjalanan!\n\nKoboy kembali dalam *${jam}j ${mnt}m*`);
+        await reply(T('rpg.kamu_masih_dalam_perjalanan', { v1: (jam), v2: (mnt) }));
         return true;
       }
 
@@ -3576,12 +3578,12 @@ module.exports = async function funRpgHandler(ctx) {
       });
 
       await reply(
-        `🤠 *KOBOY — TANGKAP PENJAHAT!*\n\n` +
-        `${penjahat.emoji} *${penjahat.nama}* terlihat bersembunyi!\n\n` +
-        `👀 Dia ada di mana...?\n\n` +
-        `Ketik *kiri* atau *kanan* untuk menembak!\n` +
-        `⏳ Kamu punya waktu *60 detik*\n\n` +
-        `🏆 Reward: *${formatNum(penjahat.reward)}*`
+        T('rpg.koboy_tangkap_penjahat') +
+        T('rpg.terlihat_bersembunyi', { v1: (penjahat.emoji), v2: (penjahat.nama) }) +
+        T('rpg.dia_ada_di_mana') +
+        T('rpg.ketik_kiri_atau_kanan') +
+        T('rpg.kamu_punya_waktu_60') +
+        T('rpg.reward', { v1: (formatNum(penjahat.reward)) })
       );
       return true;
     }
@@ -3598,7 +3600,7 @@ module.exports = async function funRpgHandler(ctx) {
       if (sisaCd > 0) {
         const jam = Math.floor(sisaCd / 3600000);
         const mnt = Math.floor((sisaCd % 3600000) / 60000);
-        await reply(`📦 Airdrop belum tersedia!\n\nCoba lagi dalam *${jam}j ${mnt}m*`);
+        await reply(T('rpg.airdrop_belum_tersedia_ncoba', { v1: (jam), v2: (mnt) }));
         return true;
       }
 
@@ -3611,11 +3613,11 @@ module.exports = async function funRpgHandler(ctx) {
       });
 
       await reply(
-        `📦 *AIRDROP TURUN!*\n\n` +
-        `Sebuah kargo misterius jatuh dari langit!\n\n` +
-        `🎯 Tebak angka *1–10* untuk membukanya!\n` +
-        `⏳ Waktumu *60 detik*\n\n` +
-        `Ketik saja angkanya langsung (contoh: *7*)`
+        T('rpg.airdrop_turun') +
+        T('rpg.sebuah_kargo_misterius_jatuh') +
+        T('rpg.tebak_angka_10_untuk') +
+        T('rpg.waktumu_60_detik') +
+        T('rpg.ketik_saja_angkanya_langsung')
       );
       return true;
     }
@@ -3632,7 +3634,7 @@ module.exports = async function funRpgHandler(ctx) {
       if (sisaCd > 0) {
         const hari = Math.floor(sisaCd / 86400000);
         const jam  = Math.floor((sisaCd % 86400000) / 3600000);
-        await reply(`🥷 Kamu masih dalam daftar pencarian!\n\nAman keluar lagi dalam *${hari}h ${jam}j*`);
+        await reply(T('rpg.kamu_masih_dalam_daftar', { v1: (hari), v2: (jam) }));
         return true;
       }
 
@@ -3644,7 +3646,7 @@ module.exports = async function funRpgHandler(ctx) {
         const LOKASI = [
           { nama: 'Toko Kelontong',  min: 50,  max: 200  },
           { nama: 'Pasar Malam',     min: 80,  max: 300  },
-          { nama: 'Rumah Kosong',    min: 100, max: 400  },
+          { nama: T('rpg.rumah_kosong'),    min: 100, max: 400  },
           { nama: 'Gudang Tua',      min: 150, max: 500  },
           { nama: 'Brankas Karatan', min: 200, max: 600  },
         ];
@@ -3658,12 +3660,12 @@ module.exports = async function funRpgHandler(ctx) {
         });
 
         await reply(
-          `🥷 *MALING — BERHASIL!*\n\n` +
-          `🏠 Lokasi: *${lokasi.nama}*\n\n` +
-          `💰 Curi: *+${formatNum(koinGet)}*\n\n` +
-          `Selamat! Tapi hati-hati, polisi bisa datang kapan saja...\n` +
+          T('rpg.maling_berhasil') +
+          T('rpg.lokasi', { v1: (lokasi.nama) }) +
+          T('rpg.curi', { v1: (formatNum(koinGet)) }) +
+          T('rpg.selamat_tapi_hati_hati') +
           `Total: *${formatNum(newMoney)}*\n\n` +
-          `_Cooldown 7 hari — biarkan suasana mereda_`
+          T('rpg.cooldown_hari_biarkan_suasana')
         );
       } else {
         // Ketangkep — denda 10% koin
@@ -3676,12 +3678,12 @@ module.exports = async function funRpgHandler(ctx) {
         });
 
         await reply(
-          `🥷 *MALING — KETANGKEP!*\n\n` +
-          `🚔 Polisi berhasil menangkapmu!\n\n` +
-          `💸 Denda: *-${formatNum(denda)}* (10%)\n\n` +
-          `Kamu dibebaskan setelah bayar denda...\n` +
+          T('rpg.maling_ketangkep') +
+          T('rpg.polisi_berhasil_menangkapmu') +
+          T('rpg.denda_10', { v1: (formatNum(denda)) }) +
+          T('rpg.kamu_dibebaskan_setelah_bayar') +
           `Total: *${formatNum(newMoney)}*\n\n` +
-          `_Cooldown 7 hari — jangan coba-coba lagi dulu!_`
+          T('rpg.cooldown_hari_jangan_coba')
         );
       }
       return true;
