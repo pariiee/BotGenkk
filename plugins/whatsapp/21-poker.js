@@ -77,6 +77,7 @@ module.exports = async function pokerHandler(ctx) {
 
   const p = ctx.botData?.prefix || '.';
   const m = mesin(botId);
+  if (typeof m.setBahasa === 'function') m.setBahasa(ctx.lang);
   const sender = ctx.sender;
   const nama = String(ctx.pushName || digit(sender) || 'Pemain').slice(0, 24);
   const sub = String(ctx.args?.[0] || '').toLowerCase();

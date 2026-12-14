@@ -15,6 +15,12 @@
 
 const kunci = require('./gameStore');
 const { bagiHadiah, teksHadiah } = require('./hadiah');
+const { tr } = require('./i18n');
+
+/** Bahasa instance; plugin memanggil setBahasa(ctx.lang) tiap kali dipakai. */
+let bahasa = 'id';
+function setBahasa(k) { bahasa = String(k || 'id'); }
+const T = (k, v) => tr(bahasa)(k, v);
 
 const SUIT = ['♠', '♥', '♦', '♣'];
 const NAMA_NILAI = { 2: '2', 3: '3', 4: '4', 5: '5', 6: '6', 7: '7', 8: '8', 9: '9', 10: '10', 11: 'J', 12: 'Q', 13: 'K', 14: 'A' };
@@ -153,33 +159,33 @@ class Poker {
     return acak(d);
   }
 
-  teksKartu(g, p, judul = 'KARTU POKER KAMU') {
+  teksKartu(g, p, judul = T('poker.g3')) {
     const baris = p.kartu.map((c, i) => `${i + 1}. ${teksKartu(c)}`).join('   ');
     const ev = p.kartu.length === 5 ? evaluasi(p.kartu) : null;
     return `🃏 *${judul}*\n` +
       `Meja: ${g.namaGrup || 'grup'}\n\n${baris}\n\n` +
-      (ev ? `Kombinasi sekarang: *${ev.nama}*\n` : '') +
+      (ev ? T('poker.g4', { v: ev.nama }) : '') +
       '\nTukar kartu (sekali): *.poker tukar 1 3 5*\n' +
       'Simpan semua: *.poker simpan*';
   }
 
   info(p = '.') {
     return `🃏 *POKER (5 KARTU)*\n\n` +
-      `Meja cuma bisa dibuka *admin grup*.\n\n` +
-      `1. Admin: ${p}poker buka\n` +
-      `2. Pemain: ${p}poker join (2–${MAX_PEMAIN} orang)\n` +
-      `3. Admin/host: ${p}poker mulai — 5 kartu dikirim ke DM\n` +
-      `4. Satu kali tukar: ${p}poker tukar 1 3 5 — atau ${p}poker simpan\n` +
-      `5. Showdown otomatis, kombinasi terbaik menang\n\n` +
+      T('poker.g5') +
+      T('poker.g6', { p: p }) +
+      T('poker.g7', { p: p, MAX_PEMAIN: MAX_PEMAIN }) +
+      T('poker.g8', { p: p }) +
+      T('poker.g9', { p: p, p2: p }) +
+      T('poker.g10') +
       `Kombinasi (kuat → lemah): royal/straight flush, four of a kind, full house, flush, straight, three of a kind, two pair, one pair, high card.\n\n` +
-      `Hadiah dari kas bot (money + XP), *bukan* taruhan antar pemain.\n\n` +
-      `Lain: ${p}poker kartu · ${p}poker status · ${p}poker batal`;
+      T('poker.g11') +
+      T('poker.g12', { p: p, p2: p, p3: p });
   }
 
   async bukaLobi(group, sender, nama, namaGrup) {
-    if (this.game(group)) return { pesan: '❌ Masih ada meja poker yang jalan di grup ini.' };
+    if (this.game(group)) return { pesan: T('poker.g13') };
     const lain = kunci.activeGame(group);
-    if (lain && lain !== 'poker') return { pesan: `❌ Ada game lain yang jalan di grup ini (${lain}). Selesaikan dulu.` };
+    if (lain && lain !== 'poker') return { pesan: T('poker.g14', { lain: lain }) };
 
     const p = { pn: digit(sender), jid: sender, nama: String(nama || 'Pemain').slice(0, 24), kartu: [], selesaiTukar: false };
     const g = {
@@ -191,17 +197,17 @@ class Poker {
 
     return {
       pesan: `🃏 *MEJA POKER DIBUKA*\n\nHost: *${p.nama}*\nPemain (1/${MAX_PEMAIN}):\n1. ${p.nama}\n\n` +
-        `Join: *.poker join*\nMulai: *.poker mulai* (min ${MIN_PEMAIN} pemain)\nLobi tutup 5 menit.`,
+        T('poker.g15', { MIN_PEMAIN: MIN_PEMAIN }),
       mentions: [p.jid],
     };
   }
 
   async gabung(group, sender, nama) {
     const g = this.game(group);
-    if (!g) return { pesan: '❌ Belum ada meja poker. Admin buka dulu: *.poker buka*' };
-    if (g.fase !== 'lobi') return { pesan: '❌ Kartu sudah dibagikan, nggak bisa join.' };
-    if (g.pemain.some((p) => digit(p.pn) === digit(sender))) return { pesan: 'Kamu sudah di daftar pemain.' };
-    if (g.pemain.length >= MAX_PEMAIN) return { pesan: `❌ Meja penuh (${MAX_PEMAIN} pemain).` };
+    if (!g) return { pesan: T('poker.g16') };
+    if (g.fase !== 'lobi') return { pesan: T('poker.g17') };
+    if (g.pemain.some((p) => digit(p.pn) === digit(sender))) return { pesan: T('poker.g18') };
+    if (g.pemain.length >= MAX_PEMAIN) return { pesan: T('poker.g19', { MAX_PEMAIN: MAX_PEMAIN }) };
 
     const p = { pn: digit(sender), jid: sender, nama: String(nama || 'Pemain').slice(0, 24), kartu: [], selesaiTukar: false };
     g.pemain.push(p);
@@ -209,17 +215,17 @@ class Poker {
     return {
       pesan: `✅ *${p.nama}* duduk di meja.\n\nPemain (${g.pemain.length}/${MAX_PEMAIN}):\n` +
         g.pemain.map((x, i) => `${i + 1}. ${x.nama}`).join('\n') +
-        `\n\nHost *${g.host.nama}*: *.poker mulai* kalau sudah siap.`,
+        T('poker.g20', { v: g.host.nama }),
       mentions: [p.jid],
     };
   }
 
   async mulai(group, sender) {
     const g = this.game(group);
-    if (!g) return { pesan: '❌ Belum ada meja. Admin: *.poker buka*' };
-    if (g.fase !== 'lobi') return { pesan: '❌ Game sudah jalan.' };
-    if (digit(sender) !== digit(g.host.pn)) return { pesan: `❌ Cuma host (*${g.host.nama}*) yang bisa mulai.` };
-    if (g.pemain.length < MIN_PEMAIN) return { pesan: `❌ Butuh minimal ${MIN_PEMAIN} pemain. Sekarang ${g.pemain.length}.` };
+    if (!g) return { pesan: T('poker.g21') };
+    if (g.fase !== 'lobi') return { pesan: T('poker.g22') };
+    if (digit(sender) !== digit(g.host.pn)) return { pesan: T('poker.g23', { v: g.host.nama }) };
+    if (g.pemain.length < MIN_PEMAIN) return { pesan: T('poker.g24', { MIN_PEMAIN: MIN_PEMAIN, v: g.pemain.length }) };
 
     const deck = this.buatDeck();
     for (const p of g.pemain) { p.kartu = []; p.selesaiTukar = false; }
@@ -229,29 +235,29 @@ class Poker {
     g.deadline = Date.now() + DURASI_TUKAR;
 
     const gagal = [];
-    for (const p of g.pemain) if (!(await this.kirimDm(p, this.teksKartu(g, p, 'KARTU AWAL KAMU')))) gagal.push(p.nama);
+    for (const p of g.pemain) if (!(await this.kirimDm(p, this.teksKartu(g, p, T('poker.g25'))))) gagal.push(p.nama);
 
     return {
-      pesan: `🃏 *POKER DIMULAI* (${g.pemain.length} pemain)\n\n` +
+      pesan: T('poker.g26', { v: g.pemain.length }) +
         g.pemain.map((p, i) => `${i + 1}. ${p.nama}`).join('\n') +
         '\n\n' + (gagal.length
-          ? `⚠️ DM gagal ke: ${gagal.join(', ')} — buka chat bot lalu ketik *.poker kartu*\n`
-          : '✉️ 5 kartu sudah dikirim ke DM masing-masing.\n') +
-        '\nSemua pemain: *.poker tukar <nomor>* sekali, atau *.poker simpan*\nBatas tukar: 2 menit.',
+          ? T('poker.g27', { v: gagal.join(', ') })
+          : T('poker.g28')) +
+        T('poker.g29'),
     };
   }
 
   async tukar(group, sender, nomorArr) {
     const g = this.game(group);
     if (!g) return { pesan: '❌ Nggak ada meja poker.' };
-    if (g.fase !== 'jalan') return { pesan: '❌ Kartu belum dibagikan.' };
+    if (g.fase !== 'jalan') return { pesan: T('poker.g30') };
 
     const p = this.pemainDari(g, sender);
-    if (!p) return { pesan: '❌ Kamu bukan pemain di meja ini.' };
-    if (p.selesaiTukar) return { pesan: '❌ Kamu sudah selesai tukar kartu. Tunggu showdown.' };
+    if (!p) return { pesan: T('poker.g31') };
+    if (p.selesaiTukar) return { pesan: T('poker.g32') };
 
     const nomor = [...new Set(nomorArr.map((n) => parseInt(n, 10)).filter((n) => n >= 1 && n <= 5))].sort((a, b) => a - b);
-    if (!nomor.length) return { pesan: '❌ Sebut nomor kartu yang mau dibuang: *.poker tukar 1 3 5* (1–5)' };
+    if (!nomor.length) return { pesan: T('poker.g33') };
 
     // Kartu pengganti dari dek sisa (deck tidak disimpan, ambil acak baru yang belum ada di tangan siapa pun)
     const dipakai = new Set(g.pemain.flatMap((x) => x.kartu.map(teksKartu)));
@@ -269,8 +275,8 @@ class Poker {
     const ev = evaluasi(p.kartu);
     const teksDm = `🃏 *HASIL TUKAR*\n\n` +
       `Dibuang: ${dibuang.map(teksKartu).join(' ')}\n` +
-      `Kartu sekarang:\n${p.kartu.map((c, i) => `${i + 1}. ${teksKartu(c)}`).join('   ')}\n\n` +
-      `Kombinasi: *${ev.nama}*\n\nTunggu pemain lain, showdown otomatis.`;
+      T('poker.g34', { v: p.kartu.map((c, i) => `${i + 1}. ${teksKartu(c)}`).join('   ') }) +
+      T('poker.g35', { v: ev.nama });
     const dmOk = await this.kirimDm(p, teksDm);
 
     const sisaOrang = g.pemain.filter((x) => !x.selesaiTukar);
@@ -289,11 +295,11 @@ class Poker {
   async simpan(group, sender) {
     const g = this.game(group);
     if (!g) return { pesan: '❌ Nggak ada meja poker.' };
-    if (g.fase !== 'jalan') return { pesan: '❌ Kartu belum dibagikan.' };
+    if (g.fase !== 'jalan') return { pesan: T('poker.g30') };
 
     const p = this.pemainDari(g, sender);
-    if (!p) return { pesan: '❌ Kamu bukan pemain di meja ini.' };
-    if (p.selesaiTukar) return { pesan: '❌ Kamu sudah selesai.' };
+    if (!p) return { pesan: T('poker.g31') };
+    if (p.selesaiTukar) return { pesan: T('poker.g36') };
 
     p.selesaiTukar = true;
     const sisaOrang = g.pemain.filter((x) => !x.selesaiTukar);
@@ -335,16 +341,16 @@ class Poker {
 
   kartuSaya(group, sender) {
     const g = this.game(group);
-    if (!g) return { pesan: '❌ Nggak ada meja poker di grup ini.' };
+    if (!g) return { pesan: T('poker.g38') };
     const p = this.pemainDari(g, sender);
-    if (!p) return { pesan: '❌ Kamu bukan pemain di meja ini.' };
-    if (g.fase === 'lobi') return { pesan: '⏳ Kartu dibagikan setelah host ketik *.poker mulai*.' };
+    if (!p) return { pesan: T('poker.g31') };
+    if (g.fase === 'lobi') return { pesan: T('poker.g39') };
     return { pesan: null, dmPemain: p, dmTeks: this.teksKartu(g, p) };
   }
 
   status(group) {
     const g = this.game(group);
-    if (!g) return { pesan: '❌ Nggak ada meja poker di grup ini.' };
+    if (!g) return { pesan: T('poker.g38') };
     if (g.fase === 'lobi') {
       return { pesan: `🃏 *Meja Poker* (${g.pemain.length}/${MAX_PEMAIN})\n\n` +
         g.pemain.map((p, i) => `${i + 1}. ${p.nama}${p === g.host ? ' 👑' : ''}`).join('\n') };
@@ -358,9 +364,9 @@ class Poker {
 
   async batal(group, sender, bolehHentikan = false) {
     const g = this.game(group);
-    if (!g) return { pesan: '❌ Nggak ada meja poker yang jalan.' };
+    if (!g) return { pesan: T('poker.g40') };
     if (!bolehHentikan && digit(sender) !== digit(g.host.pn)) {
-      return { pesan: '❌ Cuma admin atau host yang bisa menghentikan meja.' };
+      return { pesan: T('poker.g41') };
     }
     g.fase = 'selesai';
     kunci.bukaDb(g.group, 'poker', this.botId);
@@ -384,4 +390,4 @@ class Poker {
   }
 }
 
-module.exports = { Poker, evaluasi, bandingkan, teksKartu, MIN_PEMAIN, MAX_PEMAIN };
+module.exports = { Poker, evaluasi, bandingkan, teksKartu, MIN_PEMAIN, MAX_PEMAIN, setBahasa };
