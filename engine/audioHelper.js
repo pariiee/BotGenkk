@@ -1,3 +1,10 @@
+const i18n = require('./i18n');
+
+/** Bahasa pesan; disegarkan engine sebelum modul ini dipakai. */
+let bahasa = 'id';
+function setBahasa(k) { bahasa = String(k || 'id'); }
+const T = (k, v) => i18n.tr(bahasa)(k, v);
+
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -53,7 +60,7 @@ function runYtDlp(argv, timeoutMs = 180000) {
 
 async function ambilAudioLagu(kueri) {
   const qClean = String(kueri || '').trim();
-  if (!qClean) return { ok: false, alasan: 'Judul lagu tidak boleh kosong' };
+  if (!qClean) return { ok: false, alasan: T('audioHelper.g1') };
 
   const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
 
@@ -119,7 +126,7 @@ async function ambilAudioLagu(kueri) {
       const search = require('yt-search');
       const look = await search(qClean);
       const conv = (look.videos || []).filter(v => v.seconds >= 20 && v.seconds <= 900)[0] || look.videos?.[0];
-      if (!conv) return { ok: false, alasan: 'Lagu tidak ditemukan di YouTube' };
+      if (!conv) return { ok: false, alasan: T('audioHelper.g2') };
 
       const mp3 = await axios.get(`${process.env.BASE_API || 'http://163.172.110.146:2280/'}api/download/ytmp3`, {
         params: { url: conv.url },
@@ -127,7 +134,7 @@ async function ambilAudioLagu(kueri) {
         timeout: 60000,
       });
       const d = mp3.data?.result ?? mp3.data?.results;
-      if (!d?.audio?.url) return { ok: false, alasan: 'Audio konverter tidak tersedia' };
+      if (!d?.audio?.url) return { ok: false, alasan: T('audioHelper.g3') };
       const chosen = (Array.isArray(d.audios) ? d.audios.find(a => a.format === 'm4a') : null) || d.audio;
       const res = await axios.get(`${process.env.BASE_API || 'http://163.172.110.146:2280/'}api/download/ytfile?url=${encodeURIComponent(chosen.url)}`, { responseType: 'arraybuffer', timeout: 120000, headers: { 'X-API-Key': process.env.KEY_API || '' } });
 
@@ -141,7 +148,7 @@ async function ambilAudioLagu(kueri) {
         url: conv.url,
       };
     } catch (eFallback) {
-      return { ok: false, alasan: eFallback.message || 'Gagal mencari lagu' };
+      return { ok: false, alasan: eFallback.message || T('audioHelper.g4') };
     }
   }
 
@@ -160,7 +167,7 @@ async function ambilAudioLagu(kueri) {
       ], 240000);
 
       const filePath = (dl.out || '').trim().split('\n').pop().trim();
-      if (!dl.ok || !filePath || !fs.existsSync(filePath)) throw new Error('Gagal mengunduh stream audio yt-dlp');
+      if (!dl.ok || !filePath || !fs.existsSync(filePath)) throw new Error(T('audioHelper.g5'));
       const rawBuf = fs.readFileSync(filePath);
       try { fs.unlinkSync(filePath); } catch {}
 
@@ -210,7 +217,7 @@ async function ambilAudioLagu(kueri) {
       const search = require('yt-search');
       const look = await search(qClean);
       const conv = (look.videos || []).filter(v => v.seconds >= 20 && v.seconds <= 900)[0] || look.videos?.[0];
-      if (!conv) return { ok: false, alasan: 'Lagu tidak ditemukan' };
+      if (!conv) return { ok: false, alasan: T('audioHelper.g6') };
 
       const mp3 = await axios.get(`${process.env.BASE_API || 'http://163.172.110.146:2280/'}api/download/ytmp3`, {
         params: { url: conv.url },
@@ -218,7 +225,7 @@ async function ambilAudioLagu(kueri) {
         timeout: 90000,
       });
       const d = mp3.data?.result ?? mp3.data?.results;
-      if (!d?.audio?.url) return { ok: false, alasan: 'Audio konverter tidak tersedia' };
+      if (!d?.audio?.url) return { ok: false, alasan: T('audioHelper.g3') };
       const chosen = (Array.isArray(d.audios) ? d.audios.find(a => a.format === 'm4a') : null) || d.audio;
       const res = await axios.get(`${process.env.BASE_API || 'http://163.172.110.146:2280/'}api/download/ytfile?url=${encodeURIComponent(chosen.url)}`, { responseType: 'arraybuffer', timeout: 120000, headers: { 'X-API-Key': process.env.KEY_API || '' } });
 
@@ -245,4 +252,5 @@ async function ambilAudioLagu(kueri) {
 module.exports = {
   ambilAudioLagu,
   runYtDlp,
+  setBahasa,
 };

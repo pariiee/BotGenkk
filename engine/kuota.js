@@ -1,5 +1,13 @@
 'use strict';
 
+const i18n = require('./i18n');
+
+/** Bahasa pesan; disegarkan engine sebelum modul ini dipakai. */
+let bahasa = 'id';
+function setBahasa(k) { bahasa = String(k || 'id'); }
+const T = (k, v) => i18n.tr(bahasa)(k, v);
+
+
 /**
  * Kuota pesan bot — sisa hari ini + sisa total, plus peringatan sebelum habis.
  *
@@ -103,12 +111,12 @@ async function peringatanKuota(botId, botData) {
 
     const { kirimKeOwner } = require('./notify');
     const pesan = s.sisa === 0
-      ? `🚫 *Kuota pesan bot kamu sudah habis.*\n\n` +
-        `Bot berhenti membalas sampai paket ditambah. Perpanjang di halaman Pricing:\n` +
+      ? T('kuota.g1') +
+        T('kuota.g2') +
         `/pricing`
-      : `⚠️ *Kuota pesan bot kamu tinggal ${s.sisa.toLocaleString('id-ID')}.*\n\n` +
-        `Dari total ${s.batas.toLocaleString('id-ID')} pesan. Kalau habis, bot berhenti ` +
-        `membalas sampai paket ditambah.\n\n` +
+      : T('kuota.g3', { v: s.sisa.toLocaleString('id-ID') }) +
+        T('kuota.g4', { v: s.batas.toLocaleString('id-ID') }) +
+        T('kuota.g5') +
         `Tambah kuota: /pricing`;
 
     await kirimKeOwner(botData?.user_id || (await db.bot.userId(botId)), pesan);
@@ -124,4 +132,4 @@ function lupakanPeringatan(botId) {
   else sudahKirim.delete(botId);
 }
 
-module.exports = { sisaKuota, peringatanKuota, lupakanPeringatan, paketBot, AMBANG };
+module.exports = { sisaKuota, peringatanKuota, lupakanPeringatan, paketBot, AMBANG, setBahasa };
