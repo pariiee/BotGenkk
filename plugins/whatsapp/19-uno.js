@@ -11,7 +11,7 @@
  * ketik .uno kartu.
  */
 
-const { Uno, setBahasa } = require('../../engine/uno');
+const { Uno } = require('../../engine/uno');
 const { getClient } = require('../../engine/runtime');
 
 const log = (...a) => console.log('[uno]', ...a);
@@ -92,7 +92,6 @@ module.exports = async function unoHandler(ctx) {
 
   const p = ctx.botData?.prefix || '.';
   const m = mesin(botId);
-  if (typeof setBahasa === 'function') setBahasa(ctx.lang);
   const sender = ctx.sender;
   const nama = String(ctx.pushName || digit(sender) || T('uno.nama_pemain')).slice(0, 24);
   const sub = String(ctx.args?.[0] || '').toLowerCase();
@@ -158,6 +157,7 @@ module.exports = async function unoHandler(ctx) {
       return kirimTeks(ctx, hasil.pesan, hasil.mentions);
     }
 
+    case 'cancel':
     case 'batal':
     case 'stop':
     case 'hentikan':

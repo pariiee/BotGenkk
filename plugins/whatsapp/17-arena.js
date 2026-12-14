@@ -1004,7 +1004,7 @@ module.exports = async function arenaHandler(ctx) {
         return true;
       }
 
-      if (sub === 'mulai') {
+      if (sub === 'mulai' || sub === 'start') {
         if (sesi.host !== sender) { await ctx.reply(T('arena.only_host_can_start')); return true; }
         if (sesi.mulai) { await ctx.reply(T('arena.game_already_running')); return true; }
         mulaiSambung(ctx, kunci, sesi);

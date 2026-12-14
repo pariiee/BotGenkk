@@ -147,12 +147,12 @@ module.exports = async function undercover(ctx) {
   const nama = String(ctx.pushName || digit(sender) || 'Pemain').slice(0, 24);
 
   // Fase rahasia (kartu peran, tebakan Mr. White) hanya lewat DM.
-  if (sub === 'kartu') {
+  if (sub === 'kartu' || sub === 'card') {
     if (ctx.isGroup) return balas(ctx, { pesan: T('ucp.kartu_dm') });
     return balas(ctx, await uc.kartu(sender));
   }
 
-  if (sub === 'tebak') {
+  if (sub === 'tebak' || sub === 'guess') {
     if (ctx.isGroup) return balas(ctx, { pesan: T('ucp.tebak_dm') });
     return balas(ctx, await uc.tebak(sender, ctx.args.slice(1).join(' ')));
   }
@@ -220,6 +220,7 @@ module.exports = async function undercover(ctx) {
     }
 
     case 'batal':
+    case 'cancel':
       if (!ctx.isGroup) return balas(ctx, { pesan: T('ucp.batal_grup') });
       return balas(ctx, await uc.batal(jid, sender, await bolehAdmin(ctx, sender)));
 
