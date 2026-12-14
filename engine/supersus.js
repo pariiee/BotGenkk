@@ -18,6 +18,12 @@
 
 const { efekAktif } = require('./karakter');
 const { lidToPn } = require('./jid');
+const { tr } = require('./i18n');
+
+/** Bahasa instance; plugin memanggil setBahasa(ctx.lang) tiap kali dipakai. */
+let bahasa = 'id';
+function setBahasa(k) { bahasa = String(k || 'id'); }
+const T = (k, v) => tr(bahasa)(k, v);
 
 const MIN_PEMAIN = 4;
 const MAX_PEMAIN = 10;
@@ -249,10 +255,10 @@ class SuperSus {
     g.progresTahanInfo = sabotase;
 
     const teks = `🎯 *MISI CREW*\n\n${this.bar(persen)} *${persen}%*\n` +
-      `Tugas selesai: *${selesai}/${total}*\n` +
+      T('ss.g5', { selesai: selesai, total: total }) +
       (tertahan
-        ? `⚠️ *MISI TERHENTI* — ${sabotase} sabotase belum diperbaiki.\nPerbaiki: *.sus perbaiki* (DM bot).`
-        : (persen >= 100 ? 'Misi penuh — crew menang! 🎉' : 'Crew menang kalau bar ini penuh.'));
+        ? T('ss.g6', { sabotase: sabotase })
+        : (persen >= 100 ? T('ss.g7') : T('ss.g8')));
 
     // Satu pesan bar di grup, diedit tiap progres naik.
     const lama = g.progresPesan;
@@ -269,7 +275,7 @@ class SuperSus {
     const { selesai, total, persen } = this.hitungProgres(g);
     g.progres = { selesai, total, persen };
     if (total > 0 && selesai >= total) {
-      await this.selesai(g, 'crew', 'semua tugas misi selesai');
+      await this.selesai(g, 'crew', T('ss.g9'));
       return true;
     }
     return false;
@@ -279,7 +285,7 @@ class SuperSus {
   async bukaLobi(groupJid, sender, nama) {
     const lama = this.game(groupJid);
     if (lama) {
-      return { pesan: `⚠️ Masih ada game berjalan (fase *${lama.fase}*). Selesaikan dulu atau ${'`'}.sus batal${'`'}.` };
+      return { pesan: T('ss.g10', { v: lama.fase, v2: '`', v3: '`' }) };
     }
     const g = {
       id: ++this.urut,
@@ -302,20 +308,20 @@ class SuperSus {
     await this.kirim(groupJid,
       `🎮 *SUPERSUS — LOBI DIBUKA*\n\n` +
       `Host: ${this.tag(g.pemain[0])}\n` +
-      `Pemain: *1* orang\n\n` +
+      T('ss.g11') +
       `Gabung: *${'.sus join'}*\n` +
-      `Mulai : *${'.sus mulai'}* (minimal ${MIN_PEMAIN} pemain)\n` +
-      `Batal : *${'.sus batal'}*`,
+      T('ss.g12', { v: '.sus mulai', MIN_PEMAIN: MIN_PEMAIN }) +
+      T('ss.g13', { v: '.sus batal' }),
       { mentions: [sender] });
     return null;
   }
 
   async gabung(groupJid, sender, nama) {
     const g = this.game(groupJid);
-    if (!g) return { pesan: 'Belum ada lobi. Buka dulu: *.sus buka*' };
-    if (g.fase !== 'lobi') return { pesan: 'Game sudah mulai, tunggu babak berikutnya ya.' };
-    if (this.pemainDari(g, sender)) return { pesan: 'Kamu sudah ikut di lobi ini.' };
-    if (g.pemain.length >= MAX_PEMAIN) return { pesan: `Lobi penuh (maks ${MAX_PEMAIN} pemain).` };
+    if (!g) return { pesan: T('ss.g14') };
+    if (g.fase !== 'lobi') return { pesan: T('ss.g15') };
+    if (this.pemainDari(g, sender)) return { pesan: T('ss.g16') };
+    if (g.pemain.length >= MAX_PEMAIN) return { pesan: T('ss.g17', { MAX_PEMAIN: MAX_PEMAIN }) };
 
     const p = {
       jid: sender, pn: lidToPn(sender) || sender, nama: String(nama || digit(sender)).slice(0, 24),
@@ -332,19 +338,19 @@ class SuperSus {
 
   async keluar(groupJid, sender) {
     const g = this.game(groupJid);
-    if (!g) return { pesan: 'Tidak ada lobi.' };
+    if (!g) return { pesan: T('ss.g18') };
     const p = this.pemainDari(g, sender);
-    if (!p) return { pesan: 'Kamu bukan peserta game ini.' };
+    if (!p) return { pesan: T('ss.g19') };
 
     if (g.fase === 'lobi') {
       const i = g.pemain.indexOf(p);
       g.pemain.splice(i, 1);
       g.pemain.forEach((x, n) => { x.nomor = n + 1; });
       if (!g.pemain.length) { this.games.delete(g.group); return { pesan: 'Lobi kosong, ditutup.' }; }
-      return { pesan: `👋 Keluar dari lobi. Sisa *${g.pemain.length}* pemain.` };
+      return { pesan: T('ss.g20', { v: g.pemain.length }) };
     }
 
-    if (!p.hidup) return { pesan: 'Kamu sudah tidak hidup di game ini.' };
+    if (!p.hidup) return { pesan: T('ss.g21') };
 
     p.hidup = false;
     p.keluar = true;
@@ -406,41 +412,41 @@ class SuperSus {
       .map((t) => `${t.no}. ${t.selesai ? '✅' : '⬜'} ${t.nama}`)
       .join('\n');
     const catatan = p.peran === 'impostor'
-      ? '\n\n_Tugas ini palsu — dikerjakan cuma biar kelihatan sibuk, progres crew tidak naik._'
+      ? T('ss.g22')
       : '';
-    return `📋 *TUGAS KAMU* (${p.tugasSelesai || 0}/${(p.tugas || []).length})\n\n` +
+    return T('ss.g23', { v: p.tugasSelesai || 0, v2: (p.tugas || []).length }) +
       `${baris}${catatan}\n\nKerjakan: *.sus tugas <no>*`;
   }
 
   kartuPeran(p, g) {
     const imp = this.impostorHidup(g).length;
-    const kepala = `🎮 *SUPERSUS — BABAK ${g && g.babak ? g.babak : 1}*\n\nPeranmu: *${NAMA_PERAN[p.peran]}*\n`;
+    const kepala = T('ss.g24', { v: g && g.babak ? g.babak : 1, v2: NAMA_PERAN[p.peran] });
     const karakter = p.karakter ? `\n🎭 Karakter: *${p.karakter}*\n` : '\n';
-    const daftar = `\n\n👥 *PEMAIN*\n${this.daftarPemain(g)}\n\n` +
+    const daftar = T('ss.g25', { v: this.daftarPemain(g) }) +
       `Panggil aksi pakai *nomor* di atas ya.`;
 
     if (p.peran === 'impostor') {
       return kepala + karakter +
         `\nTugas: habisi crew di malam hari.` +
-        `\nAksi malam (pilih satu per malam, balas di chat pribadi ini):\n` +
+        T('ss.g26') +
         `• *.sus bunuh <nomor>* — habisi crew\n` +
         `• *.sus rusak* — sabotase fasilitas, misi crew terhenti sampai diperbaiki\n` +
-        (imp > 1 ? `Impostor lain: *${imp - 1}* orang.\n` : `Impostor: *1* orang (kamu sendiri).\n`) +
+        (imp > 1 ? `Impostor lain: *${imp - 1}* orang.\n` : T('ss.g27')) +
         daftar;
     }
     if (p.peran === 'sheriff') {
       return kepala + karakter +
         `\nTugas: tembak impostor.\nAksi: *.sus tembak <nomor>*\n` +
-        `⚠️ Kalau salah tembak (kena crew), kamu yang mati.` + daftar;
+        T('ss.g28') + daftar;
     }
     if (p.peran === 'medic') {
       return kepala + karakter +
-        `\nTugas: lindungi pemain dari serangan malam.\nAksi: *.sus lindungi <nomor>*` + daftar;
+        T('ss.g29') + daftar;
     }
     if (p.peran === 'detektif') {
       return kepala + karakter +
-        `\nTugas: periksa pemain.\nAksi: *.sus cek <nomor>*\n` +
-        (p.intel ? `🎭 Karaktermu membuat hasil cek langsung menampilkan *peran asli*.` : `Hasil cek cuma menunjukkan sisi: impostor atau bukan.`) + daftar;
+        T('ss.g30') +
+        (p.intel ? `🎭 Karaktermu membuat hasil cek langsung menampilkan *peran asli*.` : T('ss.g31')) + daftar;
     }
     return kepala + karakter +
       `\nTugas: selesaikan misi (lihat *.sus tugas*) dan cari impostor lewat voting.` + daftar;
@@ -448,12 +454,12 @@ class SuperSus {
 
   async mulai(groupJid, sender, isAdmin) {
     const g = this.game(groupJid);
-    if (!g) return { pesan: 'Belum ada lobi. Buka dulu: *.sus buka*' };
-    if (g.fase !== 'lobi') return { pesan: 'Game sudah berjalan.' };
+    if (!g) return { pesan: T('ss.g14') };
+    if (g.fase !== 'lobi') return { pesan: T('ss.g32') };
     const host = digit(g.host) === digit(sender);
-    if (!host && !isAdmin) return { pesan: 'Hanya host atau admin grup yang bisa memulai.' };
+    if (!host && !isAdmin) return { pesan: T('ss.g33') };
     if (g.pemain.length < MIN_PEMAIN) {
-      return { pesan: `Kurang pemain. Minimal *${MIN_PEMAIN}* orang, sekarang *${g.pemain.length}*.` };
+      return { pesan: T('ss.g34', { MIN_PEMAIN: MIN_PEMAIN, v: g.pemain.length }) };
     }
 
     this.bagiPeran(g);
@@ -483,15 +489,15 @@ class SuperSus {
   /** Impostor: rusak satu fasilitas. Misi crew terhenti sampai diperbaiki. */
   async rusak(sender) {
     const g = this.gameDariPemain(sender);
-    if (!g) return { pesan: 'Kamu tidak sedang ikut game SuperSus.' };
-    if (g.fase !== 'malam') return { pesan: 'Sabotase cuma bisa pas fase malam.' };
+    if (!g) return { pesan: T('ss.g36') };
+    if (g.fase !== 'malam') return { pesan: T('ss.g37') };
     const p = this.pemainDari(g, sender);
-    if (!p || !p.hidup) return { pesan: 'Kamu sudah tidak hidup di game ini.' };
-    if (p.peran !== 'impostor') return { pesan: 'Sabotase cuma untuk impostor.' };
-    if (p.sabotaseBabak === g.babak) return { pesan: 'Sabotase malam ini sudah kamu pakai. Coba lagi malam berikutnya.' };
+    if (!p || !p.hidup) return { pesan: T('ss.g21') };
+    if (p.peran !== 'impostor') return { pesan: T('ss.g38') };
+    if (p.sabotaseBabak === g.babak) return { pesan: T('ss.g39') };
 
     g.sabotase = g.sabotase || [];
-    if (g.sabotase.length >= 2) return { pesan: 'Sudah ada 2 sabotase aktif. Tunggu crew perbaiki dulu.' };
+    if (g.sabotase.length >= 2) return { pesan: T('ss.g40') };
 
     const sisa = FASILITAS.filter((f) => !g.sabotase.some((x) => x.nama === f));
     const nama = sisa[Math.floor(Math.random() * sisa.length)] || FASILITAS[0];
@@ -503,21 +509,21 @@ class SuperSus {
     await this.kirim(g.group,
       `⚠️ *SABOTASE!*\n\n😈 Impostor merusak *${nama}*.\n` +
       `Misi crew *terhenti* sampai fasilitas ini diperbaiki.\n\n` +
-      `Crew: ketik *.sus perbaiki* di chat pribadi bot.\n` +
-      `Aktif sekarang: ${g.sabotase.map((x) => `*${x.nama}*`).join(', ')}`,
+      T('ss.g41') +
+      T('ss.g42', { v: g.sabotase.map((x) => `*${x.nama}*`).join(', ') }),
       { mentions: crew.map((x) => x.pn) });
     await this.kirimProgres(g, true);
-    return { pesan: `✅ *${nama}* kamu rusak. Misi crew terhenti sampai ada yang perbaiki.` };
+    return { pesan: T('ss.g43', { nama: nama }) };
   }
 
   /** Crew: perbaiki satu sabotase. */
   async perbaiki(sender) {
     const g = this.gameDariPemain(sender);
-    if (!g) return { pesan: 'Kamu tidak sedang ikut game SuperSus.' };
+    if (!g) return { pesan: T('ss.g36') };
     const p = this.pemainDari(g, sender);
-    if (!p || !p.hidup) return { pesan: 'Kamu sudah tidak hidup di game ini.' };
-    if (p.peran === 'impostor') return { pesan: 'Impostor nggak bisa perbaiki — kamu yang bikin rusak 😈' };
-    if (!(g.sabotase || []).length) return { pesan: 'Nggak ada sabotase yang perlu diperbaiki.' };
+    if (!p || !p.hidup) return { pesan: T('ss.g21') };
+    if (p.peran === 'impostor') return { pesan: T('ss.g44') };
+    if (!(g.sabotase || []).length) return { pesan: T('ss.g45') };
 
     const s = g.sabotase.shift();
     if (!g.sabotase.length) g.progresTahan = 0;
@@ -525,26 +531,26 @@ class SuperSus {
     await this.kirim(g.group,
       `🔧 ${this.tag(p)} memperbaiki *${s.nama}*.\n` +
       (g.sabotase.length
-        ? `⚠️ Masih ada *${g.sabotase.length}* sabotase aktif — misi belum jalan.`
-        : '✅ Semua sabotase beres, misi jalan lagi.'),
+        ? T('ss.g46', { v: g.sabotase.length })
+        : T('ss.g47')),
       { mentions: [p.pn] });
     await this.kirimProgres(g, true);
-    return { pesan: `🔧 *${s.nama}* sudah kamu perbaiki.` };
+    return { pesan: T('ss.g48', { v: s.nama }) };
   }
 
   async aksiMalam(groupJidAtauDm, sender, jenis, nomor) {
     const g = this.gameDariPemain(sender);
-    if (!g) return { pesan: 'Kamu tidak sedang ikut game SuperSus.' };
-    if (g.fase !== 'malam') return { pesan: 'Sekarang bukan fase malam.' };
+    if (!g) return { pesan: T('ss.g36') };
+    if (g.fase !== 'malam') return { pesan: T('ss.g49') };
     const p = this.pemainDari(g, sender);
-    if (!p || !p.hidup) return { pesan: 'Kamu sudah tidak hidup di game ini.' };
-    if ((AKSI_PERAN[p.peran] || null) !== jenis) return { pesan: `Aksi itu bukan untuk peranmu (${NAMA_PERAN[p.peran]}).` };
+    if (!p || !p.hidup) return { pesan: T('ss.g21') };
+    if ((AKSI_PERAN[p.peran] || null) !== jenis) return { pesan: T('ss.g50', { v: NAMA_PERAN[p.peran] }) };
 
     const target = this.cariNomor(g, nomor);
-    if (!target) return { pesan: `Nomor *${nomor}* tidak ada di daftar pemain.` };
-    if (!target.hidup) return { pesan: `Pemain nomor *${nomor}* sudah mati.` };
-    if (target.nomor === p.nomor && jenis !== 'lindungi') return { pesan: 'Tidak bisa memilih diri sendiri.' };
-    if (p.aksi) return { pesan: `Aksi malam ini sudah kamu pakai (target nomor *${p.aksi.nomor}*).` };
+    if (!target) return { pesan: T('ss.g51', { nomor: nomor }) };
+    if (!target.hidup) return { pesan: T('ss.g52', { nomor: nomor }) };
+    if (target.nomor === p.nomor && jenis !== 'lindungi') return { pesan: T('ss.g53') };
+    if (p.aksi) return { pesan: T('ss.g54', { v: p.aksi.nomor }) };
 
     p.aksi = { jenis, nomor: target.nomor };
     return { pesan: `✅ Aksi dicatat: ${jenis} → nomor *${target.nomor}* (${target.nama}).` };
@@ -567,13 +573,13 @@ class SuperSus {
       if (a.jenis === 'bunuh') {
         const t = this.cariNomor(g, a.nomor);
         if (!t || !t.hidup) continue;
-        if (dilindungi.has(t.nomor)) { catatan.push(`💉 Serangan ke nomor ${t.nomor} gagal — ada yang melindungi.`); continue; }
+        if (dilindungi.has(t.nomor)) { catatan.push(T('ss.g55', { v: t.nomor })); continue; }
         if (t.tameng > 0) { t.tameng--; catatan.push(`🛡️ Nomor ${t.nomor} selamat — tameng karakternya pecah.`); continue; }
         korban.add(t.nomor);
       } else if (a.jenis === 'tembak') {
         const t = this.cariNomor(g, a.nomor);
         if (!t || !t.hidup) continue;
-        if (dilindungi.has(t.nomor)) { catatan.push(`💉 Tembakan ke nomor ${t.nomor} gagal — ada yang melindungi.`); continue; }
+        if (dilindungi.has(t.nomor)) { catatan.push(T('ss.g56', { v: t.nomor })); continue; }
         if (t.peran === 'impostor') korban.add(t.nomor);
         else korban.add(p.nomor);   // sheriff salah tembak
       } else if (a.jenis === 'cek') {
@@ -598,9 +604,9 @@ class SuperSus {
     for (const p of g.pemain) p.aksi = null;
 
     if (mati.length) {
-      g.rekap.push(`Babak ${g.babak}: ${mati.map((t) => t.nama).join(', ')} tewas.`);
+      g.rekap.push(T('ss.g57', { v: g.babak, v2: mati.map((t) => t.nama).join(', ') }));
     } else {
-      g.rekap.push(`Babak ${g.babak}: tidak ada korban.`);
+      g.rekap.push(T('ss.g58', { v: g.babak }));
     }
 
     // Notif satu-satu biar kelihatan jelas di grup.
@@ -610,12 +616,12 @@ class SuperSus {
 
     const nama = mati.map((t) => this.tag(t)).join(', ');
     await this.kirim(g.group,
-      `☀️ *PAGI — MALAM ${g.babak} SELESAI*\n\n` +
-      (mati.length ? `💀 Tewas: ${nama}` : `😴 Tidak ada korban malam ini.`) +
+      T('ss.g59', { v: g.babak }) +
+      (mati.length ? `💀 Tewas: ${nama}` : T('ss.g60')) +
       (catatan.length ? `\n\n${catatan.join('\n')}` : '') +
       ((g.sabotase || []).length
-        ? `\n\n⚠️ Sabotase belum beres: ${g.sabotase.map((x) => `*${x.nama}*`).join(', ')}\n` +
-          `Crew perbaiki pakai *.sus perbaiki* sebelum misi bisa jalan.`
+        ? T('ss.g61', { v: g.sabotase.map((x) => `*${x.nama}*`).join(', ') }) +
+          T('ss.g62')
         : '') +
       `\n\nDiskusi & voting dimulai.`,
       { mentions: mati.map((t) => t.pn) });
@@ -641,7 +647,7 @@ class SuperSus {
     try {
       hasil = await this.kirim(g.group, {
         type: 'poll',
-        name: `Siapa impostor? — rapat babak ${g.babak}`,
+        name: T('ss.g63', { v: g.babak }),
         options: opsi,
         selectableCount: 1,
       });
@@ -653,10 +659,10 @@ class SuperSus {
     }
 
     await this.kirim(g.group,
-      `🗣️ *RAPAT BABAK ${g.babak}*\n\n${this.daftarPemain(g, true)}\n\n` +
+      T('ss.g65', { v: g.babak, v2: this.daftarPemain(g, true) }) +
       (g.pollVote
-        ? `Vote lewat *polling di atas* — pilih satu.\nBisa juga *.sus vote <nomor>* / *.sus skip*.\n`
-        : `Voting: *.sus vote <nomor>* atau *.sus skip*\n`) +
+        ? T('ss.g66')
+        : T('ss.g67')) +
       `Waktu: *${Math.round(DURASI.rapat / 1000)} detik*`,
       { mentions: hidup.map((p) => p.pn) });
   }
@@ -705,35 +711,35 @@ class SuperSus {
     }
 
     const belum = this.hidup(g).filter((x) => !g.votes.has(x.nomor)).length;
-    await this.kirimDm(p, `🗳️ Suara kamu dicatat: *${nama}*.` + (belum ? ` Sisa ${belum} pemain belum vote.` : ''));
+    await this.kirimDm(p, T('ss.g68', { nama: nama }) + (belum ? T('ss.g69', { belum: belum }) : ''));
     if (!belum) await this.selesaikanVoting(g);
   }
 
   async vote(groupJid, sender, nomor) {
     const g = this.game(groupJid);
-    if (!g) return { pesan: 'Tidak ada game berjalan.' };
-    if (g.fase !== 'rapat') return { pesan: 'Voting hanya saat fase rapat.' };
+    if (!g) return { pesan: T('ss.g70') };
+    if (g.fase !== 'rapat') return { pesan: T('ss.g71') };
     const p = this.pemainDari(g, sender);
-    if (!p || !p.hidup) return { pesan: 'Kamu tidak bisa vote (bukan pemain hidup).' };
+    if (!p || !p.hidup) return { pesan: T('ss.g72') };
     const t = this.cariNomor(g, nomor);
-    if (!t) return { pesan: `Nomor *${nomor}* tidak ada.` };
-    if (!t.hidup) return { pesan: `Nomor *${nomor}* sudah mati.` };
-    if (t.nomor === p.nomor) return { pesan: 'Tidak bisa vote diri sendiri.' };
+    if (!t) return { pesan: T('ss.g73', { nomor: nomor }) };
+    if (!t.hidup) return { pesan: T('ss.g74', { nomor: nomor }) };
+    if (t.nomor === p.nomor) return { pesan: T('ss.g75') };
     g.votes.set(p.nomor, t.nomor);
     const belum = this.hidup(g).filter((x) => !g.votes.has(x.nomor)).length;
-    return { pesan: `🗳️ Vote kamu: nomor *${t.nomor}* (${t.nama}). Sisa ${belum} pemain belum vote.` };
+    return { pesan: T('ss.g76', { v: t.nomor, v2: t.nama, belum: belum }) };
   }
 
   async skip(groupJid, sender) {
     const g = this.game(groupJid);
-    if (!g) return { pesan: 'Tidak ada game berjalan.' };
-    if (g.fase !== 'rapat') return { pesan: 'Skip hanya saat fase rapat.' };
+    if (!g) return { pesan: T('ss.g70') };
+    if (g.fase !== 'rapat') return { pesan: T('ss.g77') };
     const p = this.pemainDari(g, sender);
-    if (!p || !p.hidup) return { pesan: 'Kamu tidak bisa vote.' };
+    if (!p || !p.hidup) return { pesan: T('ss.g78') };
     g.votes.set(p.nomor, 'skip');
     const belum = this.hidup(g).filter((x) => !g.votes.has(x.nomor)).length;
     if (!belum) { await this.selesaikanVoting(g); return null; }
-    return { pesan: `⏭️ Kamu skip. Sisa ${belum} pemain belum vote.` };
+    return { pesan: T('ss.g79', { belum: belum }) };
   }
 
   async selesaikanVoting(g) {
@@ -755,24 +761,24 @@ class SuperSus {
       else if (jumlah === tertinggi) seri = true;
     }
     if (!pilih) {
-      await this.kirim(g.group, `🗳️ *HASIL VOTING*\n\nTidak ada yang dipilih. Tidak ada eliminasi.`);
+      await this.kirim(g.group, T('ss.g80'));
     } else if (seri || tertinggi <= skip) {
-      await this.kirim(g.group, `🗳️ *HASIL VOTING*\n\nSuara seri / skip menang. Tidak ada eliminasi.`);
+      await this.kirim(g.group, T('ss.g81'));
     } else {
       const t = this.cariNomor(g, pilih);
       if (!t || !t.hidup) {
-        await this.kirim(g.group, `🗳️ *HASIL VOTING*\n\nTarget sudah tidak hidup. Tidak ada eliminasi.`);
+        await this.kirim(g.group, T('ss.g82'));
       } else if (t.kebal > 0) {
         t.kebal--;
         await this.kirim(g.group,
           `🗳️ *HASIL VOTING*\n\n${this.tag(t)} tereliminasi... tapi karakternya menahan!\n` +
-          `🛡️ Dia *selamat* (kebal 1x voting terpakai).`,
+          T('ss.g83'),
           { mentions: [t.pn] });
       } else {
         t.hidup = false;
-        g.rekap.push(`Babak ${g.babak}: ${t.nama} dieliminasi lewat voting.`);
+        g.rekap.push(T('ss.g84', { v: g.babak, v2: t.nama }));
         await this.kirim(g.group,
-          `🗳️ *HASIL VOTING*\n\n${this.tag(t)} dieliminasi dengan *${tertinggi}* suara.`,
+          T('ss.g85', { v: this.tag(t), tertinggi: tertinggi }),
           { mentions: [t.pn] });
       }
     }
@@ -794,24 +800,24 @@ class SuperSus {
   /* ── tugas ───────────────────────────────────────────────────────────── */
   async tugas(groupJidAtauDm, sender, no) {
     const g = this.gameDariPemain(sender);
-    if (!g) return { pesan: 'Kamu tidak sedang ikut game SuperSus.' };
-    if (g.fase === 'lobi') return { pesan: 'Game belum dimulai.' };
+    if (!g) return { pesan: T('ss.g36') };
+    if (g.fase === 'lobi') return { pesan: T('ss.g86') };
     const p = this.pemainDari(g, sender);
-    if (!p || !p.hidup) return { pesan: 'Kamu sudah tidak hidup di game ini.' };
+    if (!p || !p.hidup) return { pesan: T('ss.g21') };
 
     if (no === null || no === undefined || no === '') return { pesan: this.teksTugas(p) };
 
     const t = (p.tugas || []).find((x) => x.no === Number(no));
-    if (!t) return { pesan: `Tugas nomor *${no}* tidak ada. Ketik *.sus tugas* buat lihat daftar.` };
-    if (t.selesai) return { pesan: `Tugas *${t.nama}* sudah selesai.` };
-    if (t.sedang) return { pesan: `Tugas *${t.nama}* masih dikerjakan...` };
+    if (!t) return { pesan: T('ss.g87', { no: no }) };
+    if (t.selesai) return { pesan: T('ss.g88', { v: t.nama }) };
+    if (t.sedang) return { pesan: T('ss.g89', { v: t.nama }) };
     t.sedang = true;
 
     const total = (p.tugas || []).length;
     const judul = `🛠️ *${t.nama}*`;
     const teksProgres = (persen) =>
       `${judul}\n\n${this.bar(persen)} *${persen}%*\n` +
-      (persen < 100 ? 'Sedang dikerjakan...' : 'Menyelesaikan...');
+      (persen < 100 ? T('ss.g90') : 'Menyelesaikan...');
 
     // Satu pesan di DM, isinya diedit naik 10% demi 10% sampai penuh.
     const pos = await this.kirimDmAmbil(p, teksProgres(0));
@@ -827,9 +833,9 @@ class SuperSus {
 
     const sisa = total - p.tugasSelesai;
     const akhir = p.peran === 'impostor'
-      ? `🧩 ${judul} beres (tugas palsu, progres crew tidak naik).`
-      : `✅ *TUGAS SELESAI*\n\n${t.nama}\n\n📊 Tugasmu: *${p.tugasSelesai}/${total}*` +
-        (sisa ? `\nSisa ${sisa} tugas lagi.` : '\nSemua tugasmu beres 🎉');
+      ? T('ss.g91', { judul: judul })
+      : T('ss.g92', { v: t.nama, v2: p.tugasSelesai, total: total }) +
+        (sisa ? T('ss.g93', { sisa: sisa }) : '\nSemua tugasmu beres 🎉');
     // Kalau edit tidak didukung klien, kirim hasil akhirnya sebagai pesan baru.
     const terkirim = pos && pos.id ? await this.kirimEdit(pos.jid, pos.id, akhir) : false;
     if (!terkirim) await this.kirimDm(p, akhir);
@@ -869,10 +875,10 @@ class SuperSus {
 
     const misi = g.progres ? `\nMisi crew: *${g.progres.persen}%*` : '';
     await this.kirim(g.group,
-      `🏁 *SUPERSUS SELESAI*\n\n` +
+      T('ss.g94') +
       `Pemenang: *${pemenang === 'crew' ? '👷 CREW' : '😈 IMPOSTOR'}*` +
       (alasan ? `\nSebab: ${alasan}` : '') + `${misi}\n\n${daftar}\n\n` +
-      `Hadiah: *+5.000* 🪙 & *+40 XP* untuk tim pemenang.`,
+      T('ss.g95'),
       { mentions: g.pemain.map((p) => p.pn) });
 
     if (g.rekap.length) {
@@ -884,7 +890,7 @@ class SuperSus {
   /* ── status & batal ──────────────────────────────────────────────────── */
   async status(groupJid) {
     const g = this.game(groupJid);
-    if (!g) return { pesan: 'Tidak ada game SuperSus di grup ini.' };
+    if (!g) return { pesan: T('ss.g96') };
     const hidup = this.hidup(g);
     const sisa = Math.max(0, Math.ceil((g.deadline - Date.now()) / 1000));
     const p = this.hitungProgres(g);
@@ -893,16 +899,16 @@ class SuperSus {
       : `\n\n🎯 Misi: ${this.bar(p.persen)} *${p.persen}%* (${p.selesai}/${p.total})`;
     return {
       pesan: `🎮 *SUPERSUS — ${g.fase.toUpperCase()}*\n\n` +
-        `Babak: *${g.babak}*\nSisa waktu: *${sisa} detik*${misi}\n\n` +
+        T('ss.g97', { v: g.babak, sisa: sisa, misi: misi }) +
         `Hidup (${hidup.length}):\n${this.daftarPemain(g, true)}`,
     };
   }
 
   async batal(groupJid, sender, isAdmin, alasan = 'dibatalkan', paksa = false) {
     const g = this.game(groupJid);
-    if (!g) return { pesan: 'Tidak ada game berjalan.' };
+    if (!g) return { pesan: T('ss.g70') };
     if (!paksa && digit(g.host) !== digit(sender) && !isAdmin) {
-      return { pesan: 'Hanya host atau admin grup yang bisa membatalkan.' };
+      return { pesan: T('ss.g98') };
     }
     g.fase = 'selesai';
     this.games.delete(g.group);
@@ -921,7 +927,7 @@ class SuperSus {
           if (g.pemain.length >= MIN_PEMAIN) continue;   // tunggu host menekan mulai
           g.fase = 'selesai';
           this.games.delete(g.group);
-          await this.kirim(g.group, '⌛ Lobi batal karena tidak ada yang memulai (5 menit).');
+          await this.kirim(g.group, T('ss.g99'));
         } else if (g.fase === 'malam') {
           await this.resolveMalam(g);
         } else if (g.fase === 'rapat') {
@@ -939,9 +945,9 @@ class SuperSus {
       `*Siapkan lobi*\n` +
       `• .sus buka — buka lobi (host)\n` +
       `• .sus join — ikut main\n` +
-      `• .sus mulai — mulai game (min ${MIN_PEMAIN}, maks ${MAX_PEMAIN})\n` +
-      `• .sus status — lihat fase, pemain & misi\n` +
-      `• .sus batal — batalkan game\n\n` +
+      T('ss.g101', { MIN_PEMAIN: MIN_PEMAIN, MAX_PEMAIN: MAX_PEMAIN }) +
+      T('ss.g102') +
+      T('ss.g103') +
       `*Aksi malam (lewat DM bot)*\n` +
       `• .sus bunuh <no> — impostor\n` +
       `• .sus rusak — impostor sabotase fasilitas (misi crew terhenti)\n` +
@@ -954,12 +960,12 @@ class SuperSus {
       `• .sus tugas <no> — kerjakan tugas\n\n` +
       `*Rapat*\n` +
       `• .sus vote <no> — pilih tersangka\n` +
-      `• .sus skip — tidak memilih\n\n` +
+      T('ss.g104') +
       `*Karakter*\n` +
-      `• .karakter — toko karakter (harga dari 2 juta)\n` +
+      T('ss.g105') +
       `• .karakter beli <id/nama> — beli pakai Money\n` +
       `• .karakter pakai <id/nama> — pakai karakter\n\n` +
-      `👷 Crew menang kalau semua impostor mati *atau* misi 100%.`
+      T('ss.g106')
     );
   }
 }
@@ -971,4 +977,4 @@ async function terimaPoll(botId, ev) {
   try { await mesin.catatPoll(ev); } catch (e) { mesin.log('poll vote gagal', e?.message || e); }
 }
 
-module.exports = { SuperSus, MIN_PEMAIN, MAX_PEMAIN, DURASI, DAFTAR_TUGAS, TUGAS_PER_PEMAIN, adaSuperSusJalan, terimaPoll };
+module.exports = { SuperSus, MIN_PEMAIN, MAX_PEMAIN, DURASI, DAFTAR_TUGAS, TUGAS_PER_PEMAIN, adaSuperSusJalan, terimaPoll, setBahasa };

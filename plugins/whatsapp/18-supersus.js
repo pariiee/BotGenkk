@@ -13,7 +13,7 @@
  */
 
 const { db } = require('../../engine/store');
-const { SuperSus } = require('../../engine/supersus');
+const { SuperSus, setBahasa } = require('../../engine/supersus');
 const {
   KARAKTER, cariKarakter, bacaKarakter, tulisKarakter,
 } = require('../../engine/karakter');
@@ -95,10 +95,13 @@ function daftarToko(member, T) {
   const punya = new Set(beli);
   const baris = KARAKTER.map((k) => {
     const tanda = aktif === k.id ? T('sus.tanda_dipakai') : (punya.has(k.id) ? T('sus.tanda_punya') : '');
-    return T('sus.toko_item', { id: k.id, emoji: k.emoji, nama: k.nama, harga: rupiah(k.harga), rarity: k.rarity, desc: k.desc, tanda: tanda ? ' · ' + tanda : '' });
+    return T('sus.toko_item', {
+      id: k.id, emoji: k.emoji, nama: k.nama, harga: rupiah(k.harga),
+      rarity: k.rarity, desc: k.desc, tanda: tanda ? ' · ' + tanda : '',
+    });
   }).join('\n');
 
-  return T('sus.toko', { baris: baris });
+  return T('sus.toko', { baris });
 }
 
 async function handlerKarakter(ctx, p) {
@@ -108,7 +111,7 @@ async function handlerKarakter(ctx, p) {
   const member = await ambilMember(botId, ctx.sender);
 
   if (!member) {
-    return balas(ctx, { pesan: T('sus.belum_daftar', { p: p }) });
+    return balas(ctx, { pesan: T('sus.belum_daftar', { p }) });
   }
 
   if (!sub || sub === 'toko' || sub === 'list' || sub === 'store') {
@@ -126,7 +129,11 @@ async function handlerKarakter(ctx, p) {
     if (!ok) {
       const m2 = await ambilMember(botId, ctx.sender);
       return balas(ctx, {
-        pesan: T('sus.money_kurang', { nama: k.nama, harga: rupiah(k.harga), money: rupiah(m2?.money ?? member.money) }),
+        pesan: T('sus.money_kurang', {
+          nama: k.nama,
+          harga: rupiah(k.harga),
+          money: rupiah(m2?.money ?? member.money),
+        }),
       });
     }
 
@@ -141,13 +148,16 @@ async function handlerKarakter(ctx, p) {
 
     const sesudah = await ambilMember(botId, ctx.sender);
     return balas(ctx, {
-      pesan: T('sus.beli_sukses', { emoji: k.emoji, nama: k.nama, rarity: k.rarity, desc: k.desc, money: rupiah(sesudah?.money ?? 0), id: k.id }),
+      pesan: T('sus.beli_sukses', {
+        emoji: k.emoji, nama: k.nama, rarity: k.rarity, desc: k.desc,
+        money: rupiah(sesudah?.money ?? 0), id: k.id,
+      }),
     });
   }
 
   if (sub === 'pakai' || sub === 'equip' || sub === 'use') {
     const k = cariKarakter(ctx.args.slice(1).join(' '));
-    if (!k) return balas(ctx, { pesan: '❌ Karakter tidak ditemukan.\n\nLiat daftar: *.karakter*' });
+    if (!k) return balas(ctx, { pesan: T('sus.karakter_tidak_ada') });
     const { beli } = bacaKarakter(member);
     if (!beli.includes(k.id)) {
       return balas(ctx, { pesan: T('sus.belum_punya', { nama: k.nama, id: k.id, harga: rupiah(k.harga) }) });
@@ -169,6 +179,7 @@ async function handlerKarakter(ctx, p) {
 
 /* ── handler utama ───────────────────────────────────────────────────────── */
 module.exports = async function supersusHandler(ctx) {
+  const T = typeof ctx.t === 'function' ? ctx.t : (k, v) => k;
   if (!ctx.isCmd) return false;
 
   const botId = Number(ctx.botData?.id || 0);
@@ -187,6 +198,7 @@ module.exports = async function supersusHandler(ctx) {
   try { getClient(botId); } catch { /* klien mungkin belum siap */ }
 
   const ss = mesin(botId);
+  if (typeof setBahasa === 'function') setBahasa(ctx.lang);
   const sub = String(ctx.args?.[0] || '').toLowerCase();
   const sender = ctx.sender;
   const jid = ctx.jid;
@@ -236,14 +248,14 @@ module.exports = async function supersusHandler(ctx) {
         : (sub === 'check') ? 'cek'
         : sub;
       const nomor = angka(ctx.args?.[1]);
-      if (!nomor) return balas(ctx, { pesan: T('sus.format_aksi', { p: p, sub: sub }) });
+      if (!nomor) return balas(ctx, { pesan: T('sus.format_aksi', { p, sub }) });
       return balas(ctx, await ss.aksiMalam(jid, sender, jenis, nomor));
     }
 
     case 'vote': {
       if (!ctx.isGroup) return balas(ctx, { pesan: T('sus.vote_grup') });
       const nomor = angka(ctx.args?.[1]);
-      if (!nomor) return balas(ctx, { pesan: T('sus.format_vote', { p: p }) });
+      if (!nomor) return balas(ctx, { pesan: T('sus.format_vote', { p }) });
       return balas(ctx, await ss.vote(jid, sender, nomor));
     }
 
@@ -290,7 +302,7 @@ module.exports = async function supersusHandler(ctx) {
     case 'stop': {
       if (!ctx.isGroup) return balas(ctx, { pesan: T('sus.stop_grup') });
       if (!(await bolehAdmin(ctx, sender))) {
-        return balas(ctx, { pesan: T('sus.stop_forbidden', { p: p }) });
+        return balas(ctx, { pesan: T('sus.stop_forbidden', { p }) });
       }
       return balas(ctx, await ss.batal(jid, sender, true, T('sus.alasan_paksa'), true));
     }
