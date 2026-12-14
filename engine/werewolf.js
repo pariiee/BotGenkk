@@ -23,6 +23,12 @@
  */
 
 const crypto = require('crypto');
+const { tr } = require('./i18n');
+
+/** Bahasa instance; plugin memanggil setBahasa(ctx.lang) tiap kali dipakai. */
+let bahasa = 'id';
+function setBahasa(k) { bahasa = String(k || 'id'); }
+const T = (k, v) => tr(bahasa)(k, v);
 const { getClient } = require('./runtime');
 const kunci = require('./gameStore');
 const { bagiHadiah, teksHadiah } = require('./hadiah');
@@ -187,14 +193,14 @@ class Werewolf {
     return (
       '🐺 *WEREWOLF*\n\n' +
       'Cara main:\n' +
-      '• .ww buka — buka lobi di grup\n' +
+      T('ww2.g4') +
       '• .ww join — ikut masuk lobi\n' +
-      '• .ww keluar — batal ikut\n' +
-      '• .ww mulai — mulai game (pembuka lobi / admin)\n' +
-      '• .ww batal — batalin lobi\n' +
-      '• .ww status — lihat pemain & fase\n\n' +
-      `Minimal ${MIN_PEMAIN}, maksimal ${MAX_PEMAIN} pemain.\n` +
-      'Malam: aksi lewat DM ke bot. Siang: voting pakai poll di grup.'
+      T('ww2.g5') +
+      T('ww2.g6') +
+      T('ww2.g7') +
+      T('ww2.g8') +
+      T('ww2.g9', { MIN_PEMAIN: MIN_PEMAIN, MAX_PEMAIN: MAX_PEMAIN }) +
+      T('ww2.g10')
     );
   }
 
@@ -204,11 +210,11 @@ class Werewolf {
 
   async bukaLobi(groupJid, sender, nama) {
     const ada = await this.game(groupJid);
-    if (ada) return { ok: false, pesan: '⚠️ Masih ada game berjalan di grup ini. Selesaikan dulu.' };
+    if (ada) return { ok: false, pesan: T('ww2.g11') };
 
     const lain = this.gameLain(groupJid);
     if (lain) {
-      return { ok: false, pesan: `⚠️ Masih ada game *${lain}* aktif di grup ini. Selesaikan dulu sebelum buka game baru.` };
+      return { ok: false, pesan: T('ww2.g12', { lain: lain }) };
     }
 
     const id = await this.ww.game.buat(this.botId, groupJid, sender);
@@ -222,8 +228,8 @@ class Werewolf {
       pesan:
         '🐺 *Lobi Werewolf dibuka!*\n\n' +
         `1. ${nama}\n\n` +
-        `Ketik .ww join untuk ikut (min ${MIN_PEMAIN}, maks ${MAX_PEMAIN}).\n` +
-        'Pembuka lobi bisa mulai dengan .ww mulai.',
+        T('ww2.g13', { MIN_PEMAIN: MIN_PEMAIN, MAX_PEMAIN: MAX_PEMAIN }) +
+        T('ww2.g14'),
     };
   }
 
@@ -238,14 +244,14 @@ class Werewolf {
 
   async gabung(groupJid, sender, nama) {
     const g = await this.game(groupJid);
-    if (!g) return { ok: false, pesan: 'Belum ada lobi. Ketik .ww buka untuk buka lobi.' };
-    if (g.status !== 'lobby') return { ok: false, pesan: '⛔ Game sudah jalan, tidak bisa gabung lagi.' };
+    if (!g) return { ok: false, pesan: T('ww2.g15') };
+    if (g.status !== 'lobby') return { ok: false, pesan: T('ww2.g16') };
 
     const sudah = await this.ww.pemain.satu(g.id, sender);
-    if (sudah) return { ok: false, pesan: 'Kamu sudah di daftar, tunggu yang lain.' };
+    if (sudah) return { ok: false, pesan: T('ww2.g17') };
 
     const jumlah = await this.ww.pemain.jumlah(g.id);
-    if (jumlah >= MAX_PEMAIN) return { ok: false, pesan: `⛔ Lobi penuh (${MAX_PEMAIN} pemain).` };
+    if (jumlah >= MAX_PEMAIN) return { ok: false, pesan: T('ww2.g18', { MAX_PEMAIN: MAX_PEMAIN }) };
 
     const pn = await this.pnDari(sender);
     await this.ww.pemain.tambah(g.id, sender, nama, pn, jumlah + 1);
@@ -253,18 +259,18 @@ class Werewolf {
 
     const pemain = await this.pemain(g.id);
     const catatan = pemain.length < MIN_PEMAIN
-      ? `\n\nKurang *${MIN_PEMAIN - pemain.length}* pemain lagi untuk mulai.`
-      : '\n\nSudah cukup pemain — pembuka lobi bisa .ww mulai.';
+      ? T('ww2.g19', { v: MIN_PEMAIN - pemain.length })
+      : T('ww2.g20');
 
     return { ok: true, pesan: '✅ *' + nama + '* ikut bergabung.\n\n' + this.daftarNama(pemain) + catatan };
   }
 
   async keluar(groupJid, sender) {
     const g = await this.game(groupJid);
-    if (!g) return { ok: false, pesan: 'Tidak ada game aktif.' };
-    if (g.status !== 'lobby') return { ok: false, pesan: '⛔ Game sudah jalan.' };
+    if (!g) return { ok: false, pesan: T('ww2.g21') };
+    if (g.status !== 'lobby') return { ok: false, pesan: T('ww2.g22') };
     const ada = await this.ww.pemain.satu(g.id, sender);
-    if (!ada) return { ok: false, pesan: 'Kamu tidak ada di lobi.' };
+    if (!ada) return { ok: false, pesan: T('ww2.g23') };
 
     await this.ww.pemain.hapus(g.id, sender);
     const sisa = await this.pemain(g.id);
@@ -280,8 +286,8 @@ class Werewolf {
 
   async batal(groupJid, sender, isAdmin) {
     const g = await this.game(groupJid);
-    if (!g) return { ok: false, pesan: 'Tidak ada game aktif.' };
-    if (!isAdmin && g.host_jid !== sender) return { ok: false, pesan: '⛔ Cuma pembuka lobi atau admin grup yang bisa batalin.' };
+    if (!g) return { ok: false, pesan: T('ww2.g21') };
+    if (!isAdmin && g.host_jid !== sender) return { ok: false, pesan: T('ww2.g24') };
 
     await this.ww.aksi.hapusGame(g.id);
     await this.ww.game.tutup(g.id, null);
@@ -291,7 +297,7 @@ class Werewolf {
 
   async status(groupJid) {
     const g = await this.game(groupJid);
-    if (!g) return { ok: false, pesan: 'Tidak ada game aktif. Ketik .ww buka untuk buka lobi.' };
+    if (!g) return { ok: false, pesan: T('ww2.g25') };
 
     const pemain = await this.pemain(g.id);
     const sehat = pemain.filter((p) => p.hidup).length;
@@ -313,13 +319,13 @@ class Werewolf {
   // ── mulai & peran ──────────────────────────────────────────────────────────
   async mulai(groupJid, sender, isAdmin) {
     const g = await this.game(groupJid);
-    if (!g) return { ok: false, pesan: 'Belum ada lobi. Ketik .ww buka untuk buka lobi.' };
-    if (g.status !== 'lobby') return { ok: false, pesan: '⛔ Game sudah jalan.' };
-    if (!isAdmin && g.host_jid !== sender) return { ok: false, pesan: '⛔ Cuma pembuka lobi atau admin grup yang bisa mulai.' };
+    if (!g) return { ok: false, pesan: T('ww2.g15') };
+    if (g.status !== 'lobby') return { ok: false, pesan: T('ww2.g22') };
+    if (!isAdmin && g.host_jid !== sender) return { ok: false, pesan: T('ww2.g26') };
 
     const pemain = await this.pemain(g.id);
     if (pemain.length < MIN_PEMAIN) {
-      return { ok: false, pesan: `⛔ Butuh minimal ${MIN_PEMAIN} pemain. Sekarang ${pemain.length}.` };
+      return { ok: false, pesan: T('ww2.g27', { MIN_PEMAIN: MIN_PEMAIN, v: pemain.length }) };
     }
 
     const peran = acak(bagiPeran(pemain.length));
@@ -340,16 +346,16 @@ class Werewolf {
         `🐺 *WEREWOLF — Peranmu: ${teks.nama}* ${teks.emoji}\n\n` +
         teks.cara +
         (teman.length ? `\n\nTeman serigalamu: *${teman.join(', ')}*` : '') +
-        `\n\nNomormu di grup: *${p.nomor}*. Jangan bocorkan peranmu.`
+        T('ww2.g28', { v: p.nomor })
       );
       if (!terkirim) gagal.push(p.nama);
     }
 
     await this.ww.aksi.hapusGame(g.id);
     await this.kirim(groupJid,
-      '🎲 *Peran sudah dibagikan lewat DM.*\n\n' +
-      'Belum dapat DM? Buka chat pribadi ke bot ini (cek folder *Pesan diminta*).\n' +
-      (gagal.length ? `⚠️ Gagal kirim DM ke: ${gagal.join(', ')}\n` : '') +
+      T('ww2.g29') +
+      T('ww2.g30') +
+      (gagal.length ? T('ww2.g31', { v: gagal.join(', ') }) : '') +
       '\nGame dimulai...'
     );
 
@@ -363,25 +369,25 @@ class Werewolf {
         return {
           nama: PERAN.serigala.nama,
           emoji: PERAN.serigala.emoji,
-          cara: 'Setiap malam kau memilih satu pemain untuk dibunuh.\nBalas: .ww kill <nomor>\nSiang hari kau berpura-pura jadi warga biasa.',
+          cara: T('ww2.g32'),
         };
       case 'peramal':
         return {
           nama: PERAN.peramal.nama,
           emoji: PERAN.peramal.emoji,
-          cara: 'Setiap malam kau bisa melihat peran satu pemain.\nBalas: .ww cek <nomor>\nGunakan hasilnya untuk meyakinkan warga.',
+          cara: T('ww2.g33'),
         };
       case 'dokter':
         return {
           nama: PERAN.dokter.nama,
           emoji: PERAN.dokter.emoji,
-          cara: 'Setiap malam kau melindungi satu pemain dari serigala.\nBalas: .ww obat <nomor>\nBoleh melindungi diri sendiri.',
+          cara: T('ww2.g34'),
         };
       default:
         return {
           nama: PERAN.warga.nama,
           emoji: PERAN.warga.emoji,
-          cara: 'Kau tidak punya aksi malam.\nTugasmu: ikuti diskusi dan pilih dengan benar saat voting siang.',
+          cara: T('ww2.g35'),
         };
     }
   }
@@ -403,8 +409,8 @@ class Werewolf {
     const nomorList = this.labelPemain(hidup).join('\n');
 
     await this.kirim(g.group_jid,
-      `🌙 *Malam ke-${hari}*\n\nSemua pemain tertidur...\n` +
-      'Serigala, peramal, dan dokter: cek DM kalian.\n' +
+      T('ww2.g36', { hari: hari }) +
+      T('ww2.g37') +
       `⏳ ${MS_MALAM / 1000} detik.`
     );
 
@@ -412,9 +418,9 @@ class Werewolf {
       if (p.peran === 'serigala') {
         await this.kirimDm(p, `🐺 *Malam ke-${hari}* — Serigala\n\nPilih korban:\n${nomorList}\n\nBalas: .ww kill <nomor>`);
       } else if (p.peran === 'peramal') {
-        await this.kirimDm(p, `🔮 *Malam ke-${hari}* — Peramal\n\nPilih siapa yang mau dilihat:\n${nomorList}\n\nBalas: .ww cek <nomor>`);
+        await this.kirimDm(p, T('ww2.g38', { hari: hari, nomorList: nomorList }));
       } else if (p.peran === 'dokter') {
-        await this.kirimDm(p, `💉 *Malam ke-${hari}* — Dokter\n\nPilih siapa yang mau dilindungi:\n${nomorList}\n\nBalas: .ww obat <nomor>`);
+        await this.kirimDm(p, T('ww2.g39', { hari: hari, nomorList: nomorList }));
       }
     }
   }
@@ -422,27 +428,27 @@ class Werewolf {
   /** Aksi malam dari DM. `jenis`: kill | cek | obat. */
   async aksiMalam(sender, jenis, nomor) {
     const gameId = await this.gameDariPemain(sender);
-    if (!gameId) return { ok: false, pesan: 'Kamu tidak sedang ikut game Werewolf yang aktif.' };
+    if (!gameId) return { ok: false, pesan: T('ww2.g40') };
 
     const g = await this.ww.game.satu(gameId);
-    if (!g || g.status !== 'malam') return { ok: false, pesan: 'Sekarang bukan fase malam.' };
+    if (!g || g.status !== 'malam') return { ok: false, pesan: T('ww2.g41') };
 
     const aku = await this.cariPemain(g.id, sender);
-    if (!aku || !aku.hidup) return { ok: false, pesan: 'Kamu tidak ikut atau sudah mati.' };
+    if (!aku || !aku.hidup) return { ok: false, pesan: T('ww2.g42') };
 
     const wajib = { kill: 'serigala', cek: 'peramal', obat: 'dokter' }[jenis];
-    if (aku.peran !== wajib) return { ok: false, pesan: 'Aksi itu bukan untuk peranmu.' };
+    if (aku.peran !== wajib) return { ok: false, pesan: T('ww2.g43') };
 
     const pemain = await this.pemain(g.id);
     const target = pemain.find((p) => Number(p.nomor) === Number(nomor));
-    if (!target) return { ok: false, pesan: `Nomor ${nomor} tidak ada di daftar.` };
-    if (!target.hidup) return { ok: false, pesan: `${target.nama} sudah mati.` };
+    if (!target) return { ok: false, pesan: T('ww2.g44', { nomor: nomor }) };
+    if (!target.hidup) return { ok: false, pesan: T('ww2.g45', { v: target.nama }) };
 
     await this.ww.aksi.simpan(g.id, g.hari, 'malam', aku.jid, String(nomor));
 
     if (jenis === 'cek') {
       const peran = PERAN[target.peran] || PERAN.warga;
-      return { ok: true, pesan: `🔮 *${target.nama}* adalah *${peran.nama}* ${peran.emoji}` };
+      return { ok: true, pesan: T('ww2.g46', { v: target.nama, v2: peran.nama, v3: peran.emoji }) };
     }
     return { ok: true, pesan: `✅ Pilihan diterima: *${target.nama}*` };
   }
@@ -499,8 +505,8 @@ class Werewolf {
       `☀️ *Pagi ke-${g.hari}*\n\n` +
       (mati
         ? `💀 *${mati.nama}* ditemukan tewas semalam. Perannya tetap rahasia.`
-        : '😮 Tidak ada korban malam ini!') +
-      `\n\nSisa pemain hidup: *${sisaHidup.length}*`
+        : T('ww2.g47')) +
+      T('ww2.g48', { v: sisaHidup.length })
     );
 
     const menang = this.cekMenang(sisaHidup);
@@ -518,7 +524,7 @@ class Werewolf {
 
   async selesai(g, pemenang) {
     const pemain = await this.pemain(g.id);
-    const judul = pemenang === 'serigala' ? '🐺 *SERIGALA MENANG!*' : '👥 *WARGA MENANG!*';
+    const judul = pemenang === 'serigala' ? T('ww2.g49') : T('ww2.g50');
     const daftar = pemain
       .map((p) => `${PERAN[p.peran]?.emoji || '•'} ${p.nama} — ${PERAN[p.peran]?.nama || p.peran}${p.hidup ? '' : ' ☠️'}`)
       .join('\n');
@@ -537,7 +543,7 @@ class Werewolf {
     await this.kirim(g.group_jid,
       `${judul}\n\n*Pembagian peran:*\n${daftar}\n\n` +
       (barisHadiah ? `${barisHadiah}\n\n` : '') +
-      'Main lagi: .ww buka',
+      T('ww2.g51'),
       barisHadiah ? { mentions: hadiah.map((h) => h.jid) } : undefined
     );
   }
@@ -564,7 +570,7 @@ class Werewolf {
       hasil = false;
     }
     if (hasil === false) {
-      await this.kirim(g.group_jid, '⚠️ Gagal kirim poll voting. Game dihentikan, maaf.');
+      await this.kirim(g.group_jid, T('ww2.g53'));
       return this.selesai(g, 'warga');
     }
 
@@ -576,8 +582,8 @@ class Werewolf {
 
     await this.kirim(g.group_jid,
       `🗳️ *Voting siang ke-${g.hari}*\n\n` +
-      'Pilih siapa yang kalian anggap serigala lewat poll di atas.\n' +
-      `⏳ ${MS_SIANG / 1000} detik. Suara pemain mati / penonton tidak dihitung.`
+      T('ww2.g54') +
+      T('ww2.g55', { v: MS_SIANG / 1000 })
     );
   }
 
@@ -683,7 +689,7 @@ class Werewolf {
       (catatan ? catatan + '\n\n' : '') +
       (dieksekusi
         ? `⚖️ *${dieksekusi.nama}* dieksekusi warga! Perannya: *${PERAN[dieksekusi.peran]?.nama || '?'}* ${PERAN[dieksekusi.peran]?.emoji || ''}`
-        : hasil.seri ? '🤔 Suara seri — tidak ada yang dieksekusi.' : '🤔 Tidak ada suara — tidak ada yang dieksekusi.')
+        : hasil.seri ? T('ww2.g59') : T('ww2.g60'))
     );
 
     const sisaHidup = (await this.pemain(g.id)).filter((p) => p.hidup);
@@ -710,7 +716,7 @@ class Werewolf {
     await this.ww.game.tutup(g.id, null);
     await this.ww.aksi.hapusGame(g.id);
     kunci.bukaDb(g.group_jid, 'Werewolf', this.botId);
-    await this.kirim(g.group_jid, '⏳ *Lobi Werewolf kedaluwarsa* (tidak ada aktivitas). Buka lagi: *.ww buka*');
+    await this.kirim(g.group_jid, T('ww2.g61'));
   }
 
   async prosesTempo() {
@@ -729,6 +735,7 @@ class Werewolf {
 
 module.exports = {
   Werewolf,
+  setBahasa,
   // dipakai tes offline
   _internal: { bagiPeran, pilihTerbanyak, hashOpsi, nomorDariLabel, acak, PERAN, MIN_PEMAIN, MAX_PEMAIN, MS_MALAM, MS_SIANG },
 };

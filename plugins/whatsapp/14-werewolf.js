@@ -22,7 +22,7 @@
 
 const { db } = require('../../engine/store');
 const { daftarOwner } = require('../../engine/owner');
-const { Werewolf } = require('../../engine/werewolf');
+const { Werewolf, setBahasa } = require('../../engine/werewolf');
 const { getClient, activeBots } = require('../../engine/runtime');
 
 const PENGAWAS_MS = 10000;
@@ -115,6 +115,7 @@ module.exports = async function werewolf(ctx) {
   if (!botId) return false;
 
   const ww = mesin(botId);
+  if (typeof setBahasa === 'function') setBahasa(ctx.lang);
   const sub = String(ctx.args?.[0] || '').toLowerCase();
   const sender = ctx.sender;
   const jid = ctx.jid;
