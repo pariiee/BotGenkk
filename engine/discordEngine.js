@@ -12,6 +12,13 @@ const { db } = require('./store');
 const { botIdentities } = require('./runtime');
 const groupDirectory = require('./groupDirectory');
 const { buildUniversalContext } = require('./universalAdapter');
+
+const i18n = require('./i18n');
+
+/** Bahasa teks engine Discord; disegarkan tiap pesan/interaksi. */
+let bahasa = 'id';
+function setBahasa(k) { bahasa = String(k || 'id'); }
+const T = (k, v) => i18n.tr(bahasa)(k, v);
 const { loadPlugins } = require('./whatsappEngine');
 const { bolehBalas, setMode } = require('./modeAkses');
 
@@ -70,9 +77,9 @@ async function executeDiscordVoiceAction({
   botId,
 }) {
   if (!voice) {
-    return ctx.reply('⚠️ Modul voice player Discord belum aktif di server.');
+    return ctx.reply(T('dc.g1'));
   }
-  if (!guild) return ctx.reply('Perintah voice musik hanya berlaku di dalam server Discord.');
+  if (!guild) return ctx.reply(T('dc.g2'));
 
   const { Readable } = require('stream');
   const { ambilAudioLagu } = require('./audioHelper');
@@ -93,7 +100,7 @@ async function executeDiscordVoiceAction({
       const audioStream = await playDl.stream(videoInfo.url);
       streamSource = audioStream.stream;
     } else {
-      throw new Error('Sumber audio tidak dapat diputar.');
+      throw new Error(T('dc.g3'));
     }
     const resource = voice.createAudioResource(streamSource);
     targetSession.player.play(resource);
@@ -101,15 +108,15 @@ async function executeDiscordVoiceAction({
 
   if (action === 'play') {
     if (!memberVoice) {
-      return ctx.reply('⚠️ Kamu harus bergabung ke dalam **Voice Channel** (seperti Lounge) terlebih dahulu agar bot bisa masuk & on mic memutar lagu!');
+      return ctx.reply(T('dc.g4'));
     }
     const q = query?.trim();
-    if (!q) return ctx.reply('Masukkan judul lagu atau URL YouTube yang ingin diputar.');
+    if (!q) return ctx.reply(T('dc.g5'));
 
     try {
       const audioResult = await ambilAudioLagu(q);
       if (!audioResult.ok || (!audioResult.buf && !audioResult.filePath)) {
-        return ctx.reply(`❌ Lagu tidak ditemukan atau gagal diunduh: ${audioResult.alasan || q}`);
+        return ctx.reply(T('dc.g6', { v: audioResult.alasan || q }));
       }
 
       const video = {
@@ -171,7 +178,7 @@ async function executeDiscordVoiceAction({
                   session.textChannel?.send?.({
                     embeds: [{
                       title: '👋 Keluar Otomatis dari Voice Channel',
-                      description: 'Bot keluar otomatis dari kanal suara karena tidak ada lagu yang diputar selama 1 menit.',
+                      description: T('dc.g7'),
                       color: 0x95A5A6,
                     }],
                   }).catch(() => {});
@@ -205,7 +212,7 @@ async function executeDiscordVoiceAction({
 
       return ctx.replyEmbed({
         title: '🎤 Bot Masuk ke Voice & Memutar Musik Live',
-        description: `Bot telah bergabung ke Voice Channel **<#${memberVoice.id}>** dan menyalakan mikrofon untuk memutar:\n\n🎶 **[${video.title}](${video.url})**`,
+        description: T('dc.g8', { v: memberVoice.id, v2: video.title, v3: video.url }),
         color: 0x1DB954,
         thumbnail: video.thumbnails?.[0]?.url ? { url: video.thumbnails[0].url } : undefined,
         fields: [
@@ -213,24 +220,24 @@ async function executeDiscordVoiceAction({
           { name: '⏱️ Durasi', value: video.durationRaw || 'Live', inline: true },
           { name: '👤 Pemohon', value: `<@${user.id}>`, inline: true },
         ],
-        footer: { text: 'Ketik /music stop atau .stop untuk menghentikan musik' },
+        footer: { text: T('dc.g9') },
       });
     } catch (err) {
-      return ctx.reply(`❌ Gagal memutar audio di Voice Channel: ${err.message}`);
+      return ctx.reply(T('dc.g10', { v: err.message }));
     }
   }
 
   if (action === 'skip') {
-    if (!session || !session.song) return ctx.reply('Tidak ada lagu yang sedang diputar untuk di-skip.');
+    if (!session || !session.song) return ctx.reply(T('dc.g11'));
     session.player.stop();
-    return ctx.reply('⏭️ Lagu berhasil dilewati (Skip).');
+    return ctx.reply(T('dc.g12'));
   }
 
   if (action === 'queue') {
     if (!session || (!session.song && session.queue.length === 0)) {
       return ctx.reply('Antrean musik kosong.');
     }
-    let desc = `**Sedang Diputar di Voice:**\n▶️ [${session.song?.title || 'None'}](${session.song?.url || ''}) (\`${session.song?.durationRaw || 'N/A'}\`)\n\n**Playlist Antrean:**\n`;
+    let desc = T('dc.g13', { v: session.song?.title || 'None', v2: session.song?.url || '', v3: session.song?.durationRaw || 'N/A' });
     if (session.queue.length === 0) {
       desc += '_Tidak ada lagu di antrean berikutnya._';
     } else {
@@ -246,7 +253,7 @@ async function executeDiscordVoiceAction({
   }
 
   if (action === 'stop') {
-    if (!session) return ctx.reply('Bot sedang tidak berada di Voice Channel server ini.');
+    if (!session) return ctx.reply(T('dc.g14'));
     clearTimeout(session.idleTimer);
     session.queue = [];
     try {
@@ -258,13 +265,13 @@ async function executeDiscordVoiceAction({
   }
 
   if (action === 'pause') {
-    if (!session) return ctx.reply('Bot sedang tidak memutar musik.');
+    if (!session) return ctx.reply(T('dc.g15'));
     session.player.pause();
     return ctx.reply('⏸️ Musik dijeda sementara.');
   }
 
   if (action === 'resume') {
-    if (!session) return ctx.reply('Bot sedang tidak memutar musik.');
+    if (!session) return ctx.reply(T('dc.g15'));
     session.player.unpause();
     return ctx.reply('▶️ Melanjutkan pemutaran musik.');
   }
@@ -278,7 +285,7 @@ async function renderDiscordMenu(ctx, botData) {
   const p = botData?.prefix || '!';
 
   if (sub === 'all') {
-    let txt = `📋 **SELURUH FITUR ${botData.bot_name} (320+ Perintah)**\n\n`;
+    let txt = T('dc.g16', { v: botData.bot_name });
     for (const k of catKeys) {
       const cmds = (cats[k] || []).map(c => `\`${p}${c}\``).join('  ');
       txt += `〔 **${infoMod.catLabel(k)}** 〕\n${cmds}\n\n`;
@@ -289,10 +296,10 @@ async function renderDiscordMenu(ctx, botData) {
   if (sub && cats[sub]) {
     const cmds = (cats[sub] || []).map(c => `\`${p}${c}\``).join(', ');
     return ctx.replyEmbed({
-      title: `〔 Menu ${infoMod.catLabel(sub)} 〕`,
+      title: T('dc.g17', { v: infoMod.catLabel(sub) }),
       description: cmds,
       color: 0x5865F2,
-      footer: { text: `Ketik ${p}menu all untuk melihat seluruh perintah` },
+      footer: { text: T('dc.g18', { p: p }) },
     });
   }
 
@@ -306,8 +313,8 @@ async function renderDiscordMenu(ctx, botData) {
   ];
 
   return ctx.replyEmbed({
-    title: `⚡ MENU UTAMA ${botData.bot_name} (320+ Fitur Aktif)`,
-    description: `Gunakan prefix **\`${p}\`** atau Slash Command **\`/\`** untuk menjalankan perintah.\nKetik **\`${p}menu all\`** untuk melihat semua 320 perintah lengkap.`,
+    title: T('dc.g19', { v: botData.bot_name }),
+    description: T('dc.g20', { p: p, p2: p }),
     color: 0x5865F2,
     fields,
     footer: { text: botData.footer_text || 'Powered by BotGenk' },
@@ -340,6 +347,7 @@ async function handleDiscordMessage(client, message, botData, botId) {
     rawMsg: message,
     botData,
   });
+  try { setBahasa(ctx.lang); } catch (_) { /* opsional */ }
 
   try {
     const isCmd = ctx.isCmd;
@@ -412,13 +420,13 @@ async function handleDiscordMessage(client, message, botData, botId) {
 
 // Built-in list of native Discord Slash Commands (termasuk hierarki Subcommands)
 const DISCORD_SLASH_COMMANDS = [
-  { name: 'help', desc: 'Tampilkan menu dan panduan command bot' },
+  { name: 'help', desc: T('dc.g21') },
   { name: 'ping', desc: 'Cek kecepatan respon bot' },
   { name: 'uptime', desc: 'Lihat durasi aktif bot' },
-  { name: 'menu', desc: 'Daftar semua menu dan kategori command' },
+  { name: 'menu', desc: T('dc.g22') },
   { name: 'ai', desc: 'Tanya jawab kecerdasan buatan (AI)' },
-  { name: 'tiktok', desc: 'Download video/audio TikTok tanpa watermark' },
-  { name: 'youtube', desc: 'Download video atau lagu dari YouTube' },
+  { name: 'tiktok', desc: T('dc.g23') },
+  { name: 'youtube', desc: T('dc.g24') },
   { name: 'play', desc: 'Cari dan putar lagu audio' },
   { name: 'tourl', desc: 'Upload file media menjadi URL publik' },
   { name: 'sticker', desc: 'Buat stiker dari gambar' },
@@ -444,8 +452,8 @@ const DISCORD_SLASH_COMMANDS = [
       },
       {
         name: 'setautorole',
-        desc: 'Atur role default yang otomatis diberikan ke anggota baru',
-        options: [{ name: 'role', desc: 'Nama role (misal Member) atau ID Role', type: 3, required: true }],
+        desc: T('dc.g25'),
+        options: [{ name: 'role', desc: T('dc.g26'), type: 3, required: true }],
       },
     ],
   },
@@ -453,22 +461,22 @@ const DISCORD_SLASH_COMMANDS = [
     name: 'server',
     desc: 'Informasi dan utilitas server Discord',
     subcommands: [
-      { name: 'info', desc: 'Lihat jumlah member, owner, dan statistik server' },
-      { name: 'roles', desc: 'Lihat daftar role yang ada di server' },
-      { name: 'verify_panel', desc: 'Kirim panel tombol verifikasi role anggota di channel ini' },
+      { name: 'info', desc: T('dc.g27') },
+      { name: 'roles', desc: T('dc.g28') },
+      { name: 'verify_panel', desc: T('dc.g29') },
       {
         name: 'purge',
-        desc: 'Hapus pesan spam massal di channel ini (1-100 pesan)',
-        options: [{ name: 'count', desc: 'Jumlah pesan yang dihapus (1-100)', type: 4, required: true }],
+        desc: T('dc.g30'),
+        options: [{ name: 'count', desc: T('dc.g31'), type: 4, required: true }],
       },
       {
         name: 'announce',
-        desc: 'Kirim pengumuman resmi dengan format embed di channel ini',
+        desc: T('dc.g32'),
         options: [{ name: 'pesan', desc: 'Isi pengumuman', type: 3, required: true }],
       },
       {
         name: 'broadcast',
-        desc: 'Kirim siaran pengumuman ke seluruh server Discord tempat bot berada',
+        desc: T('dc.g33'),
         options: [{ name: 'pesan', desc: 'Teks broadcast', type: 3, required: true }],
       },
     ],
@@ -479,14 +487,14 @@ const DISCORD_SLASH_COMMANDS = [
     subcommands: [
       {
         name: 'play',
-        desc: 'Putar lagu atau tambahkan ke antrean playlist',
-        options: [{ name: 'query', desc: 'Judul lagu atau link YouTube', type: 3, required: true }],
+        desc: T('dc.g34'),
+        options: [{ name: 'query', desc: T('dc.g35'), type: 3, required: true }],
       },
       { name: 'skip', desc: 'Lewati lagu saat ini dan putar antrean berikutnya' },
       { name: 'queue', desc: 'Lihat daftar antrean lagu saat ini' },
       { name: 'stop', desc: 'Hentikan musik, bersihkan antrean, dan keluar dari voice channel' },
       { name: 'pause', desc: 'Jeda sementara pemutaran lagu saat ini' },
-      { name: 'resume', desc: 'Lanjutkan kembali lagu yang sedang dijeda' },
+      { name: 'resume', desc: T('dc.g36') },
     ],
   },
 ];
@@ -516,7 +524,7 @@ async function registerSlashCommands(client) {
       description: c.desc.slice(0, 100),
       options: [{
         name: 'query',
-        description: 'Teks, link, atau parameter pencarian',
+        description: T('dc.g37'),
         type: 3, // ApplicationCommandOptionType.String
         required: false,
       }],
@@ -531,7 +539,7 @@ async function handleDiscordInteraction(client, interaction, botData, botId) {
   // ── Mode Akses (Public/Self)
   if (!bolehBalas(botData, { id: interaction.user.id })) {
     return interaction.reply({
-      content: '🔒 Bot ini sedang mode Self — cuma owner dan developer yang bisa pakai.',
+      content: T('dc.g38'),
       ephemeral: true,
     }).catch(() => {});
   }
@@ -563,6 +571,7 @@ async function handleDiscordInteraction(client, interaction, botData, botId) {
     rawMsg: interaction,
     botData,
   });
+  try { setBahasa(ctx.lang); } catch (_) { /* opsional */ }
 
   // Built-in commands & Subcommands
   if (interaction.commandName === 'config') {
@@ -585,7 +594,7 @@ async function handleDiscordInteraction(client, interaction, botData, botId) {
       if (newP) {
         botData.prefix = newP;
         await db.bot.setPrefix(botId, newP).catch(() => {});
-        return ctx.reply(`✅ Prefix berhasil diubah menjadi: \`${newP}\``);
+        return ctx.reply(T('dc.g39', { newP: newP }));
       }
     }
     if (subCmd === 'setautorole') {
@@ -593,14 +602,14 @@ async function handleDiscordInteraction(client, interaction, botData, botId) {
       if (r) {
         botData.discord_autorole = r;
         await db.bot.setMainGroups(botId, r).catch(() => {});
-        return ctx.reply(`✅ Auto-Role default untuk anggota baru diatur ke: **${r}**`);
+        return ctx.reply(T('dc.g40', { r: r }));
       }
     }
   }
 
   if (interaction.commandName === 'server') {
     const guild = interaction.guild;
-    if (!guild) return ctx.reply('Perintah ini hanya bisa dijalankan di dalam server/guild Discord.');
+    if (!guild) return ctx.reply(T('dc.g41'));
 
     if (subCmd === 'info') {
       return ctx.replyEmbed({
@@ -609,9 +618,9 @@ async function handleDiscordInteraction(client, interaction, botData, botId) {
         thumbnail: guild.iconURL({ dynamic: true }) ? { url: guild.iconURL({ dynamic: true }) } : undefined,
         fields: [
           { name: 'Server ID', value: `\`${guild.id}\``, inline: true },
-          { name: 'Owner ID', value: `<@${guild.ownerId}>`, inline: true },
+          { name: T('dc.g42'), value: `<@${guild.ownerId}>`, inline: true },
           { name: 'Total Member', value: `${guild.memberCount || 'N/A'} user`, inline: true },
-          { name: 'Dibuat Pada', value: guild.createdAt ? guild.createdAt.toLocaleDateString('id-ID') : 'N/A', inline: false },
+          { name: T('dc.g43'), value: guild.createdAt ? guild.createdAt.toLocaleDateString('id-ID') : 'N/A', inline: false },
         ],
       });
     }
@@ -619,18 +628,18 @@ async function handleDiscordInteraction(client, interaction, botData, botId) {
       const rolesList = guild.roles.cache.map((r) => r.name).filter((n) => n !== '@everyone').slice(0, 25).join(', ');
       return ctx.replyEmbed({
         title: `🎭 Roles di ${guild.name}`,
-        description: rolesList || 'Tidak ada role kustom.',
+        description: rolesList || T('dc.g44'),
         color: 0x5865F2,
       });
     }
     if (subCmd === 'verify_panel') {
       const channel = interaction.channel;
       const targetRole = botData.discord_autorole || botData.main_groups || 'Member';
-      if (!channel) return ctx.reply('Channel tidak valid.');
+      if (!channel) return ctx.reply(T('dc.g45'));
       await channel.send({
         embeds: [{
           title: '🛡️ Verifikasi Anggota Server',
-          description: `Selamat datang di **${guild.name}**!\n\nUntuk membuka akses seluruh channel dan mendapatkan role **${targetRole}**, silakan klik tombol verifikasi di bawah ini.`,
+          description: T('dc.g46', { v: guild.name, targetRole: targetRole }),
           color: 0x5865F2,
           footer: { text: botData.footer_text || 'Powered by BotGenk' },
         }],
@@ -645,22 +654,22 @@ async function handleDiscordInteraction(client, interaction, botData, botId) {
           }],
         }],
       }).catch((e) => {
-        return ctx.reply(`Gagal mengirim panel: ${e.message}`);
+        return ctx.reply(T('dc.g47', { v: e.message }));
       });
-      return ctx.reply('✅ Panel verifikasi anggota berhasil dikirim ke channel ini.');
+      return ctx.reply(T('dc.g48'));
     }
     if (subCmd === 'purge') {
       const channel = interaction.channel;
       const count = Math.min(100, Math.max(1, interaction.options.getInteger('count') || 10));
-      if (!channel?.bulkDelete) return ctx.reply('Tidak bisa menghapus pesan di channel ini.');
+      if (!channel?.bulkDelete) return ctx.reply(T('dc.g49'));
       const deleted = await channel.bulkDelete(count, true).catch((e) => {
-        return ctx.reply(`Gagal menghapus pesan: ${e.message}`);
+        return ctx.reply(T('dc.g50', { v: e.message }));
       });
-      return ctx.reply(`🧹 Berhasil membersihkan **${deleted?.size || count}** pesan terakhir.`);
+      return ctx.reply(T('dc.g51', { v: deleted?.size || count }));
     }
     if (subCmd === 'announce') {
       const pesan = interaction.options.getString('pesan');
-      if (!pesan) return ctx.reply('Teks pengumuman tidak boleh kosong.');
+      if (!pesan) return ctx.reply(T('dc.g52'));
       await interaction.channel.send({
         embeds: [{
           title: '📢 PENGUMUMAN RESMI',
@@ -670,15 +679,15 @@ async function handleDiscordInteraction(client, interaction, botData, botId) {
           timestamp: new Date().toISOString(),
         }],
       }).catch((e) => {
-        return ctx.reply(`Gagal mengirim pengumuman: ${e.message}`);
+        return ctx.reply(T('dc.g53', { v: e.message }));
       });
-      return ctx.reply('✅ Pengumuman berhasil disiarkan.');
+      return ctx.reply(T('dc.g54'));
     }
     if (subCmd === 'broadcast') {
       const isOwner = nomorOwnerId(botData, interaction.user.id) || interaction.member?.permissions?.has('Administrator');
-      if (!isOwner) return ctx.reply('Perintah broadcast hanya bisa dijalankan oleh Admin atau Owner bot.');
+      if (!isOwner) return ctx.reply(T('dc.g55'));
       const pesan = interaction.options.getString('pesan');
-      if (!pesan) return ctx.reply('Isi pesan broadcast tidak boleh kosong.');
+      if (!pesan) return ctx.reply(T('dc.g56'));
 
       let totalSent = 0;
       for (const g of client.guilds.cache.values()) {
@@ -695,7 +704,7 @@ async function handleDiscordInteraction(client, interaction, botData, botId) {
           totalSent++;
         }
       }
-      return ctx.reply(`✅ Broadcast berhasil dikirim ke **${totalSent}** server Discord.`);
+      return ctx.reply(T('dc.g57', { totalSent: totalSent }));
     }
   }
 
@@ -738,7 +747,7 @@ async function handleDiscordInteraction(client, interaction, botData, botId) {
       console.warn(`[DiscordSlash] ${ctx.command}:`, e.message);
     }
   }
-  await ctx.reply(`Perintah /${ctx.command} berhasil dijalankan.`);
+  await ctx.reply(T('dc.g58', { v: ctx.command }));
 }
 
 async function startDiscordBot(botData) {
@@ -817,7 +826,7 @@ async function startDiscordBot(botData) {
         await welcomeChannel.send({
           embeds: [{
             title: `👋 Selamat Datang di ${member.guild.name}!`,
-            description: `Halo <@${member.id}>, selamat bergabung di server!\nKamu adalah member ke-**${member.guild.memberCount}**. Ketik \`/help\` untuk panduan bot.`,
+            description: T('dc.g61', { v: member.id, v2: member.guild.memberCount }),
             color: 0x5865F2,
             thumbnail: member.user.displayAvatarURL ? { url: member.user.displayAvatarURL({ dynamic: true }) } : undefined,
             footer: { text: botData.footer_text || 'Powered by BotGenk' },
@@ -839,7 +848,7 @@ async function startDiscordBot(botData) {
       if (channel && channel.permissionsFor(member.guild.members.me)?.has('SendMessages')) {
         await channel.send({
           embeds: [{
-            description: `👋 **${member.user.tag}** telah meninggalkan server. Total member sekarang: **${member.guild.memberCount}**.`,
+            description: T('dc.g62', { v: member.user.tag, v2: member.guild.memberCount }),
             color: 0xED4245,
           }],
         }).catch(() => {});
@@ -856,7 +865,7 @@ async function startDiscordBot(botData) {
       if (!isOwnerOrAdmin) {
         await message.delete().catch(() => {});
         return message.channel.send({
-          content: `⚠️ <@${message.author.id}>, dilarang mengirim tautan atau link asing di server ini!`,
+          content: T('dc.g63', { v: message.author.id }),
         }).then(m => setTimeout(() => m.delete().catch(() => {}), 4000)).catch(() => {});
       }
     }
@@ -876,13 +885,13 @@ async function startDiscordBot(botData) {
         );
         if (!role) {
           return interaction.reply({
-            content: `⚠️ Role verifikasi **"${targetRole}"** belum tersedia di server ini. Hubungi admin.`,
+            content: T('dc.g64', { targetRole: targetRole }),
             ephemeral: true,
           });
         }
         if (member.roles.cache.has(role.id)) {
           return interaction.reply({
-            content: `ℹ️ Kamu sudah terverifikasi dengan role **${role.name}**.`,
+            content: T('dc.g65', { v: role.name }),
             ephemeral: true,
           });
         }
@@ -894,7 +903,7 @@ async function startDiscordBot(botData) {
         });
       } catch (err) {
         return interaction.reply({
-          content: `❌ Gagal membagikan role: ${err.message}. Pastikan posisi role bot di atas role target.`,
+          content: T('dc.g66', { v: err.message }),
           ephemeral: true,
         }).catch(() => {});
       }
