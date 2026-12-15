@@ -15,6 +15,7 @@
 
 const store = new Map();
 const dbLock = new Map();
+const UMUR_KUNCI = 3 * 60 * 60 * 1000;   // kunci ber-DB mati sendiri setelah 3 jam
 
 module.exports = {
   has:    (jid) => store.has(jid) || dbLock.has(jid),
@@ -22,13 +23,22 @@ module.exports = {
   set:    (jid, data) => store.set(jid, data),
   delete: (jid) => store.delete(jid),
   // Cek apakah ada game aktif, return nama game atau null
-  activeGame: (jid) => (store.has(jid) ? store.get(jid).game : null) || (dbLock.get(jid)?.game ?? null),
+  activeGame: (jid) => {
+    if (store.has(jid)) return store.get(jid).game;
+    const isi = dbLock.get(jid);
+    if (!isi) return null;
+    if (Date.now() - (isi.ts || 0) > UMUR_KUNCI) {
+      dbLock.delete(jid);            // kunci nyangkut — lepas sendiri
+      return null;
+    }
+    return isi.game;
+  },
 
   /** Pasang kunci game ber-DB (Undercover / Werewolf). */
   kunciDb(jid, game, botId) {
     const isi = dbLock.get(jid);
     if (isi && isi.botId !== botId) return;   // grup sudah dikunci bot lain
-    dbLock.set(jid, { game, botId });
+    dbLock.set(jid, { game, botId, ts: Date.now() });
   },
 
   /** Lepas kunci game ber-DB. Tanpa `game`/`botId` = lepas apa pun. */

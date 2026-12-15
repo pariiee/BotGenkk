@@ -526,7 +526,10 @@ class Uno {
 
   async batal(group, sender, bolehHentikan = false) {
     const g = this.game(group);
-    if (!g) return { pesan: T('uno.g56') };
+    if (!g) {
+      kunci.bukaDb(group, 'uno', this.botId);   // sisa kunci tanpa game — lepas
+      return { pesan: T('uno.g56') };
+    }
     if (!bolehHentikan && digit(sender) !== digit(g.host.pn)) {
       return { pesan: T('uno.g57') };
     }

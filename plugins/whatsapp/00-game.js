@@ -374,6 +374,17 @@ function parsePilgan(pilihan, jawaban) {
   return { jawabanHuruf, pilihanTeks };
 }
 
+// Perintah untuk menghentikan game yang sedang aktif di grup
+function cmdBatal(game) {
+  switch (String(game || '')) {
+    case 'uno': return '.uno batal';
+    case 'Undercover': return '.uc stop';
+    case 'Werewolf': return '.ww batal';
+    case 'poker': return '.poker batal';
+    default: return '.nyerah';
+  }
+}
+
 // ─── Main handler ─────────────────────────────────────────────────────────────
 module.exports = async function gameHandler(ctx) {
   const T = typeof ctx.t === 'function' ? ctx.t : (k, v) => k;
@@ -857,7 +868,7 @@ module.exports = async function gameHandler(ctx) {
         await reply(
           T('game.g46', { activeGame: activeGame }) +
           (sharedStore.dbBacked(jid)
-            ? T('game.g47', { v: activeGame === 'Undercover' ? '.uc stop' : '.ww batal' })
+            ? T('game.g47', { v: cmdBatal(activeGame) })
             : T('game.g48', { p: p }))
         );
         return true;
@@ -1064,7 +1075,7 @@ module.exports = async function gameHandler(ctx) {
         await reply(
           T('game.g46', { activeGame: activeGame }) +
           (sharedStore.dbBacked(jid)
-            ? T('game.g47', { v: activeGame === 'Undercover' ? '.uc stop' : '.ww batal' })
+            ? T('game.g47', { v: cmdBatal(activeGame) })
             : T('game.g48', { p: p }))
         );
         return true;
@@ -1135,7 +1146,7 @@ module.exports = async function gameHandler(ctx) {
         await reply(
           T('game.g46', { activeGame: activeGame }) +
           (sharedStore.dbBacked(jid)
-            ? T('game.g47', { v: activeGame === 'Undercover' ? '.uc stop' : '.ww batal' })
+            ? T('game.g47', { v: cmdBatal(activeGame) })
             : T('game.g48', { p: p }))
         );
         return true;
@@ -1215,7 +1226,7 @@ module.exports = async function gameHandler(ctx) {
         await reply(
           T('game.g46', { activeGame: activeGame }) +
           (sharedStore.dbBacked(jid)
-            ? T('game.g47', { v: activeGame === 'Undercover' ? '.uc stop' : '.ww batal' })
+            ? T('game.g47', { v: cmdBatal(activeGame) })
             : T('game.g48', { p: p }))
         );
         return true;
@@ -1286,7 +1297,7 @@ module.exports = async function gameHandler(ctx) {
         await reply(
           T('game.g46', { activeGame: activeGame }) +
           (sharedStore.dbBacked(jid)
-            ? T('game.g47', { v: activeGame === 'Undercover' ? '.uc stop' : '.ww batal' })
+            ? T('game.g47', { v: cmdBatal(activeGame) })
             : T('game.g48', { p: p }))
         );
         return true;
@@ -1356,7 +1367,7 @@ module.exports = async function gameHandler(ctx) {
         await reply(
           T('game.g46', { activeGame: activeGame }) +
           (sharedStore.dbBacked(jid)
-            ? T('game.g47', { v: activeGame === 'Undercover' ? '.uc stop' : '.ww batal' })
+            ? T('game.g47', { v: cmdBatal(activeGame) })
             : T('game.g48', { p: p }))
         );
         return true;
@@ -1424,7 +1435,7 @@ module.exports = async function gameHandler(ctx) {
         await reply(
           T('game.g46', { activeGame: activeGame }) +
           (sharedStore.dbBacked(jid)
-            ? T('game.g47', { v: activeGame === 'Undercover' ? '.uc stop' : '.ww batal' })
+            ? T('game.g47', { v: cmdBatal(activeGame) })
             : T('game.g48', { p: p }))
         );
         return true;
@@ -1482,7 +1493,7 @@ module.exports = async function gameHandler(ctx) {
         await reply(
           T('game.g46', { activeGame: activeGame }) +
           (sharedStore.dbBacked(jid)
-            ? T('game.g47', { v: activeGame === 'Undercover' ? '.uc stop' : '.ww batal' })
+            ? T('game.g47', { v: cmdBatal(activeGame) })
             : T('game.g48', { p: p }))
         );
         return true;
@@ -1545,7 +1556,7 @@ module.exports = async function gameHandler(ctx) {
         await reply(
           T('game.g46', { activeGame: activeGame }) +
           (sharedStore.dbBacked(jid)
-            ? T('game.g47', { v: activeGame === 'Undercover' ? '.uc stop' : '.ww batal' })
+            ? T('game.g47', { v: cmdBatal(activeGame) })
             : T('game.g48', { p: p }))
         );
         return true;
@@ -1608,7 +1619,7 @@ module.exports = async function gameHandler(ctx) {
         await reply(
           T('game.g46', { activeGame: activeGame }) +
           (sharedStore.dbBacked(jid)
-            ? T('game.g47', { v: activeGame === 'Undercover' ? '.uc stop' : '.ww batal' })
+            ? T('game.g47', { v: cmdBatal(activeGame) })
             : T('game.g48', { p: p }))
         );
         return true;
@@ -1682,7 +1693,7 @@ module.exports = async function gameHandler(ctx) {
         await reply(
           T('game.g46', { activeGame: activeGame }) +
           (sharedStore.dbBacked(jid)
-            ? T('game.g47', { v: activeGame === 'Undercover' ? '.uc stop' : '.ww batal' })
+            ? T('game.g47', { v: cmdBatal(activeGame) })
             : T('game.g48', { p: p }))
         );
         return true;
@@ -1741,7 +1752,7 @@ module.exports = async function gameHandler(ctx) {
         await reply(
           T('game.g46', { activeGame: activeGame }) +
           (sharedStore.dbBacked(jid)
-            ? T('game.g47', { v: activeGame === 'Undercover' ? '.uc stop' : '.ww batal' })
+            ? T('game.g47', { v: cmdBatal(activeGame) })
             : T('game.g48', { p: p }))
         );
         return true;
@@ -1821,7 +1832,7 @@ module.exports = async function gameHandler(ctx) {
         await reply(
           T('game.g46', { activeGame: activeGame }) +
           (sharedStore.dbBacked(jid)
-            ? T('game.g47', { v: activeGame === 'Undercover' ? '.uc stop' : '.ww batal' })
+            ? T('game.g47', { v: cmdBatal(activeGame) })
             : T('game.g48', { p: p }))
         );
         return true;
@@ -1925,7 +1936,7 @@ module.exports = async function gameHandler(ctx) {
         await reply(
           T('game.g46', { activeGame: activeGame }) +
           (sharedStore.dbBacked(jid)
-            ? T('game.g47', { v: activeGame === 'Undercover' ? '.uc stop' : '.ww batal' })
+            ? T('game.g47', { v: cmdBatal(activeGame) })
             : T('game.g48', { p: p }))
         );
         return true;
@@ -2029,7 +2040,7 @@ module.exports = async function gameHandler(ctx) {
         await reply(
           T('game.g46', { activeGame: activeGame }) +
           (sharedStore.dbBacked(jid)
-            ? T('game.g47', { v: activeGame === 'Undercover' ? '.uc stop' : '.ww batal' })
+            ? T('game.g47', { v: cmdBatal(activeGame) })
             : T('game.g48', { p: p }))
         );
         return true;
