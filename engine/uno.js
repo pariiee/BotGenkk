@@ -530,13 +530,18 @@ class Uno {
       kunci.bukaDb(group, 'uno', this.botId);   // sisa kunci tanpa game — lepas
       return { pesan: T('uno.g56') };
     }
-    if (!bolehHentikan && digit(sender) !== digit(g.host.pn)) {
+    const boleh = bolehHentikan || digit(sender) === digit(g.host.pn) || g.fase === 'lobi';
+    if (!boleh) {
       return { pesan: T('uno.g57') };
     }
+    const siapa = this.bersihNama(g.pemain.find((p) => digit(p.pn) === digit(sender))?.nama || 'host');
+    const dariLobi = g.fase === 'lobi';
     g.fase = 'selesai';
     kunci.bukaDb(group, 'uno', this.botId);
     this.games.delete(g.group);
-    return { pesan: `🛑 Game UNO dihentikan oleh ${this.bersihNama(g.pemain.find((p) => digit(p.pn) === digit(sender))?.nama || 'host')}.` };
+    return { pesan: dariLobi
+      ? `🛑 Lobi UNO dibatalkan oleh *${siapa}*. Silakan buka game lain.`
+      : `🛑 Game UNO dihentikan oleh *${siapa}*.` };
   }
 
   kartuSaya(group, sender) {
