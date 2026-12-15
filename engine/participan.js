@@ -64,16 +64,26 @@ async function tangani({ botId, client, event, logBot }) {
       const mention = nomorDari(participantJid);
       const tag = String(participantJid).includes('@') ? String(participantJid) : `${participantJid}@s.whatsapp.net`;
 
+      // Satu peserta gagal (mis. 403 karena bot sudah bukan anggota grup)
+      // jangan sampai membatalkan sambutan untuk peserta lain di event yang sama.
       if (action === 'add' && nyala(settings.welcome_on)) {
         const teks = isiTeks(teksWelcome, participantJid);
-        await client.message.send(jid, teks, { mentions: [tag] });
-        if (logBot) await logBot(botId, 'info', `Welcome: ${mention} masuk ${groupName}`);
+        try {
+          await client.message.send(jid, teks, { mentions: [tag] });
+          if (logBot) await logBot(botId, 'info', `Welcome: ${mention} masuk ${groupName}`);
+        } catch (e) {
+          console.error(`[Bot ${botId}] welcome gagal di ${jid} untuk ${mention}: ${e.message}`);
+        }
       }
 
       if (action === 'remove' && nyala(settings.bye_on)) {
         const teks = isiTeks(teksBye, participantJid);
-        await client.message.send(jid, teks, { mentions: [tag] });
-        if (logBot) await logBot(botId, 'info', `Bye: ${mention} keluar ${groupName}`);
+        try {
+          await client.message.send(jid, teks, { mentions: [tag] });
+          if (logBot) await logBot(botId, 'info', `Bye: ${mention} keluar ${groupName}`);
+        } catch (e) {
+          console.error(`[Bot ${botId}] bye gagal di ${jid} untuk ${mention}: ${e.message}`);
+        }
       }
     }
   } catch (e) {

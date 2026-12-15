@@ -93,6 +93,14 @@ async function kirimLewatBot(botId, nomor, teks) {
     // Ini yang bikin notif pembayaran tidak pernah sampai padahal log bilang
     // "terkirim": `send()` resolve dengan WAMessage-like SEBELUM stanza-nya
     // benar-benar dikirim, jadi sukses palsu.
+    // Bot dengan status qr_pending / sesi mati tetap ada di activeBots, tapi
+    // zapo menolak kirim karena meJid belum terdaftar. Gagal cepat di sini
+    // supaya tidak jadi error berulang tiap kali ada notif.
+    if (!client?.me?.id) {
+      console.warn(`[Notif] bot ${botId} belum login ke WhatsApp — lewati`);
+      return false;
+    }
+
     await client.message.send(nomor + '@s.whatsapp.net', { type: 'text', text: teks });
     console.log(`[Notif] terkirim lewat bot ${botId} ke ${nomor}`);
     return true;

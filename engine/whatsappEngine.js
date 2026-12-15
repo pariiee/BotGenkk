@@ -777,6 +777,14 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
 
     const jid = event.chatJid || key?.remoteJid || '';
 
+    // Socket ini sudah digantikan instansi yang lebih baru (reconnect / restart).
+    // Kalau pesannya tetap diproses, semua balasan plugin gagal dengan
+    // "sendMessage requires registered meJid" — user tidak dapat apa-apa,
+    // yang muncul cuma error di log. Buang pesannya, biar instansi aktif
+    // yang menangani pesan berikutnya.
+    const klienAktif = activeBots.get(botId);
+    if (klienAktif && klienAktif !== client) return;
+
     // Label yang lebih bersih untuk log
     const typeLabel = {
       conversation:          'teks',
