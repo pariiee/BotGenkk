@@ -1191,6 +1191,8 @@ html body.page-dashboard .cx-drop-item {
   transition: background .15s ease !important;
 }
 html body.page-dashboard .cx-drop-item:hover { background: #F1EFFF !important; }
+html body.page-dashboard .cx-drop-item.active,
+html body.page-dashboard .cx-drop-item.active:hover { background: var(--dark) !important; color: var(--darkink) !important; }
 
 /* Panel konten menimpa bar (efek referensi) */
 html body.page-dashboard header.cx-navbar + .content,
