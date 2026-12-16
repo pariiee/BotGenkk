@@ -806,9 +806,23 @@ async function adminSetPlans(req, res) {
     if (bersih.some((p) => !p.id || !p.name))
       return sendError(res, 400, 'Setiap paket butuh id dan nama');
 
+    // ID dobel bikin `getPlan()` selalu memilih yang pertama: order & masa aktif
+    // user jadi menunjuk paket yang salah. Tolak sebelum disimpan.
+    const idDobel = bersih.map((p) => p.id).filter((id, i, a) => a.indexOf(id) !== i);
+    if (idDobel.length) return sendError(res, 400, 'ID paket dobel: ' + [...new Set(idDobel)].join(', '));
+
     const lama = pricingStore.plans();
     // Paket 'user' (gratis) tidak boleh dihapus — dia titik jatuh semua akun.
     if (!bersih.some((p) => p.id === 'user')) bersih.unshift(lama.find((p) => p.id === 'user'));
+
+    // Paket yang dihapus tapi masih dipakai user akan kehilangan slot/kuota
+    // (getPlan() jatuh ke paket pertama). Tahan sampai user dipindah dulu.
+    const hilang = lama.map((p) => p.id).filter((id) => !bersih.some((p) => p.id === id));
+    for (const id of hilang) {
+      const [ada] = await pool.execute('SELECT COUNT(*) AS n FROM users WHERE plan = ?', [id]);
+      const n = Number(ada[0]?.n || 0);
+      if (n > 0) return sendError(res, 400, 'Paket "' + id + '" masih dipakai ' + n + ' user. Pindahkan dulu paketnya.');
+    }
 
     await pricingStore.set('plans', bersih);
     return res.json({ ok: true, plans: bersih });
