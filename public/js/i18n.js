@@ -20,6 +20,7 @@
 
   var KUNCI_SIMPAN = 'yb-lang';
   var KUNCI_KAMUS = 'yb-dict-';
+  var VERSI_KAMUS = 8;   // naikkan setiap kamus berubah agar cache localStorage ikut segar
   var DUKUNG = ['id', 'en'];
   var BAWAAN = 'id';
 
@@ -66,6 +67,103 @@
 
     document.documentElement.setAttribute('lang', bahasa === 'en' ? 'en' : 'id');
     document.documentElement.setAttribute('data-lang', bahasa);
+    siapPola();
+    if (document.body) terjemahIsi(akar);
+  }
+
+  /* ── Mode otomatis: isi halaman diterjemahkan lewat kunci "src.<teks>" ──
+     Halaman panel punya ratusan potongan teks; menandai satu per satu tidak
+     praktis. Cukup daftarkan pasangan "teks Indonesia" → "teks Inggris" di
+     kamus dengan prefiks src., termasuk teks yang dirender JS. */
+  var LEWATI = { SCRIPT: 1, STYLE: 1, SVG: 1, CODE: 1, PRE: 1, TEXTAREA: 1, NOSCRIPT: 1, IFRAME: 1, CANVAS: 1 };
+  var ATTR_ISI = ['placeholder', 'title', 'aria-label', 'alt'];
+  var asliAttr = new WeakMap();
+  function adaKunci(k) { return Object.prototype.hasOwnProperty.call(kamus, k); }
+  /* Kunci yang memuat {n}/{a}/{b} diperlakukan sebagai pola, dipakai untuk teks
+     yang disusun JS dengan angka (mis. "Sisa 28 hari" → "{n} days left"). */
+  var pola = [];
+  function siapPola() {
+    pola = [];
+    Object.keys(kamus).forEach(function (k) {
+      if (k.indexOf('{') < 0 || k.slice(0, 4) !== 'src.') return;
+      var kunci = k.slice(4), nama = [], re = '';
+      for (var i = 0; i < kunci.length; i++) {
+        var c = kunci.charAt(i);
+        if (c === '{') {
+          var tutup = kunci.indexOf('}', i);
+          nama.push(kunci.slice(i + 1, tutup));
+          re += '(.+?)';
+          i = tutup;
+        } else {
+          re += c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        }
+      }
+      pola.push([new RegExp('^' + re + '$'), kamus[k], nama]);
+    });
+    pola.sort(function (a, b) { return b[0].source.length - a[0].source.length; });
+  }
+  function cariPola(teks) {
+    for (var i = 0; i < pola.length; i++) {
+      var m = teks.match(pola[i][0]);
+      if (!m) continue;
+      var nilai = pola[i][1], nama = pola[i][2];
+      for (var j = 0; j < nama.length; j++) {
+        nilai = nilai.split('{' + nama[j] + '}').join(m[j + 1]);
+      }
+      return nilai;
+    }
+    return null;
+  }
+
+  function terjemahIsi(akar) {
+    var root = akar || document.body;
+    if (!root) return;
+    var it = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+    var n;
+    while ((n = it.nextNode())) {
+      var el = n.parentNode;
+      if (!el || LEWATI[el.nodeName]) continue;
+      if (el.closest && el.closest('[data-i18n], [data-i18n-off]')) continue;
+      var teks = n.nodeValue, rapi = teks.trim();
+      if (rapi.length < 2) continue;
+      if (bahasa === 'id') {
+        if (n.__asli !== undefined && n.nodeValue !== n.__asli) n.nodeValue = n.__asli;
+        continue;
+      }
+      var kunci = 'src.' + rapi, hasil = null;
+      if (adaKunci(kunci)) hasil = kamus[kunci];
+      else if (pola.length) hasil = cariPola(rapi);
+      if (hasil === null) continue;
+      if (n.__asli === undefined) n.__asli = teks;
+      var baru = teks.replace(rapi, hasil);
+      if (baru !== n.nodeValue) n.nodeValue = baru;
+    }
+    var semua = root.querySelectorAll ? root.querySelectorAll('[placeholder], [title], [aria-label], [alt]') : [];
+    Array.prototype.forEach.call(semua, function (el) {
+      var simpan = asliAttr.get(el);
+      if (!simpan) { simpan = {}; asliAttr.set(el, simpan); }
+      ATTR_ISI.forEach(function (a) {
+        if (!el.hasAttribute(a)) return;
+        if (a === 'title' && el.hasAttribute('data-i18n-title')) return;
+        if (a === 'aria-label' && el.hasAttribute('data-i18n-aria')) return;
+        if (a === 'placeholder' && el.hasAttribute('data-i18n-ph')) return;
+        var isi = el.getAttribute(a);
+        if (bahasa === 'id') { if (simpan[a] !== undefined && isi !== simpan[a]) el.setAttribute(a, simpan[a]); return; }
+        var kunci = 'src.' + String(isi).trim();
+        if (!adaKunci(kunci)) return;
+        if (simpan[a] === undefined) simpan[a] = isi;
+        if (isi !== kamus[kunci]) el.setAttribute(a, kamus[kunci]);
+      });
+    });
+  }
+
+  function pantauIsi() {
+    if (!window.MutationObserver || !document.body) return;
+    var jeda = null;
+    new MutationObserver(function () {
+      if (bahasa === 'id' || jeda) return;
+      jeda = setTimeout(function () { jeda = null; terjemahIsi(document.body); }, 200);
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
   }
 
   var janjiMuat = null;
@@ -77,16 +175,17 @@
     if (cache) {
       try {
         var isi = JSON.parse(cache);
-        if (isi && isi.__bahasa === kode) { kamus = isi; terapkan(); }
+        if (isi && isi.__bahasa === kode && Number(isi.__v) === VERSI_KAMUS) { kamus = isi; terapkan(); }
       } catch (e) { /* cache rusak — abaikan, ambil dari server */ }
     }
 
-    janjiMuat = fetch('/api/i18n/' + kode, { headers: { Accept: 'application/json' } })
+    janjiMuat = fetch('/api/i18n/' + kode + '?v=' + VERSI_KAMUS, { cache: 'no-store', headers: { Accept: 'application/json' } })
       .then(function (r) { return r.json(); })
       .then(function (d) {
         if (d && d.entri) {
           kamus = d.entri;
           kamus.__bahasa = kode;
+          kamus.__v = VERSI_KAMUS;
           simpanTulis(KUNCI_KAMUS + kode, JSON.stringify(kamus));
         }
         terapkan();
@@ -123,8 +222,9 @@
   };
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', function () { muat(bahasa); });
+    document.addEventListener('DOMContentLoaded', function () { muat(bahasa); pantauIsi(); });
   } else {
     muat(bahasa);
+    pantauIsi();
   }
 })();
