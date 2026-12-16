@@ -101,15 +101,16 @@ window.showToast = function (msg, tipe) {
 // pemanggil karena cuma dia yang tahu total dari /api/command.
 window.daftarPaket = function (p, fitur) {
   const angka = (n) => Number(n || 0).toLocaleString('id-ID');
+  const T = (k, f, v) => { const x = (window.t ? window.t(k, v) : k); return x === k ? f : x; };
   return {
     baris: [
-      (p.slots || 1) + ' Slot Bot Aktif',
-      angka(p.receive_limit) + ' Kuota Respon',
-      p.owner_max + ' Owner Bot',
-      'Masa aktif ' + p.days + ' hari',
-      'Online 24 Jam',
+      T('home.plan_slots', (p.slots || 1) + ' Slot Bot Aktif', { n: p.slots || 1 }),
+      T('home.plan_quota', angka(p.receive_limit) + ' Kuota Respon', { n: angka(p.receive_limit) }),
+      T('home.plan_owners', p.owner_max + ' Owner Bot', { n: p.owner_max }),
+      T('home.plan_days', 'Masa aktif ' + p.days + ' hari', { n: p.days }),
+      T('home.plan_online', 'Online 24 Jam'),
     ],
-    extra: 'Custom Bot (Nama & Prefix)',
+    extra: T('home.plan_extra', 'Custom Bot (Nama & Prefix)'),
   };
 };
 

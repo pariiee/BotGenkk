@@ -31,10 +31,14 @@
   // Diambil dari /api/plans, bukan ditulis ulang di HTML — kalau admin ubah
   // harga di /admin, landing ikut berubah (nggak ada angka yang bisa basi).
   // Isi kartunya dari `daftarPaket()` (act.js) — sama persis dengan /pricing.
-  fetch('/api/plans').then(r => r.json()).then(d => {
-    if (!d?.ok) return;
-    const rupiah = n => 'Rp' + Number(n || 0).toLocaleString('id-ID');
-    const grid = document.getElementById('price-grid');
+  const T = (k, f, v) => { const x = (window.t ? window.t(k, v) : k); return x === k ? f : x; };
+  const rupiah = n => 'Rp' + Number(n || 0).toLocaleString('id-ID');
+  const grid = document.getElementById('price-grid');
+  let paketData = null, hargaAnimasi = false;
+  function gambarHarga() {
+    const d = paketData;
+    if (!d || !d.ok) return;
+    grid.innerHTML = '';
     d.plans.forEach((p, idx) => {
       const k = daftarPaket(p, d.fitur || 0);
       const isPop = idx === 1 || p.name.toLowerCase().includes('pro') || p.name.toLowerCase().includes('premium');
@@ -44,7 +48,9 @@
         juragan: 'Kapasitas lebih besar untuk bisnis & operasional tim.',
         sultan: 'Performa maksimal tanpa batas untuk komunitas skala besar.'
       };
-      const tagline = taglines[p.id?.toLowerCase()] || taglines[p.name?.toLowerCase()] || taglines.basic;
+      const kunciTagline = taglines[p.id?.toLowerCase()] ? p.id.toLowerCase()
+        : (taglines[p.name?.toLowerCase()] ? p.name.toLowerCase() : 'basic');
+      const tagline = T('home.tagline_' + kunciTagline, taglines[kunciTagline]);
       const el = document.createElement('div');
       el.className = 'price-card' + (isPop ? ' price-card-popular' : '') + ' tier-' + tierKey;
       el.innerHTML =
@@ -56,13 +62,13 @@
           '<div class="pc-tagline">' + tagline + '</div>' +
           '<div class="pc-price-wrap">' +
             '<span class="pc-price-val">' + rupiah(p.price) + '</span>' +
-            '<span class="pc-price-cycle">/ ' + p.days + ' hari</span>' +
+            '<span class="pc-price-cycle">' + T('home.plan_cycle', '/ ' + p.days + ' hari', { n: p.days }) + '</span>' +
           '</div>' +
         '</div>' +
         '<a class="btn pc-cta-btn ' + (isPop ? 'btn-pop' : 'btn-ghost') + '" href="/register">' +
-          'Get Started <svg class="arr-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>' +
+          T('home.plan_cta', 'Get Started') + ' <svg class="arr-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>' +
         '</a>' +
-        '<div class="pc-feat-label">FEATURES &amp; CAPACITY</div>' +
+        '<div class="pc-feat-label">' + T('home.plan_feat_label', 'FEATURES &amp; CAPACITY') + '</div>' +
         '<ul class="pc-feat-list">' +
           k.baris.map(t => '<li><span class="pc-check-disc"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span><span>' + t + '</span></li>').join('') +
         '</ul>' +
@@ -70,33 +76,39 @@
       grid.appendChild(el);
     });
 
-    if (window.gsap && window.ScrollTrigger) {
+    if (!hargaAnimasi && window.gsap && window.ScrollTrigger) {
+      hargaAnimasi = true;
       gsap.from('#price-grid .price-card', {
         scrollTrigger: { trigger: '#harga', start: 'top 82%' },
         y: 50, opacity: 0, stagger: 0.14, duration: 0.85, ease: 'power3.out'
       });
       ScrollTrigger.refresh();
     }
-  }).catch(() => {});
+  }
+  fetch('/api/plans').then(r => r.json()).then(d => { if (!d?.ok) return; paketData = d; gambarHarga(); }).catch(() => {});
 
   // ── Testimoni (3 Card Sempurna: Discord, WhatsApp, Telegram) ────
   const tst = [
-    { n: "Fajar Nugraha", r: "Komunitas Gaming Discord", t: "Fitur music voice player di Discord jernih banget, ga pernah ngadat dan streaming instan. Rekomended buat server rame." },
-    { n: "Siti Rahmawati", r: "Owner Online Shop WA", t: "Auto-responder WhatsApp bantu jawab ratusan chat pembeli tiap hari tanpa delay. Penjualan toko naik drastis." },
-    { n: "Budi Santoso", r: "Admin Grup Telegram", t: "Fitur auto-moderasi anti-link dan antispam sangat ampuh ngebersihin grup dari spammer dan bot phising." }
+    { n: "Fajar Nugraha", rk: 'home.tst_role_1', r: "Komunitas Gaming Discord", tk: 'home.tst_1', t: "Fitur music voice player di Discord jernih banget, ga pernah ngadat dan streaming instan. Rekomended buat server rame." },
+    { n: "Siti Rahmawati", rk: 'home.tst_role_2', r: "Owner Online Shop WA", tk: 'home.tst_2', t: "Auto-responder WhatsApp bantu jawab ratusan chat pembeli tiap hari tanpa delay. Penjualan toko naik drastis." },
+    { n: "Budi Santoso", rk: 'home.tst_role_3', r: "Admin Grup Telegram", tk: 'home.tst_3', t: "Fitur auto-moderasi anti-link dan antispam sangat ampuh ngebersihin grup dari spammer dan bot phising." }
   ];
   const g = document.getElementById("tst-grid");
+  function gambarTesti() {
+  g.innerHTML = '';
   const starSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="#f59e0b" stroke="#f59e0b"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>';
-  const starBlock = '<div class="tst-head"><div class="tst-stars">' + starSvg.repeat(5) + '</div><span class="tst-rating-tag">Rating</span></div>';
+  const starBlock = '<div class="tst-head"><div class="tst-stars">' + starSvg.repeat(5) + '</div><span class="tst-rating-tag">' + T('home.tst_rating', 'Rating') + '</span></div>';
   tst.forEach(x => {
     const el = document.createElement("div");
     el.className = "tst";
     el.innerHTML =
       starBlock +
-      '<p class="tst-t">“' + x.t + '”</p>' +
-      '<div class="tst-f"><i>' + x.n[0] + '</i><div><b>' + x.n + '</b><span>' + x.r + '</span></div></div>';
+      '<p class="tst-t">“' + T(x.tk, x.t) + '”</p>' +
+      '<div class="tst-f"><i>' + x.n[0] + '</i><div><b>' + x.n + '</b><span>' + T(x.rk, x.r) + '</span></div></div>';
     g.appendChild(el);
   });
+  }
+  gambarTesti();
 
   // ── Auth modal ──────────────────────────────────────────────────
   function openAuth(mode) {
@@ -223,6 +235,9 @@
 
     // 6. Footer bersih tanpa overlapping animasi paksa
   }
+
+  document.addEventListener('i18n:change', function () { gambarHarga(); gambarTesti(); });
+  if (window.i18n && window.i18n.siap) window.i18n.siap().then(function () { gambarHarga(); gambarTesti(); });
 
 window.toggleTheme = toggleTheme; window.openAuth = openAuth; window.closeAuth = closeAuth;
 window.switchAuth = switchAuth;

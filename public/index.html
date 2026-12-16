@@ -82,9 +82,9 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/assets/palette.css?v=6.1" />
-  <script src="/js/act.js"></script>
+  <script src="/js/act.js?v=2"></script>
   <link rel="stylesheet" href="/assets/lang.css?v=2" />
-  <script src="/js/i18n.js?v=1" defer></script>
+  <script src="/js/i18n.js?v=2" defer></script>
 </head>
 <body class="page-index">
 
@@ -130,24 +130,24 @@
     <svg class="decor d-spk s4" width="16" height="16"><use href="#spk"/></svg>
 
     <div class="hero-pill-badge">
-      <span class="badge-no">№1</span> Multi-Platform Bot Gateway
+      <span class="badge-no">№1</span> <span data-i18n="home.hero_badge">Multi-Platform Bot Gateway</span>
     </div>
 
 <div class="title-wrap">
   <h1 class="hero-giant-title">
-    <span class="t-line">Otomatisasi bot <span class="hl">tanpa ribet.</span></span>
-    <span class="t-line t-sub">WhatsApp, Telegram &amp; Discord.</span>
+    <span class="t-line"><span data-i18n="home.hero_line1">Otomatisasi bot</span> <span class="hl" data-i18n="home.hero_line1_hl">tanpa ribet.</span></span>
+    <span class="t-line t-sub" data-i18n="home.hero_line2">WhatsApp, Telegram &amp; Discord.</span>
   </h1>
-  <span class="hero-sticker">Tinggal Pakai!<small>Langsung aktif 24 jam</small></span>
+  <span class="hero-sticker"><span data-i18n="home.hero_sticker">Tinggal Pakai!</span><small data-i18n="home.hero_sticker_sub">Langsung aktif 24 jam</small></span>
 </div>
 
-    <p class="hero-lead-desc">
+    <p class="hero-lead-desc" data-i18n="home.hero_desc">
       Kelola dan jalankan bot cerdas 24 jam nonstop untuk toko online, grup komunitas, dan server Discord secara instan.
     </p>
 
     <div class="hero-cta-group">
-      <a class="btn-cta-lime" href="/register">Mulai Sekarang — Gratis</a>
-      <a class="btn-cta-ghost" href="/login">Sudah Punya Akun?</a>
+      <a class="btn-cta-lime" href="/register" data-i18n="home.cta_start">Mulai Sekarang — Gratis</a>
+      <a class="btn-cta-ghost" href="/login" data-i18n="home.cta_login">Sudah Punya Akun?</a>
     </div>
 
     <!-- ORBIT PLATFORM 3D (TETAP ADA & UTUH) -->
@@ -186,19 +186,19 @@
         <div class="hoc-status-strip hoc-telemetry-strip">
           <div class="hss-stat">
             <b class="hss-val" id="stat-bots">3</b>
-            <span class="hss-lbl">Bot Aktif Online</span>
+            <span class="hss-lbl" data-i18n="home.stat_bots">Bot Aktif Online</span>
           </div>
           <div class="hss-stat">
             <b class="hss-val" id="stat-messages">—</b>
-            <span class="hss-lbl">Pesan Diproses</span>
+            <span class="hss-lbl" data-i18n="home.stat_messages">Pesan Diproses</span>
           </div>
           <div class="hss-stat">
             <b class="hss-val" id="stat-users">—</b>
-            <span class="hss-lbl">Total Pelanggan</span>
+            <span class="hss-lbl" data-i18n="home.stat_users">Total Pelanggan</span>
           </div>
           <div class="hss-stat">
             <b class="hss-val" id="stat-commands">442</b>
-            <span class="hss-lbl">Fitur Siap Pakai</span>
+            <span class="hss-lbl" data-i18n="home.stat_features">Fitur Siap Pakai</span>
           </div>
         </div>
       </div>
@@ -213,12 +213,12 @@
       <span class="bx-tag">Discord Voice</span>
       <span class="latency-pill"><span class="sonar-wrapper"><i class="sonar-ring"></i><i class="pulse-dot"></i></span> 14ms live</span>
     </div>
-    <h3 class="bx-title">Musik 24 jam, kualitas studio</h3>
+    <h3 class="bx-title" data-i18n="home.music_title">Musik 24 jam, kualitas studio</h3>
     <div class="player">
       <div class="vinyl"></div>
       <div class="player-info">
         <b>Lo-Fi Beats 24/7</b>
-        <small>Now streaming di voice channel</small>
+        <small data-i18n="home.music_sub">Now streaming di voice channel</small>
         <div class="player-bar"><i></i></div>
       </div>
       <div class="audio-equalizer" aria-hidden="true">
@@ -230,10 +230,10 @@
 
   <!-- B: kotak, abu -->
   <article class="bx bx-grey bx-square">
-    <span class="bx-tag">Fitur Siap Pakai</span>
+    <span class="bx-tag" data-i18n="home.tag_features">Fitur Siap Pakai</span>
     <div class="bx-big">442<sup>+</sup></div>
     <div>
-      <p class="bx-desc">Commands lengkap, tinggal ketik <b>.menu</b></p>
+      <p class="bx-desc"><span data-i18n="home.desc_commands">Commands lengkap, tinggal ketik</span> <b>.menu</b></p>
       <div class="bx-chips dark"><span>Musik</span><span>AI Vision</span><span>Downloader</span><span>Anti-link</span></div>
     </div>
   </article>
@@ -243,7 +243,7 @@
     <span class="bx-tag">Auto-Healing</span>
     <div class="bx-big">24/7</div>
     <div>
-      <p class="bx-desc">Bot crash? Restart otomatis tanpa kamu pantau.</p>
+      <p class="bx-desc" data-i18n="home.healing_desc">Bot crash? Restart otomatis tanpa kamu pantau.</p>
       <div class="uptime"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="on"></i></div>
     </div>
   </article>
@@ -252,8 +252,8 @@
   <article class="bx bx-white bx-full bx-split">
     <div class="bx-split-text">
       <span class="bx-tag">WhatsApp · Telegram</span>
-      <h3 class="bx-title">Ketik perintah, bot langsung jawab</h3>
-      <p class="bx-desc">Respon instan 24 jam, tanpa kamu perlu online.</p>
+      <h3 class="bx-title" data-i18n="home.chat_title">Ketik perintah, bot langsung jawab</h3>
+      <p class="bx-desc" data-i18n="home.chat_desc">Respon instan 24 jam, tanpa kamu perlu online.</p>
     </div>
     <div class="chat">
       <div class="msg me">.menu</div>
@@ -268,9 +268,9 @@
   <!-- HARGA -->
   <section id="harga" class="pricing-section">
     <div class="sec-headline">
-      <span class="headline-pill">Transparan &amp; Terjangkau</span>
-      <h2>Pilih paket sesuai kebutuhan</h2>
-      <p class="headline-sub">Setiap paket sudah termasuk akses API gateway, auto-restart bila crash, dan update fitur gratis.</p>
+      <span class="headline-pill" data-i18n="home.pricing_pill">Transparan &amp; Terjangkau</span>
+      <h2 data-i18n="home.pricing_title">Pilih paket sesuai kebutuhan</h2>
+      <p class="headline-sub" data-i18n="home.pricing_sub">Setiap paket sudah termasuk akses API gateway, auto-restart bila crash, dan update fitur gratis.</p>
     </div>
     <div class="price-grid" id="price-grid"></div>
   </section>
@@ -278,8 +278,8 @@
   <!-- TESTIMONI -->
   <section id="testimoni" class="testimoni-section">
     <div class="sec-headline">
-      <span class="headline-pill">Ulasan Terverifikasi</span>
-      <h2>Dipercaya komunitas &amp; pelaku bisnis</h2>
+      <span class="headline-pill" data-i18n="home.testi_pill">Ulasan Terverifikasi</span>
+      <h2 data-i18n="home.testi_title">Dipercaya komunitas &amp; pelaku bisnis</h2>
     </div>
     <div class="tst-grid" id="tst-grid"></div>
   </section>
@@ -297,11 +297,11 @@
     <!-- CTA + orbit -->
     <article class="ft-card ft-cta">
       <div class="ft-cta-text">
-        <span class="bx-tag">Tinggal Pakai</span>
-        <h2>Siap bikin bot kamu aktif 24 jam?</h2>
-        <p>Daftar sekarang, pilih paket, dan biarkan bot bekerja untuk kamu.</p>
+        <span class="bx-tag" data-i18n="home.cta_tag">Tinggal Pakai</span>
+        <h2 data-i18n="home.cta_title">Siap bikin bot kamu aktif 24 jam?</h2>
+        <p data-i18n="home.cta_desc">Daftar sekarang, pilih paket, dan biarkan bot bekerja untuk kamu.</p>
         <a class="ft-btn" href="/register">
-          Mulai Sekarang Gratis
+          <span data-i18n="home.cta_btn">Mulai Sekarang Gratis</span>
           <span class="ft-btn-arr"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg></span>
         </a>
       </div>
@@ -334,7 +334,7 @@
             <span class="ft-name">BotGenk</span>
             <span class="brand-sub-chip ft-chip">PRO</span>
           </a>
-          <p class="ft-desc">Gateway otomatisasi bot multi-platform. Satu panel untuk WhatsApp, Telegram, dan Discord.</p>
+          <p class="ft-desc" data-i18n="home.footer_desc">Gateway otomatisasi bot multi-platform. Satu panel untuk WhatsApp, Telegram, dan Discord.</p>
 
           <div class="ft-plats">
             <a class="ft-plat p-wa" href="https://wa.me/6287778032605" target="_blank" rel="noopener noreferrer"><i><svg width="12" height="12" fill="currentColor"><use href="#i-wa"/></svg></i>WhatsApp</a>
@@ -347,18 +347,18 @@
 
         <div class="ft-nav">
           <nav aria-label="Jelajahi">
-            <h4>Jelajahi</h4>
+            <h4 data-i18n="home.footer_explore">Jelajahi</h4>
             <ul>
-              <li><a href="#fitur">Fitur</a></li>
-              <li><a href="#harga">Harga</a></li>
-              <li><a href="#testimoni">Ulasan</a></li>
+              <li><a href="#fitur" data-i18n="home.footer_features">Fitur</a></li>
+              <li><a href="#harga" data-i18n="home.footer_pricing">Harga</a></li>
+              <li><a href="#testimoni" data-i18n="home.footer_reviews">Ulasan</a></li>
             </ul>
           </nav>
           <nav aria-label="Legal">
-            <h4>Legal</h4>
+            <h4 data-i18n="home.footer_legal">Legal</h4>
             <ul>
-              <li><a href="/privacy">Privasi</a></li>
-              <li><a href="/terms">Ketentuan</a></li>
+              <li><a href="/privacy" data-i18n="home.footer_privacy">Privasi</a></li>
+              <li><a href="/terms" data-i18n="home.footer_terms">Ketentuan</a></li>
             </ul>
           </nav>
         </div>
@@ -366,7 +366,7 @@
 
       <div class="ft-bar">
         <span>&copy; 2026 BotGenk. All rights reserved.</span>
-        <span class="ft-live"><i class="pulse-dot"></i> Online 24/7</span>
+        <span class="ft-live"><i class="pulse-dot"></i> <span data-i18n="home.footer_online">Online 24/7</span></span>
       </div>
 
       <div class="ft-wordmark" aria-hidden="true">BotGenk</div>
@@ -388,45 +388,45 @@
     </button>
 
     <div id="auth-login">
-      <h3>Masuk</h3>
-      <p class="m-sub">Lanjutkan ke dashboard kamu</p>
+      <h3 data-i18n="home.auth_login_title">Masuk</h3>
+      <p class="m-sub" data-i18n="home.auth_login_sub">Lanjutkan ke dashboard kamu</p>
       <form id="login-form">
         <div class="field">
-          <label for="login-username">Username</label>
-          <input class="inp" id="login-username" type="text" placeholder="Username" autocomplete="username" required />
+          <label for="login-username" data-i18n="home.auth_username">Username</label>
+          <input class="inp" id="login-username" type="text" placeholder="Username" data-i18n-ph="home.auth_username" autocomplete="username" required />
         </div>
         <div class="field">
-          <label for="login-password">Password</label>
+          <label for="login-password" data-i18n="home.auth_password">Password</label>
           <input class="inp" id="login-password" type="password" placeholder="Password" autocomplete="current-password" required />
         </div>
         <div class="err" id="login-error"></div>
-        <button class="btn btn-dark" style="width:100%;justify-content:center" type="submit">Masuk</button>
+        <button class="btn btn-dark" style="width:100%;justify-content:center" type="submit"><span data-i18n="home.auth_login_btn">Masuk</span></button>
       </form>
-      <p class="switch-line">Belum punya akun? <button type="button" data-act="switchAuth('register')">Daftar</button></p>
+      <p class="switch-line"><span data-i18n="home.auth_no_account">Belum punya akun?</span> <button type="button" data-act="switchAuth('register')"><span data-i18n="home.auth_register">Daftar</span></button></p>
     </div>
 
     <div id="auth-register" style="display:none">
-      <h3>Daftar</h3>
-      <p class="m-sub">Buat akun baru</p>
+      <h3 data-i18n="home.auth_reg_title">Daftar</h3>
+      <p class="m-sub" data-i18n="home.auth_reg_sub">Buat akun baru</p>
       <form id="register-form">
         <div class="field">
-          <label for="reg-username">Username</label>
-          <input class="inp" id="reg-username" type="text" placeholder="Username" autocomplete="username" required />
+          <label for="reg-username" data-i18n="home.auth_username">Username</label>
+          <input class="inp" id="reg-username" type="text" placeholder="Username" data-i18n-ph="home.auth_username" autocomplete="username" required />
         </div>
         <div class="field">
-          <label for="reg-password">Password</label>
-          <input class="inp" id="reg-password" type="password" placeholder="Min. 6 karakter" autocomplete="new-password" required />
+          <label for="reg-password" data-i18n="home.auth_password">Password</label>
+          <input class="inp" id="reg-password" type="password" placeholder="Min. 6 karakter" data-i18n-ph="home.auth_pass_hint" autocomplete="new-password" required />
         </div>
         <div class="err" id="reg-error"></div>
-        <button class="btn btn-dark" style="width:100%;justify-content:center" type="submit">Buat Akun</button>
+        <button class="btn btn-dark" style="width:100%;justify-content:center" type="submit"><span data-i18n="home.auth_reg_btn">Buat Akun</span></button>
       </form>
-      <p class="switch-line">Sudah punya akun? <button type="button" data-act="switchAuth('login')">Masuk</button></p>
+      <p class="switch-line"><span data-i18n="home.auth_have_account">Sudah punya akun?</span> <button type="button" data-act="switchAuth('login')"><span data-i18n="home.auth_login_btn2">Masuk</span></button></p>
     </div>
   </div>
 </div>
 
 <script src="/js/vendor/gsap.min.js"></script>
 <script src="/js/vendor/ScrollTrigger.min.js"></script>
-<script src="/js/index.js" defer></script>
+<script src="/js/index.js?v=2" defer></script>
 </body>
 </html>
