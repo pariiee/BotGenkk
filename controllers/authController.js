@@ -411,8 +411,10 @@ async function verifyConfirm(req, res) {
       return sendError(res, 410, 'Link verifikasi sudah kedaluwarsa. Silakan daftar ulang.');
     }
 
-    // Aktifkan user dan tandai token terpakai
-    await pool.execute('UPDATE users SET is_active = 1 WHERE id = ?', [item.user_id]);
+    // Aktifkan user dan tandai token terpakai. `email_verified_at` WAJIB diisi:
+    // cron tiap jam menghapus baris email_verifications yang sudah terpakai,
+    // jadi badge "Terverifikasi" tidak boleh cuma bergantung di tabel itu.
+    await pool.execute('UPDATE users SET is_active = 1, email_verified_at = COALESCE(email_verified_at, NOW()) WHERE id = ?', [item.user_id]);
     await pool.execute('UPDATE email_verifications SET used_at = NOW() WHERE id = ?', [item.id]);
 
     // Otomatis login (set cookie JWT)
@@ -606,7 +608,7 @@ async function listUsers(req, res) {
     const [users] = await pool.execute(
       `SELECT u.id, u.username, u.email, u.role, u.plan, u.plan_expired_at, u.plan_slots,
               u.trial_used_at, u.is_active, u.created_at,
-              (SELECT COUNT(*) FROM email_verifications ev WHERE ev.user_id = u.id AND ev.used_at IS NOT NULL) AS email_verified,
+              (u.email_verified_at IS NOT NULL OR (SELECT COUNT(*) FROM email_verifications ev WHERE ev.user_id = u.id AND ev.used_at IS NOT NULL) > 0) AS email_verified,
               COUNT(b.id) AS bot_count
        FROM users u
        LEFT JOIN bots b ON b.user_id = u.id
@@ -679,6 +681,8 @@ async function updateUser(req, res) {
     // baris email_verifications ber-used_at (badge "Terverifikasi" di daftar).
     if (verifikasi) {
       if (is_active === undefined) { sets.push('is_active = ?'); vals.push(1); }
+      // Jejak permanen: cron menghapus baris email_verifications terpakai tiap jam.
+      sets.push('email_verified_at = COALESCE(email_verified_at, NOW())');
     }
 
     if (sets.length === 0) return sendError(res, 400, 'Tidak ada field yang diubah');
@@ -1026,13 +1030,20 @@ async function googleCallback(req, res) {
       user = { id: ins.insertId, username: candidate, role: 'user', token_version: 0 };
     }
 
-    // Google sudah membuktikan kepemilikan email (userinfo + email_verified),
-    // jadi jangan suruh dia verifikasi ulang. Sumber kebenaran status di app ini
-    // adalah baris `used_at` di email_verifications (lihat listUsers), bukan
-    // kolom di users — jadi catat satu baris terpakai, sekali saja.
-    if (profile.email_verified) {
+    // Google sudah membuktikan kepemilikan email lewat OAuth-nya sendiri. Jangan
+    // digantung pada field `email_verified` saja: sebagian respons userinfo tidak
+    // membawanya, dan akibatnya akun Google tampil "belum verifikasi" di panel.
+    // Cukup tolak kalau Google EKSPLISIT bilang false.
+    // Sumber kebenaran status di app ini adalah baris `used_at` di
+    // email_verifications (lihat listUsers), bukan kolom di users — catat sekali.
+    console.log('[Google OAuth] email_verified =', profile.email_verified, '| email =', email.replace(/^(.).*@/, '$1***@'));
+    if (profile.email_verified !== false) {
       const [[cek]] = await pool.execute(
         'SELECT COUNT(*) AS n FROM email_verifications WHERE user_id = ? AND used_at IS NOT NULL',
+        [user.id]
+      );
+      await pool.execute(
+        'UPDATE users SET email_verified_at = COALESCE(email_verified_at, NOW()) WHERE id = ?',
         [user.id]
       );
       if (!Number(cek.n)) {
