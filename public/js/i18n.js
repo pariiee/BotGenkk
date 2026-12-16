@@ -20,7 +20,7 @@
 
   var KUNCI_SIMPAN = 'yb-lang';
   var KUNCI_KAMUS = 'yb-dict-';
-  var VERSI_KAMUS = 8;   // naikkan setiap kamus berubah agar cache localStorage ikut segar
+  var VERSI_KAMUS = 13;   // naikkan setiap kamus berubah agar cache localStorage ikut segar
   var DUKUNG = ['id', 'en'];
   var BAWAAN = 'id';
 
@@ -115,7 +115,34 @@
     return null;
   }
 
+  var asliJudul = null;
+  function satuTerjemah(teks) {
+    var rapi = String(teks).trim();
+    if (!rapi) return null;
+    var kunci = 'src.' + rapi;
+    if (adaKunci(kunci)) return kamus[kunci];
+    return pola.length ? cariPola(rapi) : null;
+  }
+  function terjemahJudul() {
+    if (!document.title) return;
+    if (asliJudul === null) asliJudul = document.title;
+    if (bahasa === 'id') {
+      if (document.title !== asliJudul) document.title = asliJudul;
+      return;
+    }
+    var hasil = asliJudul.split(' | ').map(function (bagian) {
+      var utuh = satuTerjemah(bagian);
+      if (utuh !== null) return utuh;
+      return bagian.split(' \u2014 ').map(function (x) {
+        var y = satuTerjemah(x);
+        return y === null ? x : y;
+      }).join(' \u2014 ');
+    }).join(' | ');
+    if (document.title !== hasil) document.title = hasil;
+  }
+
   function terjemahIsi(akar) {
+    terjemahJudul();
     var root = akar || document.body;
     if (!root) return;
     var it = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
