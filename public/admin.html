@@ -512,13 +512,26 @@
     </div>
     <div class="field">
       <label for="mu-slot">Slot Bot</label>
-      <input class="inp" id="mu-slot" type="number" min="0" />
-      <div class="hint">Kosongkan untuk ikut jatah paket.</div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <input class="inp" id="mu-slot" type="number" min="0" style="flex:1;min-width:0;" />
+        <button type="button" class="btn btn-outline btn-sm" data-act="slotTambah(1)" style="height:38px;padding:0 10px;font-size:12px;border-radius:10px;white-space:nowrap;">+1</button>
+        <button type="button" class="btn btn-outline btn-sm" data-act="slotTambah(5)" style="height:38px;padding:0 10px;font-size:12px;border-radius:10px;white-space:nowrap;">+5</button>
+      </div>
+      <div class="hint">Kosongkan untuk ikut jatah paket. Tombol + menambah slot satuan ke user ini.</div>
+    </div>
+    <div class="field">
+      <label for="mu-email">Email</label>
+      <input class="inp" id="mu-email" type="email" placeholder="email@domain.com" autocomplete="off" />
+      <div class="hint">Ganti email user langsung dari admin, tanpa verifikasi ulang.</div>
     </div>
     <div class="field">
       <label for="mu-pass">Reset Password Baru</label>
-      <input class="inp" id="mu-pass" type="password" placeholder="Kosongkan jika tidak ingin mengubah password" autocomplete="new-password" />
+      <div style="display:flex;gap:8px;">
+        <input class="inp" id="mu-pass" type="password" placeholder="Kosongkan jika tidak diubah" autocomplete="new-password" style="flex:1;" />
+        <button type="button" class="btn btn-outline btn-sm" data-act="acakPassword()" style="height:38px;padding:0 12px;font-size:12px;border-radius:10px;white-space:nowrap;">Acak</button>
+      </div>
       <div class="hint">Isi hanya jika ingin mengganti password user secara paksa.</div>
+      <div id="mu-pass-hasil" class="hint" style="display:none;margin-top:6px;color:var(--acc);font-weight:600;word-break:break-all;"></div>
     </div>
     <div class="err" id="mu-error"></div>
     <button class="btn btn-dark submit" data-act="simpanUser">Simpan</button>
@@ -562,6 +575,6 @@
   </div>
 </div>
 
-<script src="/js/admin.js?v=6"></script>
+<script src="/js/admin.js?v=7"></script>
 </body>
 </html>

@@ -216,7 +216,8 @@
     const akun = cacheUser.find((x) => x.id === id) || {};
     const items = [
       { label: 'Edit Akun', act: `bukaUser(${id})`, icon: '<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>' },
-      { label: 'Atur Saldo', act: `bukaSaldo(${id}, '${uName}')`, icon: '<rect x="2" y="4" width="20" height="16" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/>' }
+      { label: 'Atur Saldo', act: `bukaSaldo(${id}, '${uName}')`, icon: '<rect x="2" y="4" width="20" height="16" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/>' },
+      { label: 'Tambah Slot', act: `tambahSlotUser(${id})`, icon: '<rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>' }
     ];
     // Akun yang belum punya baris verifikasi masih tampil "Belum Verifikasi".
     // Admin bisa menandainya terverifikasi tanpa menunggu user klik tautan email.
@@ -494,6 +495,10 @@
       ? new Date(u.plan_expired_at).toISOString().slice(0, 10) : '';
     document.getElementById('mu-slot').value = u.plan_slots ?? '';
     document.getElementById('mu-pass').value = '';
+    const elEmail = document.getElementById('mu-email');
+    if (elEmail) elEmail.value = u.email || '';
+    const elHasil = document.getElementById('mu-pass-hasil');
+    if (elHasil) { elHasil.textContent = ''; elHasil.style.display = 'none'; }
     document.getElementById('mu-error').textContent = '';
     document.getElementById('modal-user').classList.add('show');
     rapikanDialog(document.getElementById('modal-user'));
@@ -525,14 +530,19 @@
     const slot = document.getElementById('mu-slot').value;
     const pass = document.getElementById('mu-pass').value.trim();
     const err = document.getElementById('mu-error');
+    const elEmail = document.getElementById('mu-email');
+    const emailBaru = elEmail ? elEmail.value.trim() : '';
 
     const body = {
       role,
       plan,
-      plan_expired_at: plan === 'user' ? null : (exp ? exp + ' 23:59:59' : null),
-      plan_slots: plan === 'user' ? null : (slot === '' ? null : Number(slot))
+      plan_expired_at: plan === 'user' ? null : (exp ? exp + ' 23:59:59' : null)
     };
+    // Slot hanya dikirim kalau admin memang mengisinya. Kalau kosong, backend
+    // memakai jatah bawaan paket (jangan kirim null -> slot jadi 0).
+    if (slot !== '') body.plan_slots = Number(slot);
     if (pass) body.password = pass;
+    if (emailBaru && emailBaru !== (userAktif.email || '')) body.email = emailBaru;
 
     const d = await api('/api/admin/users/' + userAktif.id, { method: 'PATCH', body: JSON.stringify(body) });
     if (!d?.ok) { err.textContent = d?.message || 'Gagal menyimpan'; err.classList.add('show'); return; }
@@ -540,6 +550,49 @@
     showToast('Data user ' + userAktif.username + ' berhasil diperbarui', 'success');
     muatUser();
   }
+
+  // Tambah slot satuan langsung dari modal Edit Akun (+1 / +5).
+  window.slotTambah = function (n) {
+    const el = document.getElementById('mu-slot');
+    if (!el) return;
+    const kini = parseInt(el.value, 10);
+    const dasar = Number.isFinite(kini) ? kini : (userAktif && userAktif.plan_slots != null ? Number(userAktif.plan_slots) : 0);
+    el.value = dasar + Number(n || 0);
+  };
+
+  // Isi password acak biar admin tinggal salin dan kirim ke user.
+  window.acakPassword = function () {
+    const abjad = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let out = '';
+    for (let i = 0; i < 10; i++) out += abjad[Math.floor(Math.random() * abjad.length)];
+    document.getElementById('mu-pass').value = out;
+    const el = document.getElementById('mu-pass-hasil');
+    if (el) { el.textContent = 'Password baru: ' + out + ' (salin sekarang, tidak ditampilkan lagi)'; el.style.display = 'block'; }
+  };
+
+  // Tambah slot satuan ke satu user dari menu aksi di daftar user.
+  window.tambahSlotUser = async function (id) {
+    const u = cacheUser.find((x) => x.id === Number(id)) || {};
+    const dasar = u.plan_slots != null ? Number(u.plan_slots) : Number(u.slots_max ?? 1);
+    const jml = await customPrompt({
+      title: 'Tambah Slot Bot',
+      message: 'User "' + (u.username || id) + '" sekarang punya ' + dasar + ' slot bot. Mau ditambah berapa slot?',
+      hint: 'Slot tambahan langsung aktif setelah disimpan.',
+      placeholder: '1',
+      defaultValue: '1',
+      okText: 'Tambah Slot'
+    });
+    if (jml === null || jml === undefined) return;
+    const n = parseInt(String(jml).trim(), 10);
+    if (!Number.isFinite(n) || n <= 0) return showToast('Jumlah slot tidak valid', 'error');
+    const d = await api('/api/admin/users/' + id, {
+      method: 'PATCH',
+      body: JSON.stringify({ plan_slots: dasar + n })
+    });
+    if (!d?.ok) return showToast(d?.message || 'Gagal menambah slot', 'error');
+    showToast('Slot ' + (u.username || id) + ' jadi ' + (dasar + n), 'success');
+    muatUser();
+  };
 
   async function hapusUser(id, username) {
     const u = cacheUser.find((x) => x.id === Number(id));

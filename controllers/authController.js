@@ -642,7 +642,7 @@ async function updateUser(req, res) {
   try {
     const id = parseInt(req.params.id, 10);
     if (!Number.isInteger(id) || id <= 0) return sendError(res, 400, 'ID user tidak valid');
-    const { is_active, role, password, plan, plan_expired_at, plan_slots, verifikasi } = req.body;
+    const { is_active, role, password, plan, plan_expired_at, plan_slots, verifikasi, email } = req.body;
     const sets = [];
     const vals = [];
 
@@ -674,6 +674,19 @@ async function updateUser(req, res) {
       const hashed = await bcrypt.hash(password, 12);
       sets.push('password = ?');
       vals.push(hashed);
+    }
+
+    // Ganti email manual oleh admin: tanpa kirim ulang tautan verifikasi.
+    // Format dicek dan duplikat ditolak supaya tidak menabrak akun lain.
+    if (email !== undefined) {
+      const mail = String(email || '').trim().toLowerCase();
+      if (!mail) return sendError(res, 400, 'Email tidak boleh kosong');
+      if (mail.length > 191 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail))
+        return sendError(res, 400, 'Format email tidak valid');
+      const [[dipakai]] = await pool.execute(
+        'SELECT id FROM users WHERE email = ? AND id <> ? LIMIT 1', [mail, id]);
+      if (dipakai) return sendError(res, 400, 'Email sudah dipakai akun lain');
+      sets.push('email = ?'); vals.push(mail);
     }
 
     // Verifikasi manual: admin menandai akun sudah terverifikasi tanpa menunggu
