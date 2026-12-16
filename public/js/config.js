@@ -771,6 +771,15 @@
   (async () => { await whoami(); await loadBot(); })();
   // ── Owner kedua (opsional) ────────────────────────────────────────────────
   // Owner pertama selalu jadi owner utama; owner kedua cuma tambahan.
+  // Tombolnya hanya muncul untuk paket berbayar — akun Trial cukup 1 owner
+  // (server juga menolak lewat ownerMax()).
+  function bolehOwner2() {
+    return !!(me && (
+      me.is_admin ||
+      (me.plan !== 'trial' && !!me.plan_expired_at && new Date(me.plan_expired_at) > new Date())
+    ));
+  }
+
   function isiOwner(utama, kedua) {
     const elU = document.getElementById('cfg-owner');
     const elK = document.getElementById('cfg-owner2');
@@ -780,7 +789,7 @@
     if (elK) elK.value = kedua || '';
     const ada = !!String(kedua || '').trim();
     if (wrap2) wrap2.style.display = ada ? 'flex' : 'none';
-    if (btn) btn.style.display = ada ? 'none' : 'inline-block';
+    if (btn) btn.style.display = (!ada && bolehOwner2()) ? 'inline-block' : 'none';
   }
 
   function bukaOwner2() {
@@ -798,7 +807,7 @@
     const btn = document.getElementById('btn-add-owner');
     if (elK) elK.value = '';
     if (wrap2) wrap2.style.display = 'none';
-    if (btn) btn.style.display = 'inline-block';
+    if (btn) btn.style.display = bolehOwner2() ? 'inline-block' : 'none';
   }
 
   document.getElementById('btn-add-owner')?.addEventListener('click', bukaOwner2);

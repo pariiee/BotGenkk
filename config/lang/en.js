@@ -3901,5 +3901,16 @@ module.exports = {
  "src.{n} Kuota Respon": "{n} Reply Quota",
  "src.{n} Owner Bot": "{n} Bot Owners",
  "src.Masa aktif {n} hari": "Active for {n} days",
- "src.Online {n} Jam": "Online {n} Hours"
+ "src.Online {n} Jam": "Online {n} Hours",
+ "src.Bot Aktif": "Active Bots",
+ "src.Grup Dikelola": "Groups Managed",
+ "src.Kontak Dikenal": "Known Contacts",
+ "src.Pesan Masuk": "Messages Received",
+ "src.Pesan Terkirim": "Messages Sent",
+ "src.Sisa Slot Akun": "Slots Left",
+ "src.Terakhir Online": "Last Online",
+ "src.{n} Bot aktif": "{n} Active Bots",
+ "src.{n} Bot": "{n} Bots",
+ "src.{n} Grup": "{n} Groups",
+ "src.{n} Kontak": "{n} Contacts"
 };

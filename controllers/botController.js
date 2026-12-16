@@ -714,53 +714,41 @@ function pesanDariStore(bot) {
   return v;
 }
 
-// Angka fleet untuk panel telemetri: aktif, slot, donasi, paket, uptime.
+// Ringkasan panel telemetri di halaman stats bot: hanya angka milik akun/bot ini.
+// Jangan pernah kirim data global server (total bot, total user, donasi) ke sini —
+// halaman ini juga dibuka pemilik bot biasa, bukan cuma admin.
 async function ringkasFleet(bot) {
   // assertOwnership cuma mengambil kolom milik halaman ini; status & path store
   // diambil ulang di sini supaya angka fleet tidak bergantung daftar kolom itu.
   try {
-    const [[rt]] = await pool.execute('SELECT is_running, status, sqlite_db_path FROM bots WHERE id = ? LIMIT 1', [bot.id]);
+    const [[rt]] = await pool.execute('SELECT is_running, status, sqlite_db_path, last_online_at FROM bots WHERE id = ? LIMIT 1', [bot.id]);
     if (rt) Object.assign(bot, rt);
   } catch (_) { /* biarkan nilai lama */ }
 
   const pesan = pesanDariStore(bot);
-
-  let slot = { siap: false, terpakai: null, sisa: null, maks: null };
-  try {
-    const info = require('../engine/slotInfo').angka(require('../engine/kapasitasRuntime').snap);
-    slot = { siap: info.siap, terpakai: info.terpakai, sisa: info.sisa, maks: info.maks };
-  } catch (_) { /* snapshot kapasitas belum siap */ }
-  if (!slot.siap) {
-    const [[ada]] = await pool.execute('SELECT COUNT(*) AS n FROM bots WHERE is_running = 1');
-    slot.terpakai = Number((ada && ada.n) || 0);
-  }
 
   const [[akun]] = await pool.execute(
     'SELECT plan, plan_slots, role, plan_expired_at, trial_used_at FROM users WHERE id = ? LIMIT 1',
     [bot.user_id]
   );
   const [[punya]] = await pool.execute('SELECT COUNT(*) AS n FROM bots WHERE user_id = ?', [bot.user_id]);
+  const [[jalan]] = await pool.execute('SELECT COUNT(*) AS n FROM bots WHERE user_id = ? AND is_running = 1', [bot.user_id]);
   const plans = pricingStore.plans();
   const maksSaya = akun ? slotsOf(akun, plans) : 0;
   const paket = akun ? paketOf(akun.plan, plans) : null;
-
-  const [[global]] = await pool.execute(
-    "SELECT (SELECT COALESCE(SUM(amount), 0) FROM orders WHERE status = 'paid') AS donasi"
-  );
+  const namaPlatform = { whatsapp: 'WhatsApp', telegram: 'Telegram', discord: 'Discord' }[bot.platform] || 'WhatsApp';
 
   return {
-    engine: bot.platform === 'whatsapp' ? 'zapo-js' : (bot.platform || '-'),
+    engine: namaPlatform,
     platform: bot.platform || 'whatsapp',
-    instances: Number(slot.terpakai || 0),
+    instances: Number((jalan && jalan.n) || 0),
     groups: pesan.grup,
     users: pesan.kontak,
     masuk: pesan.masuk,
     keluar: pesan.keluar,
-    donasi: Number((global && global.donasi) || 0),
-    slot_server: { siap: !!slot.siap, sisa: slot.sisa, maks: slot.maks },
     slot_saya: { sisa: Math.max(0, maksSaya - Number((punya && punya.n) || 0)), maks: maksSaya },
     paket: paket ? paket.name : (akun && akun.plan ? akun.plan.charAt(0).toUpperCase() + akun.plan.slice(1) : '-'),
-    uptime: Math.floor(process.uptime()),
+    terakhir: bot.last_online_at || null,
     status: (Number(bot.is_running) === 1 && bot.status === 'connected') ? 'OPERATIONAL' : 'STANDBY',
   };
 }

@@ -20,7 +20,7 @@
 
   var KUNCI_SIMPAN = 'yb-lang';
   var KUNCI_KAMUS = 'yb-dict-';
-  var VERSI_KAMUS = 13;   // naikkan setiap kamus berubah agar cache localStorage ikut segar
+  var VERSI_KAMUS = 14;   // naikkan setiap kamus berubah agar cache localStorage ikut segar
   var DUKUNG = ['id', 'en'];
   var BAWAAN = 'id';
 

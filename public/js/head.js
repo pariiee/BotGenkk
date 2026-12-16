@@ -282,8 +282,8 @@ if (u.is_admin) {
       btnNavManage.setAttribute('aria-expanded', buka ? 'true' : 'false');
     });
     if (window.ADMIN_BASE && location.pathname.indexOf(window.ADMIN_BASE) === 0) {
-      navAdminGroup.classList.add('open');
-      btnNavManage.setAttribute('aria-expanded', 'true');
+      // Menu "Manage" sengaja TIDAK dibuka otomatis saat halaman admin dibuka —
+      // cukup tandai item sidebar yang sedang aktif.
       var seg = location.pathname.split('/').filter(Boolean)[1] || 'users';
       var activeSub = document.getElementById('sub-manage-' + seg);
       if (activeSub) activeSub.classList.add('active');
