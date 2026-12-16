@@ -382,6 +382,18 @@ if (u.is_admin) {
 
   initDrawer();
 
+  // .overlay harus fixed ke viewport. Di halaman non-dashboard, .app punya
+  // backdrop-filter yang membuat containing block sendiri, sehingga popup
+  // position:fixed nyangkut di posisi statisnya (turun jauh ke bawah layar).
+  // Solusinya sama seperti mobile-drawer: pindahkan overlay ke body.
+  function initOverlays() {
+    document.querySelectorAll('.overlay').forEach(function (o) {
+      if (o.id === 'mobile-drawer-overlay') return;
+      if (o.parentNode !== document.body) document.body.appendChild(o);
+    });
+  }
+  initOverlays();
+
   document.addEventListener('click', function (e) {
     if (e.target.closest('#cx-burger-btn')) {
       e.preventDefault(); e.stopPropagation(); setMobileDrawer(true); return;
