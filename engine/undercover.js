@@ -481,7 +481,7 @@ class Undercover {
 
   /** Nama game lain yang sedang memakai grup ini (null kalau bebas). */
   gameLain(groupJid) {
-    const nama = kunci.activeGame(groupJid);
+    const nama = kunci.activeGame(groupJid, this.botId);
     return nama && nama !== 'Undercover' ? nama : null;
   }
 

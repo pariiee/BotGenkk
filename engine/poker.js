@@ -184,7 +184,7 @@ class Poker {
 
   async bukaLobi(group, sender, nama, namaGrup) {
     if (this.game(group)) return { pesan: T('poker.g13') };
-    const lain = kunci.activeGame(group);
+    const lain = kunci.activeGame(group, this.botId);
     if (lain && lain !== 'poker') return { pesan: T('poker.g14', { lain: lain }) };
 
     const p = { pn: digit(sender), jid: sender, nama: String(nama || 'Pemain').slice(0, 24), kartu: [], selesaiTukar: false };

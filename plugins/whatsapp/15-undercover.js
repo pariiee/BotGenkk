@@ -225,7 +225,11 @@ module.exports = async function undercover(ctx) {
       return balas(ctx, await uc.batal(jid, sender, await bolehAdmin(ctx, sender)));
 
     // Stop paksa: lewati syarat host, tapi tetap terbatas owner bot / admin grup.
-    case 'stop': {
+    // 'berhenti'/'hentikan' = hasil terjemahan alias Inggris `stop` (config/aliasEn.js),
+    // tanpa ini `.uc stop` jatuh ke "Subcommand tidak dikenal".
+    case 'stop':
+    case 'berhenti':
+    case 'hentikan': {
       if (!ctx.isGroup) return balas(ctx, { pesan: T('ucp.stop_grup') });
       if (!(await bolehAdmin(ctx, sender))) {
         return balas(ctx, {

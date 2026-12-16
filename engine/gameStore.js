@@ -22,11 +22,15 @@ module.exports = {
   get:    (jid) => store.get(jid) || dbLock.get(jid),
   set:    (jid, data) => store.set(jid, data),
   delete: (jid) => store.delete(jid),
-  // Cek apakah ada game aktif, return nama game atau null
-  activeGame: (jid) => {
+  // Cek apakah ada game aktif, return nama game atau null.
+  // `botId` opsional: kalau diisi, kunci game ber-DB milik bot LAIN diabaikan.
+  // Tanpa ini, game yang nyangkut di bot yang sedang mati memblokir game bot
+  // lain di grup yang sama (padahal data gamenya per bot).
+  activeGame: (jid, botId) => {
     if (store.has(jid)) return store.get(jid).game;
     const isi = dbLock.get(jid);
     if (!isi) return null;
+    if (botId !== undefined && String(isi.botId) !== String(botId)) return null;
     if (Date.now() - (isi.ts || 0) > UMUR_KUNCI) {
       dbLock.delete(jid);            // kunci nyangkut — lepas sendiri
       return null;

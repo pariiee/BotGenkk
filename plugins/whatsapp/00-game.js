@@ -399,7 +399,8 @@ module.exports = async function gameHandler(ctx) {
     ''
   ).trim();
 
-  const activeGame = sharedStore.activeGame(jid);
+  const botIdAktif = ctx.botId !== undefined ? ctx.botId : botData.id;
+  const activeGame = sharedStore.activeGame(jid, botIdAktif);
   // Log [GAME] hanya saat ada game aktif (bukan tiap pesan)
   if (activeGame) {
     console.log(`[GAME] jid=${jid} isCmd=${isCmd} activeGame=${activeGame} teks="${teksUser}"`);

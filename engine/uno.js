@@ -228,8 +228,9 @@ class Uno {
   async bukaLobi(group, sender, nama, namaGrup) {
     const ada = this.game(group);
     if (ada) return { pesan: T('uno.g19', { v: ada.fase }) };
-    if (kunci.activeGame(group) && kunci.activeGame(group) !== 'uno') {
-      return { pesan: T('uno.g20', { v: kunci.activeGame(group) }) };
+    const gameLain = kunci.activeGame(group, this.botId);
+    if (gameLain && gameLain !== 'uno') {
+      return { pesan: T('uno.g20', { v: gameLain }) };
     }
 
     const p = { pn: digit(sender), jid: sender, nama: this.bersihNama(nama), kartu: [] };
