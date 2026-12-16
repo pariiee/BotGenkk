@@ -482,6 +482,8 @@
     const sel = document.getElementById('mu-plan');
     sel.innerHTML = '<option value="user">Gratis (Basic)</option>';
     paket.forEach((p) => {
+      // Paket 'user' sudah ada di option default di atas; jangan dobel.
+      if (p.id === 'user') return;
       const o = document.createElement('option');
       o.value = p.id;
       o.textContent = p.name + ' — ' + rupiah(p.price) + ' / ' + p.days + ' hari';
@@ -501,6 +503,19 @@
     document.getElementById('modal-user').classList.remove('show');
     userAktif = null;
   }
+
+  // Pilih paket di Edit User -> slot & masa aktif ikut menyesuaikan paket.
+  document.getElementById('mu-plan').addEventListener('change', (e) => {
+    const p = paket.find((x) => x.id === e.target.value);
+    if (!p) return;
+    const slotEl = document.getElementById('mu-slot');
+    const expEl = document.getElementById('mu-exp');
+    const slotLama = userAktif && userAktif.plan_slots != null ? Number(userAktif.plan_slots) : null;
+    if (slotEl.value === '' || Number(slotEl.value) === slotLama) slotEl.value = p.slots != null ? p.slots : slotEl.value;
+    if (!expEl.value && p.days > 0) {
+      expEl.value = new Date(Date.now() + p.days * 864e5).toISOString().slice(0, 10);
+    }
+  });
 
   async function simpanUser() {
     if (!userAktif) return;
@@ -1194,8 +1209,13 @@
     }
     const topAv = document.getElementById('top-avatar-txt');
     if (topAv) topAv.textContent = (d.user.username || '?')[0].toUpperCase();
-    document.getElementById('greeting').textContent = 'Administrator';
-    document.getElementById('nav-admin').style.display = '';
+    // Dua elemen ini milik dashboard user, bukan halaman admin. Tanpa guard,
+    // getElementById(...) = null bikin TypeError dan sisa init() tak pernah
+    // jalan (daftar paket & setelan harga kosong di /kountole/*).
+    const elGreet = document.getElementById('greeting');
+    if (elGreet) elGreet.textContent = 'Administrator';
+    const elNavAdmin = document.getElementById('nav-admin');
+    if (elNavAdmin) elNavAdmin.style.display = '';
 
     const pl = await api('/api/plans');
     if (pl?.ok) paket = pl.plans;
