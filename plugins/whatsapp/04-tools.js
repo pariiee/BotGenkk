@@ -283,7 +283,7 @@ module.exports = async function toolsHandler(ctx) {
     for (let coba = 0; coba < 2 && !list.length; coba++) {
       try {
         const res = await axios.get(`${process.env.BASE_API}api/search/spotify`, {
-          params: { query: kueri },
+          params: { q: kueri },
           headers: { 'X-API-Key': process.env.KEY_API },
           timeout: 25000,
           validateStatus: () => true,
@@ -3451,19 +3451,20 @@ ${rapikanError(e)}`); }
         const res = await axios.get(`${process.env.BASE_API}api/search/pinterest`, {
           params: { q: qPin }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const d = (res.data?.result ?? res.data?.results);
-        if (!d) throw new Error(T('tools.err.tidak_ada_hasil'));
-        const list = Array.isArray(d) ? d : [];
+        // API sekarang mengembalikan { result: { value: [ ...pin ] } }, bukan array langsung.
+        const raw = (res.data?.result?.value ?? res.data?.result ?? res.data?.results);
+        const list = Array.isArray(raw) ? raw : (Array.isArray(raw?.value) ? raw.value : []);
         if (!list.length) throw new Error(T('tools.err.tidak_ada_hasil'));
         // Kirim gambar pertama
-        const imgUrl = list[0]?.gambar || list[0]?.image || list[0]?.url || list[0];
+        const imgUrl = list[0]?.gambar || list[0]?.image || list[0]?.thumbnail || list[0]?.url || list[0];
         if (imgUrl && typeof imgUrl === 'string') {
-          const imgRes = await axios.get(imgUrl, { responseType: 'arraybuffer', timeout: 10000 });
-          const imgBuf = Buffer.from(imgRes.data);
-          const thumb  = await genThumbnail(imgBuf, 'image/jpeg');
+          const imgRes = await axios.get(imgUrl, { responseType: 'arraybuffer', timeout: 15000 });
+          // Banyak hasil Pinterest berformat .webp — konversi dulu supaya WA tidak menolak.
+          const { buf: imgBuf, ct } = await jpegkan(Buffer.from(imgRes.data), imgRes.headers['content-type']);
+          const thumb  = await genThumbnail(imgBuf, ct);
           let caption  = T('tools.pin.caption', { q: qPin, n: list.length });
           await client.message.send(jid, {
-            type: 'image', media: imgBuf, mimetype: 'image/jpeg', caption,
+            type: 'image', media: imgBuf, mimetype: ct, caption,
             ...(thumb ? { jpegThumbnail: thumb } : {}),
           });
         } else {
