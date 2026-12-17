@@ -6668,19 +6668,9 @@ ${rapikanError(e)}`); }
     // ── dare — Dare/Tantangan ────────────────────────────────────────────────
     case 'dare':
     case 'tantangan': {
-      try {
-        const axios = require('axios');
-        await react(mess.reactLoading);
-        const { data } = await axios.get(`${process.env.BASE_API}api/random/dare`, {
-          headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
-        });
-        const r = (data?.result ?? data?.results);
-        await react(mess.reactSuccess);
-        await reply(T('tools.dare.judul', { isi: r }));
-      } catch (e) {
-        await react(mess.reactError);
-        await reply(T('tools.dare.gagal', { err: rapikanError(e) }));
-      }
+      // Tantangan versi digital: bisa dikerjakan lewat chat, tanpa teman offline.
+      const { pilih: pilihTod } = require('../../config/tod');
+      await reply(`🔥 *DARE*\n\n${pilihTod('dare')}\n\n_Kirim buktinya di chat ya._`);
       return true;
     }
 

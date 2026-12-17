@@ -2321,35 +2321,26 @@ module.exports = async function gameHandler(ctx) {
 
     // ── .truth / .wyr — game ringan tanpa sesi ───────────────────────────────
     case 'truth': {
-      const TRUTH = [
-        'Apa hal paling memalukan yang pernah kamu lakuin di depan orang banyak?',
-        'Siapa orang terakhir yang kamu stalk di media sosial?',
-        'Pernah bohong ke orang tua soal nilai sekolah? Ceritain.',
-        'Apa kebiasaan anehmu yang nggak banyak orang tahu?',
-        'Kalau harus hapus satu aplikasi di HP-mu, apa yang paling berat dilepas?',
-        'Pernah nangis karena film kartun? Film apa?',
-        'Apa hal yang kamu beli tapi nggak pernah dipakai?',
-        'Siapa yang paling sering kamu chat tengah malam?',
-        'Pernah pura-pura sakit biar nggak masuk sekolah/kerja?',
-        'Apa julukan paling aneh yang pernah kamu dapat?',
-        'Kalau bisa tukar hidup sama satu orang di grup ini, siapa?',
-        'Apa lagu guilty pleasure yang kamu dengerin diam-diam?',
-        'Pernah baca chat orang lain tanpa izin?',
-        'Apa hal paling norak yang pernah kamu posting?',
-        'Berapa lama kamu bisa nggak pegang HP?',
-        'Siapa orang di grup ini yang paling sering bikin kamu ketawa?',
-        'Apa mimpi paling aneh yang masih kamu ingat?',
-        'Pernah ngaku-ngaku paham sesuatu padahal nggak?',
-        'Apa hal yang kamu sembunyiin dari teman-temanmu?',
-        'Kalau harus jujur, siapa yang paling kamu kagumi di grup ini?',
-        'Apa kesalahan terbesar yang pernah kamu ulang dua kali?',
-        'Pernah pura-pura nggak lihat chat seseorang? Kenapa?',
-        'Apa hal paling kekanakan yang masih kamu lakuin?',
-        'Berapa uang jajan terakhir yang kamu habiskan buat hal nggak penting?',
-        'Apa yang paling kamu takutin soal masa depan?',
-      ];
-      const q = TRUTH[Math.floor(Math.random() * TRUTH.length)];
-      await reply(`💬 *TRUTH*\n\n${q}\n\n_Jawab jujur ya, nggak boleh bohong._`);
+      const { pilih: pilihTod } = require('../../config/tod');
+      await reply(`💬 *TRUTH*\n\n${pilihTod('truth')}\n\n_Jawab jujur ya, di chat aja._`);
+      return true;
+    }
+
+    // ── .tod — bot yang roll: dapat TRUTH atau DARE ─────────────────────────
+    case 'tod':
+    case 'roltod':
+    case 'rollingtod': {
+      const { pilih: pilihTod } = require('../../config/tod');
+      const minta = String((ctx.args || [])[0] || '').toLowerCase();
+      const jenis = minta.startsWith('t') ? 'truth'
+                  : minta.startsWith('d') ? 'dare'
+                  : (Math.random() < 0.5 ? 'truth' : 'dare');
+      const isi = pilihTod(jenis);
+      if (jenis === 'truth') {
+        await reply(`🎲 *ROLL TO DARE*\nBot pilih: *TRUTH* 💬\n\n${isi}\n\n_Jawab di chat, nggak boleh bohong._`);
+      } else {
+        await reply(`🎲 *ROLL TO DARE*\nBot pilih: *DARE* 🔥\n\n${isi}\n\n_Kirim buktinya di chat ya._`);
+      }
       return true;
     }
 

@@ -36,6 +36,7 @@ const DESKRIPSI = {
   "asahotak": "Kuis asah otak",
   "klan": "Bikin & kelola klan RPG",
   "truth": "Truth or dare: pertanyaan jujur",
+  "tod": "Roll truth atau dare, bot yang pilih",
   "wyr": "Would you rather pilih A atau B",
   "attp": "Teks jadi stiker bergerak",
   "autoacc": "Setujui permintaan join grup otomatis",

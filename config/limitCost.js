@@ -49,6 +49,7 @@ const LIMIT_COST = {
   dailymisi:    0,
   klan:         0,
   truth:        0,
+  tod:          0,
   wyr:          0,
   kerja:        2,
   gajian:       0,

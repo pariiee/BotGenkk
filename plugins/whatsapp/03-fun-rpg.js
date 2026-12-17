@@ -3555,14 +3555,18 @@ module.exports = async function funRpgHandler(ctx) {
       const botId  = botData.id;
       const member = await getOrCreateMember(botId, sender, pushName);
 
-      const KOBOY_COOLDOWN = 3 * 3600 * 1000; // 3 jam
+      const KOBOY_COOLDOWN = 45 * 60 * 1000; // 45 menit
       const sisaCd = cdRemain(member.last_koboy, KOBOY_COOLDOWN);
       const now    = Date.now();
 
       if (sisaCd > 0) {
         const jam = Math.floor(sisaCd / 3600000);
         const mnt = Math.floor((sisaCd % 3600000) / 60000);
-        await reply(T('rpg.kamu_masih_dalam_perjalanan', { v1: (jam), v2: (mnt) }));
+        if (jam < 1) {
+          await reply(`🤠 Kamu masih dalam perjalanan!\n\nKoboy kembali dalam *${mnt} menit*`);
+        } else {
+          await reply(T('rpg.kamu_masih_dalam_perjalanan', { v1: (jam), v2: (mnt) }));
+        }
         return true;
       }
 
