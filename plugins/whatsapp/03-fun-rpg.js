@@ -3734,7 +3734,7 @@ module.exports = async function funRpgHandler(ctx) {
         if (daftar[key]) { await reply(`Nama klan *${namaInput}* sudah dipakai.`); return true; }
         const money = Number(member.money) || 0;
         if (money < BIAYA_BUAT) { await reply(`Buat klan butuh *${rupiah(BIAYA_BUAT)}* koin. Koinmu: *${rupiah(money)}*.`); return true; }
-        daftar[key] = { nama: namaInput, owner: sender, ownerName: pushName || '-', members: [sender], kas: 0, dibuat: Date.now() };
+        daftar[key] = { nama: namaInput, owner: sender, ownerName: pushName || '-', members: [sender], kas: 0, setoran: { [sender]: 0 }, dibuat: Date.now() };
         semua[botId] = daftar; tulisSemua(semua);
         await updateMember(botId, sender, { money: money - BIAYA_BUAT });
         await reply(`🏰 Klan *${namaInput}* berdiri!\nBiaya: *-${rupiah(BIAYA_BUAT)}* koin\nAnggota: 1/${MAKS_ANGGOTA}\n\nAjak teman: ${prefix}klan gabung ${namaInput}`);
@@ -3749,6 +3749,7 @@ module.exports = async function funRpgHandler(ctx) {
         if (klanSaya) { await reply(`Kamu sudah di klan *${klanSaya.nama}*. Keluar dulu: ${prefix}klan keluar`); return true; }
         if ((k.members || []).length >= MAKS_ANGGOTA) { await reply(`Klan *${k.nama}* penuh (${MAKS_ANGGOTA} anggota).`); return true; }
         k.members.push(sender);
+        k.setoran = k.setoran || {}; k.setoran[sender] = 0;
         semua[botId] = daftar; tulisSemua(semua);
         await reply(`✅ Kamu bergabung dengan klan *${k.nama}*.\nAnggota: ${k.members.length}/${MAKS_ANGGOTA}\nKas klan: *${rupiah(k.kas)}*`);
         return true;
@@ -3781,9 +3782,36 @@ module.exports = async function funRpgHandler(ctx) {
         if (money < jumlah) { await reply(`Koinmu tidak cukup. Saldo: *${rupiah(money)}*`); return true; }
         const key = klanSaya.nama.toLowerCase();
         daftar[key].kas = (Number(daftar[key].kas) || 0) + jumlah;
+        daftar[key].setoran = daftar[key].setoran || {};
+        daftar[key].setoran[sender] = (Number(daftar[key].setoran[sender]) || 0) + jumlah;
         semua[botId] = daftar; tulisSemua(semua);
         await updateMember(botId, sender, { money: money - jumlah });
         await reply(`🏦 Setor *${rupiah(jumlah)}* ke kas klan *${daftar[key].nama}*.\nTotal kas: *${rupiah(daftar[key].kas)}*\nSaldo koinmu: *${rupiah(money - jumlah)}*`);
+        return true;
+      }
+
+      if (['status', 'anggota', 'member', 'members'].includes(aksi)) {
+        if (!klanSaya) { await reply(`Kamu belum ikut klan. Buat: ${prefix}klan buat <nama>`); return true; }
+        const key   = klanSaya.nama.toLowerCase();
+        const k     = daftar[key] || klanSaya;
+        const setor = k.setoran || {};
+        const nomor = (j) => String(j || '').split('@')[0];
+        const anggota = (k.members || []).map((jidAnggota, i) => {
+          const jml = Number(setor[jidAnggota]) || 0;
+          const tag = jidAnggota === k.owner ? ' 👑' : '';
+          const kas = jml > 0 ? `setor ${rupiah(jml)}` : '❌ belum setor';
+          return `${i + 1}. ${nomor(jidAnggota)}${tag} — ${kas}`;
+        });
+        const belum = (k.members || []).filter(j => !(Number(setor[j]) > 0)).length;
+        await reply(
+          `🏰 *${k.nama}* — STATUS\n` +
+          `Pemilik: ${nomor(k.owner)}${k.ownerName ? ' (' + k.ownerName + ')' : ''}\n` +
+          `Anggota: ${(k.members || []).length}/${MAKS_ANGGOTA}\n` +
+          `Kas klan: *${rupiah(k.kas)}*\n` +
+          (belum ? `Belum setor: *${belum}* orang\n` : `Semua anggota sudah setor ✅\n`) +
+          `\n👥 *DAFTAR ANGGOTA*\n${anggota.join('\n')}\n\n` +
+          `Setor: ${prefix}klan setor 5000`
+        );
         return true;
       }
 
@@ -3809,6 +3837,7 @@ module.exports = async function funRpgHandler(ctx) {
           `${prefix}klan buat <nama> — buat klan (${rupiah(BIAYA_BUAT)} koin)\n` +
           `${prefix}klan gabung <nama>\n` +
           `${prefix}klan setor <jumlah>\n` +
+          `${prefix}klan status — lihat anggota & siapa yang belum setor\n` +
           `${prefix}klan daftar\n` +
           `${prefix}klan top\n` +
           `${prefix}klan keluar`
