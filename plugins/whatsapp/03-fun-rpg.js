@@ -2035,6 +2035,9 @@ module.exports = async function funRpgHandler(ctx) {
         'trader':              { minLevel: 10, gaji: { min: 100000, max: 800000  } },
         'hunter':              { minLevel: 5,  gaji: { min: 80000,  max: 300000  } },
         'polisi':              { minLevel: 30, gaji: { min: 300000, max: 500000  } },
+        'salon':               { minLevel: 3,  gaji: { min: 90000,  max: 250000  } },
+        'karyawan salon':      { minLevel: 5,  gaji: { min: 110000, max: 300000  } },
+        'hair stylist':        { minLevel: 8,  gaji: { min: 130000, max: 350000  } },
       };
 
       const jobInput = args.join(' ').toLowerCase().trim();
@@ -2814,6 +2817,8 @@ module.exports = async function funRpgHandler(ctx) {
         { nama: 'Penjaga',   min: 120, max: 280, xp: 8  },
         { nama: 'Pengrajin', min: 130, max: 300, xp: 9  },
         { nama: 'Pemburu',   min: 200, max: 450, xp: 12 },
+        { nama: 'Karyawan Salon', min: 140, max: 320, xp: 9 },
+        { nama: 'Hair Stylist',   min: 200, max: 420, xp: 11 },
       ];
       const job    = JOBS[Math.floor(Math.random() * JOBS.length)];
       const reward = Math.floor(Math.random() * (job.max - job.min + 1)) + job.min;
@@ -3689,6 +3694,137 @@ module.exports = async function funRpgHandler(ctx) {
           T('rpg.cooldown_hari_jangan_coba')
         );
       }
+      return true;
+    }
+
+
+    // ── klan (menu RPG baru) ──────────────────────────────────────────────────
+    case 'klan': {
+      const botId  = botData.id;
+      const prefix = botData.prefix || '.';
+      const member = await getOrCreateMember(botId, sender, pushName);
+      if (!member) { await reply(T('rpg.user_tidak_valid')); return true; }
+
+      const fs   = require('fs');
+      const jalur = require('path').join(__dirname, '..', 'data', 'klan.json');
+      const bacaSemua = () => { try { return JSON.parse(fs.readFileSync(jalur, 'utf8')) || {}; } catch { return {}; } };
+      const tulisSemua = (data) => {
+        try {
+          fs.mkdirSync(require('path').dirname(jalur), { recursive: true });
+          fs.writeFileSync(jalur, JSON.stringify(data, null, 2));
+        } catch (e) { console.error('[KLAN] gagal simpan:', e.message); }
+      };
+
+      const semua    = bacaSemua();
+      const daftar   = semua[botId] || {};
+      const klanSaya = Object.values(daftar).find(k => (k.members || []).includes(sender));
+      const aksi     = (args[0] || '').toLowerCase();
+      const namaInput= args.slice(1).join(' ').trim();
+      const rupiah   = (n) => Number(n || 0).toLocaleString('id-ID');
+      const BIAYA_BUAT   = 25000;
+      const KAS_MIN      = 1000;
+      const MAKS_ANGGOTA = 30;
+
+      if (['buat', 'bikin', 'create'].includes(aksi)) {
+        if (klanSaya) { await reply(`Kamu sudah di klan *${klanSaya.nama}*. Keluar dulu: ${prefix}klan keluar`); return true; }
+        if (!namaInput) { await reply(`Format: ${prefix}klan buat <nama klan>`); return true; }
+        if (namaInput.length < 3 || namaInput.length > 20) { await reply('Nama klan harus 3–20 karakter.'); return true; }
+        if (!/^[a-zA-Z0-9 _.-]+$/.test(namaInput)) { await reply('Nama klan hanya boleh huruf, angka, spasi, titik, garis bawah, strip.'); return true; }
+        const key = namaInput.toLowerCase();
+        if (daftar[key]) { await reply(`Nama klan *${namaInput}* sudah dipakai.`); return true; }
+        const money = Number(member.money) || 0;
+        if (money < BIAYA_BUAT) { await reply(`Buat klan butuh *${rupiah(BIAYA_BUAT)}* koin. Koinmu: *${rupiah(money)}*.`); return true; }
+        daftar[key] = { nama: namaInput, owner: sender, ownerName: pushName || '-', members: [sender], kas: 0, dibuat: Date.now() };
+        semua[botId] = daftar; tulisSemua(semua);
+        await updateMember(botId, sender, { money: money - BIAYA_BUAT });
+        await reply(`🏰 Klan *${namaInput}* berdiri!\nBiaya: *-${rupiah(BIAYA_BUAT)}* koin\nAnggota: 1/${MAKS_ANGGOTA}\n\nAjak teman: ${prefix}klan gabung ${namaInput}`);
+        return true;
+      }
+
+      if (['gabung', 'join', 'masuk'].includes(aksi)) {
+        if (!namaInput) { await reply(`Format: ${prefix}klan gabung <nama klan>`); return true; }
+        const key = namaInput.toLowerCase();
+        const k = daftar[key];
+        if (!k) { await reply(`Klan *${namaInput}* tidak ada. Cek: ${prefix}klan daftar`); return true; }
+        if (klanSaya) { await reply(`Kamu sudah di klan *${klanSaya.nama}*. Keluar dulu: ${prefix}klan keluar`); return true; }
+        if ((k.members || []).length >= MAKS_ANGGOTA) { await reply(`Klan *${k.nama}* penuh (${MAKS_ANGGOTA} anggota).`); return true; }
+        k.members.push(sender);
+        semua[botId] = daftar; tulisSemua(semua);
+        await reply(`✅ Kamu bergabung dengan klan *${k.nama}*.\nAnggota: ${k.members.length}/${MAKS_ANGGOTA}\nKas klan: *${rupiah(k.kas)}*`);
+        return true;
+      }
+
+      if (['keluar', 'leave'].includes(aksi)) {
+        if (!klanSaya) { await reply(`Kamu belum ikut klan. Buat: ${prefix}klan buat <nama>`); return true; }
+        if (klanSaya.owner === sender) { await reply(`Kamu pemilik klan *${klanSaya.nama}*. Bubarkan dulu: ${prefix}klan bubar`); return true; }
+        const key = klanSaya.nama.toLowerCase();
+        daftar[key].members = (daftar[key].members || []).filter(m => m !== sender);
+        semua[botId] = daftar; tulisSemua(semua);
+        await reply(`Kamu keluar dari klan *${daftar[key].nama}*.`);
+        return true;
+      }
+
+      if (['bubar', 'hapus', 'delete'].includes(aksi)) {
+        if (!klanSaya) { await reply('Kamu belum ikut klan.'); return true; }
+        if (klanSaya.owner !== sender) { await reply('Hanya pemilik klan yang bisa membubarkan.'); return true; }
+        delete daftar[klanSaya.nama.toLowerCase()];
+        semua[botId] = daftar; tulisSemua(semua);
+        await reply(`💥 Klan *${klanSaya.nama}* dibubarkan.`);
+        return true;
+      }
+
+      if (['setor', 'deposit'].includes(aksi)) {
+        if (!klanSaya) { await reply(`Kamu belum ikut klan. Buat: ${prefix}klan buat <nama>`); return true; }
+        const jumlah = parseInt(String(args[1] || '').replace(/[^0-9]/g, ''), 10);
+        if (!jumlah || jumlah < KAS_MIN) { await reply(`Minimal setor *${rupiah(KAS_MIN)}* koin. Format: ${prefix}klan setor 5000`); return true; }
+        const money = Number(member.money) || 0;
+        if (money < jumlah) { await reply(`Koinmu tidak cukup. Saldo: *${rupiah(money)}*`); return true; }
+        const key = klanSaya.nama.toLowerCase();
+        daftar[key].kas = (Number(daftar[key].kas) || 0) + jumlah;
+        semua[botId] = daftar; tulisSemua(semua);
+        await updateMember(botId, sender, { money: money - jumlah });
+        await reply(`🏦 Setor *${rupiah(jumlah)}* ke kas klan *${daftar[key].nama}*.\nTotal kas: *${rupiah(daftar[key].kas)}*\nSaldo koinmu: *${rupiah(money - jumlah)}*`);
+        return true;
+      }
+
+      if (['top', 'ranking', 'rank'].includes(aksi)) {
+        const urut = Object.values(daftar).sort((a, b) => (Number(b.kas) || 0) - (Number(a.kas) || 0)).slice(0, 10);
+        if (!urut.length) { await reply(`Belum ada klan. Jadilah yang pertama: ${prefix}klan buat <nama>`); return true; }
+        const baris = urut.map((k, i) => `${i + 1}. *${k.nama}* — kas ${rupiah(k.kas)} • ${(k.members || []).length} anggota`).join('\n');
+        await reply(`🏆 *TOP KLAN*\n\n${baris}`);
+        return true;
+      }
+
+      if (['daftar', 'list'].includes(aksi)) {
+        const urut = Object.values(daftar).sort((a, b) => (b.members || []).length - (a.members || []).length);
+        if (!urut.length) { await reply(`Belum ada klan. Jadilah yang pertama: ${prefix}klan buat <nama>`); return true; }
+        const baris = urut.slice(0, 15).map((k, i) => `${i + 1}. *${k.nama}* — ${(k.members || []).length}/${MAKS_ANGGOTA} anggota • kas ${rupiah(k.kas)}`).join('\n');
+        await reply(`📜 *DAFTAR KLAN*\n\n${baris}\n\nGabung: ${prefix}klan gabung <nama>`);
+        return true;
+      }
+
+      if (!klanSaya) {
+        await reply(
+          `🏰 *KLAN* — kumpulkan anggota, isi kas, naik peringkat.\n\n` +
+          `${prefix}klan buat <nama> — buat klan (${rupiah(BIAYA_BUAT)} koin)\n` +
+          `${prefix}klan gabung <nama>\n` +
+          `${prefix}klan setor <jumlah>\n` +
+          `${prefix}klan daftar\n` +
+          `${prefix}klan top\n` +
+          `${prefix}klan keluar`
+        );
+        return true;
+      }
+      const urutKas = Object.values(daftar).sort((a, b) => (Number(b.kas) || 0) - (Number(a.kas) || 0));
+      const posisi  = urutKas.findIndex(k => k.nama === klanSaya.nama) + 1;
+      await reply(
+        `🏰 *${klanSaya.nama}*\n` +
+        `Pemilik: ${klanSaya.ownerName || '-'}\n` +
+        `Anggota: ${(klanSaya.members || []).length}/${MAKS_ANGGOTA}\n` +
+        `Kas klan: *${rupiah(klanSaya.kas)}*\n` +
+        `Peringkat kas: #${posisi} dari ${urutKas.length}\n\n` +
+        `Setor: ${prefix}klan setor 5000`
+      );
       return true;
     }
 

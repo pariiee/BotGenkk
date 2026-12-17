@@ -2318,6 +2318,74 @@ module.exports = async function gameHandler(ctx) {
       return true;
     }
 
+
+    // ── .truth / .wyr — game ringan tanpa sesi ───────────────────────────────
+    case 'truth': {
+      const TRUTH = [
+        'Apa hal paling memalukan yang pernah kamu lakuin di depan orang banyak?',
+        'Siapa orang terakhir yang kamu stalk di media sosial?',
+        'Pernah bohong ke orang tua soal nilai sekolah? Ceritain.',
+        'Apa kebiasaan anehmu yang nggak banyak orang tahu?',
+        'Kalau harus hapus satu aplikasi di HP-mu, apa yang paling berat dilepas?',
+        'Pernah nangis karena film kartun? Film apa?',
+        'Apa hal yang kamu beli tapi nggak pernah dipakai?',
+        'Siapa yang paling sering kamu chat tengah malam?',
+        'Pernah pura-pura sakit biar nggak masuk sekolah/kerja?',
+        'Apa julukan paling aneh yang pernah kamu dapat?',
+        'Kalau bisa tukar hidup sama satu orang di grup ini, siapa?',
+        'Apa lagu guilty pleasure yang kamu dengerin diam-diam?',
+        'Pernah baca chat orang lain tanpa izin?',
+        'Apa hal paling norak yang pernah kamu posting?',
+        'Berapa lama kamu bisa nggak pegang HP?',
+        'Siapa orang di grup ini yang paling sering bikin kamu ketawa?',
+        'Apa mimpi paling aneh yang masih kamu ingat?',
+        'Pernah ngaku-ngaku paham sesuatu padahal nggak?',
+        'Apa hal yang kamu sembunyiin dari teman-temanmu?',
+        'Kalau harus jujur, siapa yang paling kamu kagumi di grup ini?',
+        'Apa kesalahan terbesar yang pernah kamu ulang dua kali?',
+        'Pernah pura-pura nggak lihat chat seseorang? Kenapa?',
+        'Apa hal paling kekanakan yang masih kamu lakuin?',
+        'Berapa uang jajan terakhir yang kamu habiskan buat hal nggak penting?',
+        'Apa yang paling kamu takutin soal masa depan?',
+      ];
+      const q = TRUTH[Math.floor(Math.random() * TRUTH.length)];
+      await reply(`💬 *TRUTH*\n\n${q}\n\n_Jawab jujur ya, nggak boleh bohong._`);
+      return true;
+    }
+
+    case 'wyr': {
+      const WYR = [
+        ['Bisa terbang', 'Bisa menghilang'],
+        ['Nggak pernah kena sinyal jelek', 'Nggak pernah kena batre low'],
+        ['Makan mie instan tiap hari', 'Nggak boleh makan nasi sebulan'],
+        ['Kaya tapi nggak punya teman', 'Banyak teman tapi pas-pasan'],
+        ['Bisa baca pikiran orang', 'Bisa lihat masa depan 1 hari'],
+        ['HP flagship tiap tahun', 'Motor bagus sekali seumur hidup'],
+        ['Kerja dari rumah selamanya', 'Kerja di kantor tapi gajinya 2x'],
+        ['Nggak bisa tidur 3 hari', 'Nggak bisa makan 3 hari'],
+        ['Selalu datang tepat waktu', 'Selalu diingat semua orang'],
+        ['Punya kucing yang ngerti bahasa manusia', 'Punya anjing yang bisa nyari uang'],
+        ['Liburan gratis tiap bulan', 'Gaji naik 2x tiap tahun'],
+        ['Bisa masak enak', 'Bisa benerin semua barang rusak'],
+        ['Nggak pernah ngantri', 'Nggak pernah macet'],
+        ['Tinggal di gunung yang tenang', 'Tinggal di kota yang serba cepat'],
+        ['Pintar matematika', 'Pintar bahasa asing'],
+        ['Punya memori fotografis', 'Punya kecepatan baca 10x'],
+        ['Selalu menang debat', 'Selalu dipilih jadi ketua'],
+        ['Bisa ngobrol sama hewan', 'Bisa ngobrol sama tumbuhan'],
+        ['Nggak pernah salah pilih', 'Nggak pernah nyesel'],
+        ['Jadi terkenal tapi privasi hilang', 'Jadi biasa tapi bebas'],
+        ['Makanan favorit gratis seumur hidup', 'Tiket pesawat gratis seumur hidup'],
+        ['Bisa tidur 2 jam cukup', 'Nggak butuh makan 3 hari'],
+        ['Punya grup WA yang nggak pernah sepi', 'Punya waktu sendiri yang banyak'],
+        ['Bisa teleport ke mana aja 3x sehari', 'Bisa berhenti waktu 10 detik sehari'],
+        ['Selalu jujur walau nyakitin', 'Selalu bisa bikin orang senang'],
+      ];
+      const pilih = WYR[Math.floor(Math.random() * WYR.length)];
+      await reply(`🤔 *WOULD YOU RATHER*\n\n🅰️ ${pilih[0]}\n\n   atau\n\n🅱️ ${pilih[1]}\n\n_Balas A atau B, alasannya juga ya._`);
+      return true;
+    }
+
     default:
       return false;
   }
