@@ -170,6 +170,49 @@ function buildBoard(jawabanList, found) {
 }
 
 // ─── Store wrappers ───────────────────────────────────────────────────────────
+// ─── Bank lokal petak umpet ──────────────────────────────────────────────────
+// Bot "ngumpet" di satu tempat, pemain menebak nama tempatnya.
+// Tiap tempat punya 3 clue bertingkat: makin sering `.clue`, makin jelas.
+const PETAK_TEMPAT = [
+  { nama: 'dapur', emoji: '🍳', alias: ['dapur', 'ruang masak'], clue: ['Di sini bau bawang dan minyak panas.', 'Ada kompor, wajan, dan piring kotor menumpuk.', 'Aku ngumpet di balik meja tempat orang masak.'] },
+  { nama: 'kamar mandi', emoji: '🚿', alias: ['kamar mandi', 'km', 'wc', 'mandi'], clue: ['Ada air, sabun, dan handuk basah.', 'Suara shower paling sering terdengar dari sini.', 'Aku sembunyi di balik pintu, dekat gayung.'] },
+  { nama: 'gudang', emoji: '📦', alias: ['gudang', 'gudang belakang'], clue: ['Bau debu dan kardus lama.', 'Banyak barang nggak kepakai, ada sapu juga.', 'Aku ngumpet di antara tumpukan kardus.'] },
+  { nama: 'kolong kasur', emoji: '🛏️', alias: ['kolong kasur', 'bawah kasur', 'kasur'], clue: ['Gelap dan berdebu, aku suka di sini.', 'Orang tidur tepat di atasku.', 'Aku ngumpet di bawah tempat tidur.'] },
+  { nama: 'lemari pakaian', emoji: '🚪', alias: ['lemari', 'lemari pakaian', 'almari'], clue: ['Bau kapur barus dan kain.', 'Kalau dibuka, isinya baju bergantungan.', 'Aku nyempil di antara baju-baju.'] },
+  { nama: 'teras rumah', emoji: '🏠', alias: ['teras', 'teras rumah', 'depan rumah'], clue: ['Aku di luar rumah, tapi masih beratap.', 'Ada sandal berbaris dan kursi kayu.', 'Tamu biasanya berhenti dulu di sini.'] },
+  { nama: 'atap rumah', emoji: '🏚️', alias: ['atap', 'atap rumah', 'genteng'], clue: ['Posisiku paling tinggi di rumah.', 'Kalau hujan, aku yang paling berisik.', 'Aku duduk di atas genteng.'] },
+  { nama: 'garasi', emoji: '🚗', alias: ['garasi', 'garasi rumah'], clue: ['Ada bau bensin dan oli.', 'Tempat kendaraan beristirahat.', 'Aku ngumpet di samping motor.'] },
+  { nama: 'warung kopi', emoji: '☕', alias: ['warung', 'warung kopi', 'warkop'], clue: ['Bau kopi dan gorengan.', 'Banyak bapak-bapak ngobrol sambil merokok.', 'Aku di balik meja warung tetangga.'] },
+  { nama: 'sekolah', emoji: '🏫', alias: ['sekolah', 'ruang kelas', 'kelas'], clue: ['Ada papan tulis dan kursi berbaris.', 'Bel berbunyi, murid berhamburan.', 'Aku sembunyi di belakang papan tulis.'] },
+  { nama: 'masjid', emoji: '🕌', alias: ['masjid', 'musala', 'musholla'], clue: ['Ada sajadah dan wangi karpet.', 'Suara adzan paling kencang dari sini.', 'Aku ngumpet di saf paling belakang.'] },
+  { nama: 'pasar', emoji: '🏪', alias: ['pasar', 'pasar pagi'], clue: ['Ramai, ada tawar-menawar.', 'Bau ikan segar dan sayur.', 'Aku sembunyi di balik gerobak sayur.'] },
+  { nama: 'kantin', emoji: '🍜', alias: ['kantin', 'kantin sekolah'], clue: ['Bau mie instan dan es teh.', 'Jam istirahat paling ramai di sini.', 'Aku di bawah bangku kantin.'] },
+  { nama: 'kebun belakang', emoji: '🌿', alias: ['kebun', 'kebun belakang', 'belakang rumah'], clue: ['Ada tanah, daun, dan suara serangga.', 'Pohon pisang tumbuh di sini.', 'Aku ngumpet di balik rimbunnya daun.'] },
+  { nama: 'sumur', emoji: '🪣', alias: ['sumur', 'sumur belakang'], clue: ['Aku dekat air yang dalam.', 'Ada timba dan tali menggantung.', 'Aku jongkok di bibir sumur.'] },
+  { nama: 'jembatan', emoji: '🌉', alias: ['jembatan', 'jembatan desa'], clue: ['Ada suara air mengalir di bawahku.', 'Orang lewat sambil melihat ke bawah.', 'Aku ngumpet di bawah jembatan.'] },
+  { nama: 'halte bus', emoji: '🚏', alias: ['halte', 'halte bus', 'terminal'], clue: ['Orang berdiri menunggu lama.', 'Ada jadwal ditempel dan atap sempit.', 'Aku duduk di bangku halte.'] },
+  { nama: 'perpustakaan', emoji: '📚', alias: ['perpustakaan', 'perpus'], clue: ['Sunyi, cuma suara halaman dibalik.', 'Bau buku lama.', 'Aku nyempil di rak paling ujung.'] },
+  { nama: 'bioskop', emoji: '🎬', alias: ['bioskop', 'cinema', 'xxi'], clue: ['Gelap, cuma lampu kecil menyala.', 'Ada suara keras dari layar besar.', 'Aku ngumpet di barisan kursi paling belakang.'] },
+  { nama: 'pohon mangga', emoji: '🥭', alias: ['pohon mangga', 'mangga', 'pohon'], clue: ['Aku di tempat tinggi dan berdaun rimbun.', 'Buahnya manis kalau musimnya.', 'Aku duduk di dahan pohon mangga.'] },
+  { nama: 'kulkas', emoji: '🧊', alias: ['kulkas', 'freezer'], clue: ['Dingin dan gelap, ada lampu kalau dibuka.', 'Isinya makanan biar nggak basi.', 'Aku ngumpet di rak bawah kulkas.'] },
+  { nama: 'pos ronda', emoji: '🏮', alias: ['pos ronda', 'ronda', 'gardu'], clue: ['Ada kentongan dan bangku panjang.', 'Ramai kalau malam, sepi kalau siang.', 'Aku sembunyi di balik pos ronda.'] },
+  { nama: 'toko bangunan', emoji: '🧱', alias: ['toko bangunan', 'toko material'], clue: ['Bau semen dan cat.', 'Banyak karung dan pipa.', 'Aku ngumpet di antara karung semen.'] },
+  { nama: 'parkiran', emoji: '🅿️', alias: ['parkiran', 'parkir', 'basement'], clue: ['Banyak kendaraan, sedikit orang.', 'Ada garis putih di lantai.', 'Aku sembunyi di antara dua mobil.'] },
+  { nama: 'kamar tidur', emoji: '🛌', alias: ['kamar', 'kamar tidur', 'kamar utama'], clue: ['Ada bantal dan selimut.', 'Lampu biasanya dimatikan di sini.', 'Aku ngumpet di balik pintu kamar.'] },
+];
+
+// Normalisasi tebakan: huruf kecil, buang tanda baca, rapikan spasi.
+function normalPetak(s) {
+  return String(s || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+const petakStore = {
+  has:    (jid) => sharedStore.has(jid) && sharedStore.get(jid).game === 'petak',
+  get:    (jid) => sharedStore.get(jid),
+  set:    (jid, data) => sharedStore.set(jid, { ...data, game: 'petak' }),
+  delete: (jid) => sharedStore.delete(jid),
+};
+
 const asahotakStore = {
   has:    (jid) => sharedStore.has(jid) && sharedStore.get(jid).game === 'asahotak',
   get:    (jid) => sharedStore.get(jid),
@@ -441,6 +484,40 @@ module.exports = async function gameHandler(ctx) {
   }
 
   // ── CAKLONTONG: cek jawaban + catat partisipan ───────────────────────────
+  // ── PETAK UMPET: cek tebakan nama tempat ─────────────────────────────────────
+  if (activeGame === 'petak' && teksUser && !isCmd) {
+    const s = petakStore.get(jid);
+    if (s) {
+      const tebak    = normalPetak(teksUser);
+      const kandidat = [s.tempat.nama, ...(s.tempat.alias || [])].map(normalPetak);
+      const kena     = kandidat.some(k => k === tebak) || kandidat.some(k => similarity(tebak, k) >= 0.85);
+
+      if (kena) {
+        clearTimeout(s.timer);
+        petakStore.delete(jid);
+        const minR = s.clueShown > 0 ? 150 : 300;
+        const maxR = s.clueShown > 0 ? 350 : 600;
+        const r    = await giveReward(botData.id, sender, minR, maxR);
+        const nama = ctx.pushName || sender.split('@')[0];
+        await reply(
+          `🎉 *KETEMU!* ${s.tempat.emoji}\n\n` +
+          `*${nama}* nemu aku di *${s.tempat.nama}*.\n` +
+          `${r.emoji} +${r.amount} ${r.label}` +
+          (s.clueShown > 0 ? ` _(pakai ${s.clueShown} clue)_` : ' _(tanpa clue!)_')
+        );
+        return true;
+      }
+
+      if (kandidat.some(k => similarity(tebak, k) >= 0.6)) {
+        await reply('🤏 *Hampir!* Nama tempatnya beda tipis. Coba lagi.');
+        return true;
+      }
+
+      await react('❌');
+      return true;
+    }
+  }
+
   if (activeGame === 'caklontong' && teksUser && !isCmd) {
     const session   = clStore.get(jid);
     const teksLower = teksUser.toLowerCase().trim();
@@ -925,6 +1002,25 @@ module.exports = async function gameHandler(ctx) {
         return true;
       }
 
+      // petak umpet — clue bertingkat (maks 3)
+      if (activeGame === 'petak') {
+        const s = petakStore.get(jid);
+        if (s) {
+          const maks = s.tempat.clue.length;
+          if (s.clueShown >= maks) {
+            await reply(`🔍 Clue sudah habis (${maks}/${maks}). Tinggal tebak, atau \`.nyerah\`.`);
+            return true;
+          }
+          const clue = s.tempat.clue[s.clueShown];
+          s.clueShown++;
+          await reply(
+            `🔍 *CLUE ${s.clueShown}/${maks}*\n\n${clue}\n\n` +
+            `_Sisa clue: ${maks - s.clueShown} — ketik nama tempatnya kalau sudah tau._`
+          );
+          return true;
+        }
+      }
+
       // asahotak — sembunyikan konsonan (sama seperti .clue)
       if (activeGame === 'asahotak') {
         const s = asahotakStore.get(jid);
@@ -1067,6 +1163,51 @@ module.exports = async function gameHandler(ctx) {
     }
 
     // ── caklontong — mulai game ───────────────────────────────────────────────
+    // ── petak umpet — mulai game ──────────────────────────────────────────────
+    case 'petak':
+    case 'umpet': {
+      if (activeGame === 'petak') {
+        await reply(`🙈 Ronde petak umpet masih jalan, aku masih ngumpet.\nKetik nama tempatnya, atau \`${p}clue\` buat hint.`);
+        return true;
+      } else if (activeGame) {
+        await reply(
+          T('game.g46', { activeGame: activeGame }) +
+          (sharedStore.dbBacked(jid)
+            ? T('game.g47', { v: cmdBatal(activeGame) })
+            : T('game.g48', { p: p }))
+        );
+        return true;
+      }
+
+      const tempat = PETAK_TEMPAT[Math.floor(Math.random() * PETAK_TEMPAT.length)];
+      const timer  = setTimeout(async () => {
+        if (petakStore.has(jid)) {
+          petakStore.delete(jid);
+          try {
+            await client.message.send(jid, {
+              text: `⏰ *Waktu habis!* Aku keluar dari persembunyian.\n\n` +
+                `Aku tadi ngumpet di *${tempat.nama}* ${tempat.emoji}\n\n` +
+                `Main lagi: \`${p}petak\``,
+            });
+          } catch { /* non-critical */ }
+        }
+      }, 120000);
+
+      petakStore.set(jid, { tempat, clueShown: 0, timer, starter: sender });
+      await react('🙈');
+      await reply(
+        `🙈 *PETAK UMPET* ${tempat.emoji}\n\n` +
+        `Aku ngumpet di salah satu tempat. Tebak di mana!\n` +
+        `Ketik nama tempatnya langsung (contoh: *dapur*).\n\n` +
+        `┌─────────────────\n` +
+        `⏱️ Waktu: *120 detik*\n` +
+        `🔍 Buntu? \`${p}clue\` (maks ${tempat.clue.length}x, hadiah makin kecil)\n` +
+        `🏳️ Menyerah? \`${p}nyerah\`\n` +
+        `└─────────────────`
+      );
+      return true;
+    }
+
     case 'caklontong': {
       if (activeGame === 'caklontong') {
         const s = clStore.get(jid);
@@ -2134,6 +2275,19 @@ module.exports = async function gameHandler(ctx) {
           T('game.g140') +
           T('game.g79', { v: s.soal }) +
           T('game.g141', { v: s.jawaban })
+        );
+        return true;
+      }
+
+      if (activeGame === 'petak') {
+        const s = petakStore.get(jid);
+        clearTimeout(s.timer);
+        petakStore.delete(jid);
+        await reply(
+          `🏳️ *MENYERAH*\n\n` +
+          `Aku ngumpet di *${s.tempat.nama}* ${s.tempat.emoji}\n` +
+          `Clue dipakai: *${s.clueShown}/${s.tempat.clue.length}*\n\n` +
+          `Main lagi: \`.petak\``
         );
         return true;
       }

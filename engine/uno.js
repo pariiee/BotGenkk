@@ -165,11 +165,13 @@ class Uno {
   /* ── kartu ───────────────────────────────────────────────────────────── */
   buatDeck() {
     const deck = [];
+    // 2 salinan tiap kartu: stok 104 kartu. Deck 52 kartu bikin kartu yang
+    // sama cepat berputar lagi setelah tumpukan dibuang diacak ulang.
     for (const w of AWALAN) {
-      for (const n of ANGKA) deck.push(kode(w, n));
-      for (const k of KHUSUS) deck.push(kode(w, k));
+      for (const n of ANGKA) { deck.push(kode(w, n)); deck.push(kode(w, n)); }
+      for (const k of KHUSUS) { deck.push(kode(w, k)); deck.push(kode(w, k)); }
     }
-    return acak(deck); // 4 warna x (10 angka + 3 khusus) = 52 kartu
+    return acak(deck); // 4 warna x (10 angka + 3 khusus) x 2 = 104 kartu
   }
 
   ambilDariTumpukan(g) {
@@ -443,19 +445,29 @@ class Uno {
       return { pesan: T('uno.g48', { v: kini.nama }), mentions: [kini.jid] };
     }
 
-    const k = this.ambilDariTumpukan(g);
-    if (!k) return { pesan: T('uno.g49') };
-    p.kartu.push(k);
+    const dapat = [];
+    let cocok = false;
+    // Tarik sampai dapat kartu yang nyambung dengan meja (maks 3 kali).
+    // Dulu cuma 1 kartu per giliran: kalau nggak cocok, giliran langsung lewat
+    // dan game jadi lama karena kartu yang sama muter terus.
+    for (let i = 0; i < 3; i++) {
+      const k = this.ambilDariTumpukan(g);
+      if (!k) break;
+      p.kartu.push(k);
+      dapat.push(k);
+      if (this.cocok(k, g.buang)) { cocok = true; break; }
+    }
+    if (!dapat.length) return { pesan: T('uno.g49') };
+    const labelDapat = dapat.map(label).join(', ');
 
-    const cocok = this.cocok(k, g.buang);
     if (cocok) {
       g.bolehLewat = true;
       return {
-        pesan: `🎴 *${p.nama}* ambil 1 kartu.\n\n` +
+        pesan: `🎴 *${p.nama}* ambil ${dapat.length} kartu.\n\n` +
           T('uno.g50'),
         mentions: [p.jid],
         dmPemain: p,
-        dmTeks: T('uno.g51', { v: label(k) }) +
+        dmTeks: T('uno.g51', { v: labelDapat }) +
           this.daftarKartuTangan(p.kartu) +
           '\n\nPasang: *.uno <kode>* · lewati: *.uno lewati*',
       };
@@ -464,12 +476,12 @@ class Uno {
     this._lanjut(g, 1);
     const kini = g.pemain[g.giliran];
     return {
-      pesan: `🎴 *${p.nama}* ambil 1 kartu — nggak cocok, giliran lewat.\n\n` +
+      pesan: `🎴 *${p.nama}* ambil ${dapat.length} kartu — nggak ada yang cocok, giliran lewat.\n\n` +
         T('uno.g46', { v: EMOJI[urai(g.buang).warna], v2: WARNA[urai(g.buang).warna] }) +
         `Giliran: *${kini.nama}* — sisa kartu: ${kini.kartu.length}`,
       mentions: [kini.jid],
       dmPemain: p,
-      dmTeks: T('uno.g52', { v: label(k), v2: label(g.buang) }) +
+      dmTeks: T('uno.g52', { v: labelDapat, v2: label(g.buang) }) +
         this.daftarKartuTangan(p.kartu),
     };
   }

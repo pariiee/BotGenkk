@@ -181,6 +181,8 @@ const ALL_COMMANDS = [...new Set([
   'ngeles','alasan',
   // Game Asah Otak
   'asahotak','clue','nyerah',
+  // Petak umpet (plugin 00-game.js): `.petak` / `.umpet`
+  'petak','umpet',
   // ── tebakbendera / tebakanime / tebakchara / tebakgambar — nggak didaftarin ──
   // Semua game populer itu LAMA: handler-nya `case 'tebakbendera'` di 00-game.js
   // udah ada dari awal, tapi namanya nggak pernah masuk ALL_COMMANDS/CATS → jadi
@@ -238,7 +240,7 @@ const CATS = {
   tools:  ['poll','readmore','encode','decode','kalkulator','pick','tourl','tourl2','upload2','upload','pay','tomp4','topng','tovn','2vo','tomp3','todoc','artinama','igqc','igstoryimg','iqc','ttqc','dafont','dafontdl','lirik','genius','gsmarena','spek','jarak','kbbi','kodepos','bandinghp','comparehp','wilayah','cariwilayah','imei','cekimei','gempa','cuaca','weather','accuweather','prakiraan','market','saham','crypto','koin','forex','kurs','emas','gold','xau','silver','checkwa','cekwa','translate','terjemah','tr','qrcode','qr','decodeqr','readqr','ocr','upscale','hd','enhance','removebg','rbg','ssweb','ss','screenshot','fancytext','fancy','nik','nikinfo','iplookup','ipcek','reverseip','httpheaders','headers','nationalday','hariini','shalat','jadwalshalat','kalendershalat','kshalat','konversitanggal','tanggal','bypass','bypasssfl','bpsfl','duolingo','npm','resep','steam','play','lk21','lk21trending','lk21search','filmsearch','mcpedl','berita','pinterest','pin','tokopedia','toped','stalktiktok','stalktt','tiktokstalk','roblox','stalkroblox','cekroblox','minecraft','mc','stalkmc','stalkgithub','ghstalk','genshin','stalkgenshin','freefire','ff','stalkff','discord','stalkdiscord','chess','stalkchess','nimegami','nimegamis','animesearch','shinigami','spotify','spotifylyrics','slyrics','tiktokphoto','ttkphoto','ttsearch','searchcode'],
   downloader: ['aio','mediafire','mfdl','likee','likeedl','moddroid','moddroiddl','facebook','fbdl','fb','tgsticker','telesticker','stele','spotifydl','soundcloud','scdl','sfilemobi','sfile','sfileco','reddit','redditdl','twitter','twit','xdl','tiktok','tiktokdl','ttdl','tt','pindl','threads','threadsdl','youtube','ytdl','yt','ytmp4','ytmp3','gdrive','gdrivedl','instagram','igdl','ig','kuaishou','kwai','kuaishoudl'],
   random: ['aceh','kataaceh','batak','katabatak','bijak','china','katachina','dare','tantangan','fakta','faktaunik','fiersa','fiersabesari','jawa','pepatahjawa','katajawa','katabucin','bucin','katasore','sore','minangkabau','minang','kataminang','motivasi','katamotivasi','ngeles','alasan'],
-  game:   ['asahotak','clue','nyerah','tebakbendera','tebakchara','tebakgambar','tebakanime','tebakartis','tebakfilm','antonim','uno','poker','truth','wyr','tod'],
+  game:   ['asahotak','clue','nyerah','petak','umpet','tebakbendera','tebakchara','tebakgambar','tebakanime','tebakartis','tebakfilm','antonim','uno','poker','truth','wyr','tod'],
   // SuperSus + toko karakter (plugin 18-supersus.js, command .sus / .karakter).
   supersus:['sus','supersus','karakter'],
   // Menfes: curhat anonim ke grup tujuan (plugin 16-menfess.js).
