@@ -1663,7 +1663,7 @@ module.exports = async function funRpgHandler(ctx) {
       try {
         const id = parseInt((args[0] || '').trim(), 10);
         const item = STORE_ITEMS.find(i => i.id === id);
-        if (!item || item.type === 'magic' || item.type === 'special') {
+        if (!item || item.type === 'magic') {
           await reply(`❓ ${item ? `*${item.name}* belum bisa dipakai` : `Item nomor *${args[0] || '-'}* nggak ada`}.\n\nLiat daftar: ${p}store`);
           return true;
         }
@@ -1672,6 +1672,42 @@ module.exports = async function funRpgHandler(ctx) {
         const inv = bacaItem(m);
         const punya = Number(inv[String(item.id)]) || 0;
         if (punya < 1) { await reply(T('rpg.kamu_nggak_punya_nbeli', { v1: (item.name), v2: (p), v3: (item.id) })); return true; }
+
+        // Item `special` = Kunci Emas: dipakai untuk buka kotak misteri.
+        // Hadiah acak: money / XP (bisa naik level) / item dari toko.
+        if (item.type === 'special') {
+          const kunciSisa = punya - 1;
+          const fieldsBox = {};
+          const hadiah = [];
+          const roll = Math.random();
+
+          if (roll < 0.55) {
+            const koin = 500 + Math.floor(Math.random() * 3501);
+            fieldsBox.money = (Number(m.money) || 0) + koin;
+            hadiah.push(`🪙 *${formatNum(koin)}* money`);
+          } else if (roll < 0.8) {
+            const tambahXp = 15 + Math.floor(Math.random() * 46);
+            const { xp: xpBaru, level: lvBaru } = calcXpLevel(m.xp, m.level || 1, tambahXp);
+            fieldsBox.xp = xpBaru;
+            fieldsBox.level = lvBaru;
+            hadiah.push(`✨ *${tambahXp} XP*` + (lvBaru > (Number(m.level) || 1) ? ` — naik ke level *${lvBaru}*!` : ''));
+          } else {
+            const kandidat = STORE_ITEMS.filter(i => i.type !== 'special' && i.type !== 'magic' && Number(i.price) <= 3000);
+            const dapat = kandidat[Math.floor(Math.random() * kandidat.length)];
+            inv[String(dapat.id)] = (Number(inv[String(dapat.id)]) || 0) + 1;
+            hadiah.push(`${emojiItem(dapat)} *${dapat.name}*`);
+          }
+
+          inv[String(item.id)] = kunciSisa;
+          if (kunciSisa < 1) delete inv[String(item.id)];
+          const dataBox = bacaJson(m);
+          dataBox[KEY_ITEM] = inv;
+          fieldsBox.hewan_json = JSON.stringify(dataBox);
+          await updateMember(botData.id, sender, fieldsBox);
+
+          await reply(`🔑 *${item.name}* dipakai — kotak misteri kebuka!\n\n🎁 Kamu dapat: ${hadiah.join(', ')}\n\nSisa kunci: *${kunciSisa}*`);
+          return true;
+        }
 
         const data = bacaJson(m);
         const fields = {};
