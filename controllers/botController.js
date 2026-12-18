@@ -930,6 +930,16 @@ async function beliRespon(req, res) {
     const bot = await assertOwnership(req, res, req.params.id);
     if (!bot) { conn.release(); return; }
 
+    // Admin boleh MEMBUKA bot member, tapi pembelian add-on memotong saldo orang
+    // yang sedang login. Kalau admin (bukan pemilik) yang klik tombol ini, saldo
+    // admin yang kepotong padahal bonusnya masuk ke bot member — jadi tolak dan
+    // arahkan ke panel. Untuk bot miliknya sendiri tetap boleh.
+    if (Number(bot.user_id) !== Number(req.user.id)) {
+      conn.release();
+      return sendError(res, 403,
+        'Kamu login sebagai admin, bukan pemilik bot ini. Saldo yang terpotong adalah saldo pemilik bot. Pakai panel admin → menu Bot → Atur Kuota Bonus untuk menambah kuota manual.');
+    }
+
     const BIAYA = 500;
     const TAMBAHAN_RESPON = 1000;
 

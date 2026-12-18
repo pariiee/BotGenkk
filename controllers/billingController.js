@@ -940,17 +940,24 @@ async function kuota(req, res) {
  * tidak berpengaruh — dan menulis 0 di situ artinya TANPA BATAS, bukan habis.
  * Top-up disimpan di tabel `kuota_tambahan` dan ditambahkan di atas paket.
  *
- * `jumlah` = TOTAL bonus yang berlaku, bukan delta, supaya angka di UI selalu
- * sama dengan yang ditegakkan dan admin bisa mengoreksi salah input dengan
- * menulis angka baru.
+ * `jumlah` = angka yang diketik admin. Default-nya DELTA yang DITAMBAHKAN ke
+ * bonus yang sudah ada (admin mau menambah, bukan menimpa — kalau menimpa,
+ * bonus yang sudah dibeli user ikut hilang). Kirim `mode: 'set'` untuk menimpa
+ * total, dipakai kalau admin mau mengoreksi salah input.
  */
 async function adminTopupKuota(req, res) {
   try {
     const botId = parseInt(req.params.id, 10);
-    const jumlah = Math.max(0, parseInt(req.body.jumlah, 10) || 0);
+    const delta = parseInt(req.body.jumlah, 10);
+    if (!Number.isFinite(delta) || delta === 0) return sendError(res, 400, 'Jumlah tidak valid');
+    const mode = req.body.mode === 'set' ? 'set' : 'tambah';
 
     const [bots] = await pool.execute('SELECT id, bot_name FROM bots WHERE id = ? LIMIT 1', [botId]);
     if (bots.length === 0) return sendError(res, 404, 'Bot tidak ditemukan');
+
+    const [ada] = await pool.execute('SELECT jumlah FROM kuota_tambahan WHERE bot_id = ? LIMIT 1', [botId]);
+    const lama = Number(ada[0]?.jumlah) || 0;
+    const jumlah = mode === 'set' ? Math.max(0, delta) : Math.max(0, lama + delta);
 
     // UPSERT: baris pertama kali dibuat, sesudahnya angkanya diganti.
     await pool.execute(
@@ -980,9 +987,11 @@ async function adminTopupKuota(req, res) {
     const sesudah = await sisaKuota(botId);
     return res.json({
       ok: true,
-      message: jumlah > 0
-        ? `Kuota tambahan ${bots[0].bot_name} di-set ke ${jumlah} pesan`
-        : `Kuota tambahan ${bots[0].bot_name} dihapus`,
+      message: mode === 'set'
+        ? (jumlah > 0
+            ? `Kuota tambahan ${bots[0].bot_name} di-set ke ${jumlah} pesan`
+            : `Kuota tambahan ${bots[0].bot_name} dihapus`)
+        : `Kuota tambahan ${bots[0].bot_name} ${delta > 0 ? '+' : ''}${delta} pesan (total bonus ${jumlah}, batas kuota ${sesudah?.batas ?? '—'})`,
       kuota: sesudah,
     });
   } catch (err) {

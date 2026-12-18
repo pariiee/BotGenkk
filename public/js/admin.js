@@ -309,6 +309,30 @@
 
   // ── Bot semua user + log ───────────────────────────────────────
   let logBotId = null;
+  // Salinan baris tabel bot terakhir — supaya prompt kuota bisa menyebut bonus
+  // yang sedang berlaku tanpa membaca angka dari teks HTML.
+  const petaBot = new Map();
+
+  /**
+   * Sel kuota pesan untuk tabel bot admin.
+   *
+   * Yang ditampilkan BATAS EFEKTIF (jatah paket + bonus top-up). Kalau hanya
+   * jatah paket yang ditulis, admin melihat "15185 / 15000 (+2100)" seolah kuota
+   * sudah lewat padahal batas sebenarnya 17100. Bonus tetap ditulis terpisah
+   * supaya kelihatan berapa yang bukan dari paket.
+   */
+  function selKuota(b) {
+    const dasar = Number(b.receive_limit) || 0;
+    const bonus = Number(b.bonus_kuota) || 0;
+    const terpakai = Number(b.received_count) || 0;
+    // `receive_limit` 0 = TANPA BATAS di skema ini, bukan "habis".
+    const batas = dasar > 0 ? dasar + bonus : 0;
+    const lewat = batas > 0 && terpakai > batas;
+    return (lewat ? '<span style="color:var(--red,#ef4444);font-weight:700">' : '') +
+      terpakai + ' / ' + (batas > 0 ? batas : '∞') +
+      (lewat ? '</span>' : '') +
+      (bonus > 0 ? ' <small style="color:var(--green,#10b981)">+' + bonus + ' bonus</small>' : '');
+  }
 
   async function muatBot() {
     // q dikirim ke server (LIKE di SQL) — bukan difilter di browser lagi.
@@ -318,6 +342,8 @@
     const rows = d.bots || [];
     const tb = document.getElementById('tbl-bot').querySelector('tbody');
     tb.innerHTML = '';
+    petaBot.clear();
+    rows.forEach((b) => petaBot.set(b.id, b));
     if (!rows.length) { tb.innerHTML = '<tr><td class="kosong" colspan="9">Belum ada bot.</td></tr>'; return; }
     rows.forEach((b) => {
       const tr = document.createElement('tr');
@@ -327,7 +353,7 @@
         '<td><span class="badge">' + esc(b.platform === 'zapo' ? 'whatsapp' : (b.platform || 'whatsapp')) + '</span></td>' +
         '<td>' + esc(b.node_nama || b.node_id || '—') + '</td>' +
         '<td>' + (b.is_running ? '<span class="dot on"></span> Online' : '<span class="dot off"></span> Offline') + '</td>' +
-        '<td>' + (b.received_count ?? 0) + ' / ' + (b.receive_limit || '∞') + (b.bonus_kuota > 0 ? ' <small style="color:var(--green,#10b981)">(+' + b.bonus_kuota + ')</small>' : '') + '</td>' +
+        '<td>' + selKuota(b) + '</td>' +
         '<td><code style="background:rgba(18,20,43,.06);padding:3px 7px;border-radius:6px;font-weight:700">' + esc(b.prefix || '.') + '</code></td>' +
         '<td>' + (b.cmd_count ?? 0) + '</td>' +
         '<td class="aksi">' +
@@ -341,32 +367,39 @@
 
   /** Nama bot dari baris tabel yang sudah dimuat — biar prompt-nya menyebut nama. */
   function namaBot(id) {
+    // Sumber utama: data dari API (petaBot). Lookup DOM di bawah cuma cadangan.
+    const dariData = petaBot.get(id)?.bot_name;
+    if (dariData) return dariData;
     const btn = document.querySelector('[data-act="bukaLog(' + id + ')"]');
     const tr = btn?.closest('tr');
     return tr?.querySelector('td b')?.textContent || ('bot #' + id);
   }
 
   /**
-   * Top-up kuota pesan. Sengaja pakai prompt bawaan browser, bukan modal baru:
-   * ini aksi admin yang jarang dipakai, dan satu modal lagi berarti satu form
-   * lagi yang harus dirawat. Kalau nanti jadi sering dipakai, baru dibikin modal.
+   * Tambah kuota bonus manual.
+   *
+   * Angka yang diketik DITAMBAHKAN ke bonus yang sudah ada — kalau menimpa,
+   * bonus yang sudah dibeli user ikut hilang dan terbaca sebagai "admin
+   * mencabut kuota". Angka minus dipakai untuk mengurangi kalau salah input.
+   * Tetap pakai prompt bawaan, bukan modal baru: aksi ini jarang dipakai.
    */
   async function aturKuota(id) {
     const nama = namaBot(id);
+    const bonusSekarang = Number(petaBot.get(id)?.bonus_kuota) || 0;
     const jawab = await customPrompt({
-      title: 'Atur Kuota Bonus',
-      message: `Atur kuota pesan tambahan untuk "${nama}".\nKuota ini ditambahkan di atas jatah paket bawaan.`,
-      placeholder: 'mis. 5000 (atau 0 untuk hapus)',
-      hint: 'Ketik angka bonus (mis. 5000) atau ketik 0 untuk menghapus bonus.'
+      title: 'Tambah Kuota Bonus',
+      message: `Tambah kuota pesan untuk "${nama}".\nBonus yang berlaku sekarang ${bonusSekarang.toLocaleString('id-ID')} pesan — angka yang kamu ketik DITAMBAHKAN ke bonus ini.`,
+      placeholder: 'mis. 1000',
+      hint: 'Ketik angka minus (mis. -1000) kalau mau mengurangi. Ketik 0 untuk batal.'
     });
     if (jawab === null || jawab.trim() === '') return;
 
     const jumlah = parseInt(jawab, 10);
-    if (!Number.isFinite(jumlah) || jumlah < 0) return showToast('Angka tidak valid', 'error');
+    if (!Number.isFinite(jumlah) || jumlah === 0) return showToast('Angka tidak valid', 'error');
 
     const d = await api('/api/admin/bots/' + id + '/kuota', {
       method: 'POST',
-      body: JSON.stringify({ jumlah }),
+      body: JSON.stringify({ jumlah, mode: 'tambah' }),
     });
     showToast(d?.message || (d?.ok ? 'Kuota berhasil diperbarui' : 'Gagal'), d?.ok ? 'success' : 'error');
     if (d?.ok) muatBot();
