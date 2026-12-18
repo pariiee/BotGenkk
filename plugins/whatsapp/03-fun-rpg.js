@@ -3591,9 +3591,15 @@ module.exports = async function funRpgHandler(ctx) {
       const botId  = botData.id;
       const member = await getOrCreateMember(botId, sender, pushName);
 
-      const KOBOY_COOLDOWN = 45 * 60 * 1000; // 45 menit
-      const sisaCd = cdRemain(member.last_koboy, KOBOY_COOLDOWN);
+      const KOBOY_COOLDOWN = 5 * 60 * 60 * 1000; // 5 jam
       const now    = Date.now();
+      // Jaga-jaga kalau stempel last_koboy tersimpan di masa depan (jam server
+      // pernah meleset): betulkan dulu, jangan biarkan cooldown jadi berlipat.
+      if (toEpochMs(member.last_koboy) > now + 60000) {
+        await updateMember(botId, sender, { last_koboy: now });
+        member.last_koboy = toDbTime(now);
+      }
+      const sisaCd = cdRemain(member.last_koboy, KOBOY_COOLDOWN);
 
       if (sisaCd > 0) {
         const jam = Math.floor(sisaCd / 3600000);

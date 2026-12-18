@@ -1553,7 +1553,7 @@ module.exports = {
   "rpg.ketik_job_untuk_melihat": "Ketik {v1}job untuk melihat detail pekerjaan.\nKetik {v2}gajian untuk ambil gaji harian.",
   "rpg.ketik_kiri_atau_kanan": "Ketik *kiri* atau *kanan* untuk menembak!\n",
   "rpg.ketik_saja_angkanya_langsung": "Ketik saja angkanya langsung (contoh: *7*)",
-  "rpg.koboy_kembali_patroli_dalam": "_Koboy kembali patroli dalam 45 menit_",
+  "rpg.koboy_kembali_patroli_dalam": "_Koboy kembali patroli dalam 5 jam_",
   "rpg.koboy_meleset": "🤠 *KOBOY — MELESET!*\n\n",
   "rpg.koboy_tangkap_penjahat": "🤠 *KOBOY — TANGKAP PENJAHAT!*\n\n",
   "rpg.koboy_tembakan_tepat": "🤠 *KOBOY — TEMBAKAN TEPAT!*\n\n",
