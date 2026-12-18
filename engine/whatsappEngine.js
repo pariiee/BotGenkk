@@ -229,6 +229,45 @@ function buildStore(dbPath) {
 }
 
 // ─── Load plugins ─────────────────────────────────────────────────────────────
+// ─── Cadangan kredensial sesi ────────────────────────────────────────────────
+// zapo mengosongkan auth_credentials setiap logout, termasuk logout paksa saat
+// WA melaporkan stream_error_device_removed. Akibatnya sesi yang sebenarnya
+// masih sah ikut hilang dan bot minta pairing ulang. Simpan salinan DB terakhir
+// yang masih punya me_jid, lalu pulihkan otomatis saat start bila sesi kosong.
+function sesiPunyaCreds(fileDb) {
+  try {
+    const Database = require('better-sqlite3');
+    const db = new Database(fileDb, { readonly: true, fileMustExist: true });
+    const rows = db.prepare('SELECT me_jid FROM auth_credentials').all();
+    db.close();
+    return rows.some(r => r && r.me_jid);
+  } catch (_) { return false; }
+}
+
+function pulihkanSesi(dbPath) {
+  const fileBak = dbPath + '.bak';
+  try {
+    if (!fs.existsSync(fileBak)) return false;
+    if (sesiPunyaCreds(dbPath)) return false;
+    if (!sesiPunyaCreds(fileBak)) return false;
+    for (const ekstensi of ['-wal', '-shm']) {
+      try { fs.rmSync(dbPath + ekstensi, { force: true }); } catch (_) {}
+    }
+    fs.copyFileSync(fileBak, dbPath);
+    return true;
+  } catch (_) { return false; }
+}
+
+async function cadangkanSesi(dbPath) {
+  try {
+    const Database = require('better-sqlite3');
+    const db = new Database(dbPath, { readonly: true, fileMustExist: true });
+    await db.backup(dbPath + '.bak');
+    db.close();
+    return true;
+  } catch (_) { return false; }
+}
+
 function loadPlugins(platform = 'whatsapp') {
   const handlers = [];
   const baseDir = path.resolve(__dirname, '../plugins/whatsapp');
@@ -419,6 +458,11 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
 
   const dbPath = path.join(botDir, 'session.db');
 
+  if (pulihkanSesi(dbPath)) {
+    console.log(`[Bot ${botId}] ♻️ Sesi dipulihkan dari cadangan`);
+    await logBot(botId, 'warn', 'Sesi dipulihkan dari cadangan (pairing tidak perlu diulang).');
+  }
+
   await logBot(botId, 'info', `Memulai bot "${botData.bot_name}"...`);
   // `stop_reason` dibersihkan di sini — satu-satunya titik semua jalur start
   // lewat (tombol Start, restart, auto-start boot, dan auto-start sesudah bayar).
@@ -512,6 +556,7 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
       botConnectedAt.set(botId, Date.now());
       sesiTerhubung.add(botId);
       await db.bot.setStatus(botId, 'connected', { isRunning: 1 });
+      cadangkanSesi(dbPath).catch(() => {}); // simpan sesi yang sudah pasti valid
       require('./watchdog').batalkanNotifMati(botId); // nyambung lagi -> kabar matinya dibatalkan
       broadcast(botId, 'status', { status: 'connected' });
       liveNumber = String(client.getCredentials?.()?.meJid || botData.bot_number || '').split('@')[0].split(':')[0];
