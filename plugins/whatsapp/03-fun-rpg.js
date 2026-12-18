@@ -2071,6 +2071,8 @@ module.exports = async function funRpgHandler(ctx) {
         'trader':              { minLevel: 10, gaji: { min: 100000, max: 800000  } },
         'hunter':              { minLevel: 5,  gaji: { min: 80000,  max: 300000  } },
         'polisi':              { minLevel: 30, gaji: { min: 300000, max: 500000  } },
+        // Job premium: pasukan patroli, syarat level tinggi.
+        'koboy':               { minLevel: 50, gaji: { min: 800000, max: 1000000 } },
         'salon':               { minLevel: 3,  gaji: { min: 90000,  max: 250000  } },
         'karyawan salon':      { minLevel: 5,  gaji: { min: 110000, max: 300000  } },
         'hair stylist':        { minLevel: 8,  gaji: { min: 130000, max: 350000  } },
@@ -2160,6 +2162,7 @@ module.exports = async function funRpgHandler(ctx) {
         'game developer': {min:180000,max:600000}, 'pemain sepak bola': {min:150000,max:500000},
         'trader': {min:100000,max:800000}, 'hunter': {min:80000,max:300000},
         'polisi': {min:300000,max:500000},
+        'koboy': {min:800000,max:1000000},
       };
 
       const gData   = JOB_GAJI[member.job] || { min: 50000, max: 100000 };
