@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Detail User — BotGenk</title>
+<!-- @include head.html -->
+</head>
+<body class="page-dashboard page-admin">
+<div class="app">
+
+  <main>
+    <!-- @include topbar.html -->
+
+    <div class="content admin-bento-content">
+      <div class="page-head" style="margin-bottom:18px;">
+        <a href="/kountole/users" style="display:inline-block;font-size:12.5px;color:var(--mute);text-decoration:none;margin-bottom:6px;">← Kembali ke Manajemen User</a>
+        <h1 id="du-nama" style="font-size:22px;font-weight:800;letter-spacing:-.02em;margin:0 0 4px;color:var(--ink);">Memuat…</h1>
+        <p id="du-sub" style="font-size:13.5px;color:var(--mute);margin:0;"></p>
+      </div>
+
+      <div id="du-kartu" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:16px;"></div>
+
+      <div class="adm-bar" id="du-aksi" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px;"></div>
+
+      <div class="card" style="margin-bottom:16px;">
+        <h3 style="font-size:14px;font-weight:700;margin:0 0 10px;color:var(--ink);">Bot milik user</h3>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead><tr><th>Bot</th><th>Platform</th><th>Status</th><th>Pesan masuk</th><th>Dibuat</th></tr></thead>
+            <tbody id="du-bot"><tr><td colspan="5" class="kosong">Memuat…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:16px;">
+        <h3 style="font-size:14px;font-weight:700;margin:0 0 10px;color:var(--ink);">Riwayat pesanan (10 terakhir)</h3>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead><tr><th>Order</th><th>Paket</th><th>Nominal</th><th>Metode</th><th>Status</th><th>Tanggal</th></tr></thead>
+            <tbody id="du-order"><tr><td colspan="6" class="kosong">Memuat…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 style="font-size:14px;font-weight:700;margin:0 0 10px;color:var(--ink);">Jurnal saldo (10 terakhir)</h3>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead><tr><th>Tipe</th><th>Jumlah</th><th>Saldo sesudah</th><th>Keterangan</th><th>Tanggal</th></tr></thead>
+            <tbody id="du-ledger"><tr><td colspan="5" class="kosong">Memuat…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="/js/admin-user.js?v=1"></script>
+</body>
+</html>

@@ -492,6 +492,9 @@ app.use('/api/admin', auth.requireAuth, (req, res, next) => {
 });
 
 app.get('/api/admin/users',          auth.requireAuth, auth.requireKing, auth.listUsers);
+app.post('/api/admin/users/aksi-massal', auth.requireAuth, auth.requireSuperAdmin, auth.aksiMassal);
+app.get('/api/admin/users/:id/detail',   auth.requireAuth, auth.requireKing, auth.userDetail);
+app.post('/api/admin/users/:id/perpanjang', auth.requireAuth, auth.requireSuperAdmin, auth.perpanjangUser);
 app.patch('/api/admin/users/:id',    auth.requireAuth, auth.requireSuperAdmin, auth.updateUser);
 app.delete('/api/admin/users/:id',   auth.requireAuth, auth.requireSuperAdmin, auth.deleteUser);
 
@@ -589,6 +592,7 @@ app.get([
   '/kountole/nodes',
   '/kountole/logs'
 ], halamanPrivat('admin.html'));
+app.get('/kountole/user/:id', halamanPrivat('admin-user.html'));
 app.get('/login',           halaman('login.html'));
 app.get('/register',        halaman('login.html'));
 app.get('/register/pending', halaman('register-pending.html'));

@@ -155,6 +155,10 @@
     return customDialog({ title, message, hint, placeholder, defaultValue, okText, cancelText, isPrompt: true });
   }
 
+  // dipakai juga oleh halaman lain (mis. detail user)
+  window.customConfirm = customConfirm;
+  window.customPrompt = customPrompt;
+
   // ── Floating Action Popover Menu (3-dots ⋮) ─────────────────────────
   let menuAktif = null;
   function tutupAksiMenu() {
@@ -417,9 +421,44 @@
     renderUser();
   }
 
+  const dipilih = new Set(); // id user yang dicentang buat aksi massal
+
+  function cocokFilter(u, f) {
+    if (!f) return true;
+    const waktu = u.plan_expired_at
+      ? new Date(String(u.plan_expired_at).replace(' ', 'T') + 'Z').getTime() : 0;
+    const habis = !waktu || waktu < Date.now();
+    const gratis = !u.plan || u.plan === 'user';
+    if (f === 'aktif') return !!u.is_active;
+    if (f === 'nonaktif') return !u.is_active;
+    if (f === 'belum-verif') return !u.email_verified;
+    if (f === 'gratis') return gratis;
+    if (f === 'langganan') return !gratis && !habis;
+    if (f === 'habis') return !gratis && habis;
+    return true;
+  }
+
+  function waktuLalu(s) {
+    if (!s) return '<span style="color:var(--mute)">—</span>';
+    const t = new Date(String(s).includes('T') ? s : String(s).replace(' ', 'T') + 'Z').getTime();
+    if (!t) return '—';
+    const menit = Math.floor(Math.max(0, Date.now() - t) / 60000);
+    if (menit < 1) return 'baru saja';
+    if (menit < 60) return menit + ' menit lalu';
+    const jam = Math.floor(menit / 60);
+    if (jam < 24) return jam + ' jam lalu';
+    const hari = Math.floor(jam / 24);
+    if (hari < 30) return hari + ' hari lalu';
+    return tanggal(s);
+  }
+
   function renderUser() {
-    const q = (document.getElementById('cari-user').value || '').toLowerCase();
-    const rows = cacheUser.filter((u) => !q || (u.username || '').toLowerCase().includes(q));
+    const q = (document.getElementById('cari-user').value || '').trim().toLowerCase();
+    const f = document.getElementById('filter-user')?.value || '';
+    const rows = cacheUser.filter((u) => {
+      const cocokCari = !q || (u.username || '').toLowerCase().includes(q) || (u.email || '').toLowerCase().includes(q);
+      return cocokCari && cocokFilter(u, f);
+    });
     const tb = document.getElementById('tbl-user').querySelector('tbody');
     tb.innerHTML = '';
     rows.forEach((u) => {
@@ -428,24 +467,114 @@
           ? ' <span class="badge" style="background:rgba(16,185,129,.12);color:#059669;border:1px solid rgba(16,185,129,.25);font-size:10px;padding:1px 6px;margin-left:4px;font-weight:600;">Terverifikasi</span>'
           : ' <span class="badge" style="background:rgba(245,158,11,.12);color:#d97706;border:1px solid rgba(245,158,11,.25);font-size:10px;padding:1px 6px;margin-left:4px;font-weight:600;">Belum Verifikasi</span>'
       ) : '';
+      const gratis = !u.plan || u.plan === 'user';
       const tr = document.createElement('tr');
       tr.innerHTML =
-        '<td><b>' + u.username + '</b>' + (u.email ? '<br><small style="display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px;margin-top:2px;">' + esc(u.email) + emailBadge + '</small>' : '') + '</td>' +
+        '<td><input type="checkbox" class="cek-user" value="' + u.id + '"' + (dipilih.has(Number(u.id)) ? ' checked' : '') + ' /></td>' +
+        '<td><a href="/kountole/user/' + u.id + '" style="color:inherit;text-decoration:none"><b>' + esc(u.username) + '</b></a>' + (u.email ? '<br><small style="display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px;margin-top:2px;">' + esc(u.email) + emailBadge + '</small>' : '') + '</td>' +
         '<td><span class="badge role-' + (u.role_efektif || u.role) + '">' + (u.role_label || u.role) + '</span></td>' +
-        '<td>' + (u.plan_name || u.plan || 'Gratis') + '</td>' +
+        '<td>' + namaPaket(u) + '</td>' +
         '<td>' + tanggal(u.plan_expired_at) + '</td>' +
         '<td>' + (u.plan_slots ?? 'paket') + '</td>' +
         '<td>' + (u.bot_count ?? u.slots_used ?? 0) + '</td>' +
         '<td>' + (u.is_active ? '<span class="dot on"></span> Aktif' : '<span class="dot off"></span> Nonaktif') + '</td>' +
-        '<td class="aksi">' +
+        '<td style="white-space:nowrap">' + waktuLalu(u.last_aktif_at) + '</td>' +
+        '<td class="aksi" style="white-space:nowrap">' +
+          (gratis ? '' : '<button type="button" class="btn btn-outline btn-sm" data-act="perpanjangUser(' + u.id + ')" title="Perpanjang 30 hari" style="height:28px;padding:0 10px;font-size:12px;border-radius:8px;margin-right:6px;">+30 hari</button>') +
           '<button type="button" class="btn-more" data-act="menuUser(' + u.id + ', \'' + esc(u.username) + '\', ' + (u.is_active ? 1 : 0) + ')" title="Pilihan aksi">' +
             '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="12" cy="19" r="2.2"/></svg>' +
           '</button>' +
         '</td>';
       tb.appendChild(tr);
     });
-    if (!rows.length) tb.innerHTML = '<tr><td colspan="8" class="kosong">Tidak ada user.</td></tr>';
+    if (!rows.length) tb.innerHTML = '<tr><td colspan="10" class="kosong">Tidak ada user.</td></tr>';
+    perbaruiBarMassal();
   }
+
+  // Paket legacy (mis. trial/ultra) tidak ada di pricingStore → getPlan
+  // mengembalikan "Gratis". Tampilkan nama aslinya biar tidak menyesatkan.
+  function namaPaket(u) {
+    const plan = String(u.plan || '').trim();
+    if (!plan) return 'Gratis';
+    if (u.plan_name && !(u.plan_name === 'Gratis' && plan !== 'user')) return u.plan_name;
+    return plan.charAt(0).toUpperCase() + plan.slice(1);
+  }
+
+  function perbaruiBarMassal() {
+    const bar = document.getElementById('bar-massal');
+    const info = document.getElementById('massal-info');
+    if (!bar) return;
+    bar.style.display = dipilih.size ? '' : 'none';
+    if (info) info.textContent = dipilih.size + ' akun dipilih';
+    const semua = document.getElementById('cek-semua');
+    const kotak = document.querySelectorAll('#tbl-user tbody .cek-user');
+    if (semua) semua.checked = kotak.length > 0 && dipilih.size >= kotak.length;
+  }
+
+  window.bersihkanPilihan = function () {
+    dipilih.clear();
+    document.querySelectorAll('#tbl-user tbody .cek-user').forEach((c) => { c.checked = false; });
+    perbaruiBarMassal();
+  };
+
+  window.perpanjangUser = async function (id) {
+    const u = cacheUser.find((x) => Number(x.id) === Number(id)) || {};
+    const ok = await customConfirm({
+      title: 'Perpanjang paket',
+      message: 'Tambah 30 hari untuk ' + (u.username || ('user #' + id)) + ' (' + (u.plan_name || u.plan || '-') + ')? Sisa masa aktif tetap dihitung.',
+      okText: 'Perpanjang',
+    });
+    if (!ok) return;
+    const d = await api('/api/admin/users/' + id + '/perpanjang', {
+      method: 'POST',
+      body: JSON.stringify({ hari: 30 }),
+    });
+    if (!d?.ok) return showToast(d?.message || 'Gagal memperpanjang paket', 'error');
+    showToast(d.message || 'Paket diperpanjang', 'success');
+    muatUser();
+  };
+
+  window.aksiMassal = async function (aksi) {
+    const ids = Array.from(dipilih);
+    if (!ids.length) return showToast('Belum ada akun yang dipilih', 'error');
+    const teks = {
+      aktif: 'Aktifkan akun', nonaktif: 'Nonaktifkan akun',
+      verifikasi: 'Verifikasi akun', perpanjang: 'Perpanjang paket +30 hari',
+    };
+    const judul = teks[aksi] || aksi;
+    const ok = await customConfirm({
+      title: judul + ' (' + ids.length + ')',
+      message: 'Berlaku untuk ' + ids.length + ' akun terpilih. Lanjutkan?',
+      okText: judul,
+      danger: aksi === 'nonaktif',
+    });
+    if (!ok) return;
+    const d = await api('/api/admin/users/aksi-massal', {
+      method: 'POST',
+      body: JSON.stringify({ aksi, ids, hari: 30 }),
+    });
+    if (!d?.ok) return showToast(d?.message || 'Gagal menjalankan aksi', 'error');
+    showToast(d.message || 'Aksi selesai', 'success');
+    dipilih.clear();
+    muatUser();
+  };
+
+  document.addEventListener('change', (e) => {
+    if (e.target.id === 'cek-semua') {
+      document.querySelectorAll('#tbl-user tbody .cek-user').forEach((c) => {
+        c.checked = e.target.checked;
+        if (e.target.checked) dipilih.add(Number(c.value)); else dipilih.delete(Number(c.value));
+      });
+      return perbaruiBarMassal();
+    }
+    if (e.target.classList.contains('cek-user')) {
+      const id = Number(e.target.value);
+      if (e.target.checked) dipilih.add(id); else dipilih.delete(id);
+      perbaruiBarMassal();
+    }
+  });
+  document.getElementById('filter-user')?.addEventListener('change', renderUser);
+  document.getElementById('cari-user')?.addEventListener('input', renderUser);
 
   async function toggleAktif(id, aktif) {
     id = parseInt(id, 10);

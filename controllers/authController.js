@@ -60,6 +60,12 @@ async function requireAuth(req, res, next) {
   }
 
   req.user = decoded; // { id, username, role, tv }
+  // Jejak "terakhir aktif": satu UPDATE PK, dan hanya kalau stempelnya sudah
+  // lebih tua dari 5 menit — biar tidak jadi beban di tiap request.
+  pool.execute(
+    'UPDATE users SET last_aktif_at = NOW() WHERE id = ? AND (last_aktif_at IS NULL OR last_aktif_at < NOW() - INTERVAL 5 MINUTE)',
+    [decoded.id]
+  ).catch(() => {});
   next();
 }
 
@@ -607,7 +613,7 @@ async function listUsers(req, res) {
   try {
     const [users] = await pool.execute(
       `SELECT u.id, u.username, u.email, u.role, u.plan, u.plan_expired_at, u.plan_slots,
-              u.trial_used_at, u.is_active, u.created_at,
+              u.trial_used_at, u.is_active, u.created_at, u.last_aktif_at,
               (u.email_verified_at IS NOT NULL OR (SELECT COUNT(*) FROM email_verifications ev WHERE ev.user_id = u.id AND ev.used_at IS NOT NULL) > 0) AS email_verified,
               COUNT(b.id) AS bot_count
        FROM users u
@@ -726,6 +732,177 @@ async function updateUser(req, res) {
     return res.json({ ok: true, message: 'User diperbarui' });
   } catch (err) {
     console.error('[Auth] updateUser error:', err);
+    return sendError(res, 500, 'Terjadi kesalahan server');
+  }
+}
+
+// ─── GET /api/admin/users/:id/detail  (halaman detail satu user) ─────────────
+
+async function userDetail(req, res) {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(id) || id <= 0) return sendError(res, 400, 'ID user tidak valid');
+
+    const [rows] = await pool.execute(
+      `SELECT id, username, email, phone, role, plan, plan_expired_at, plan_slots,
+              saldo, auto_renew, is_active, trial_used_at, created_at, updated_at,
+              last_aktif_at, extra_owners, extra_quota, avatar_url,
+              (email_verified_at IS NOT NULL OR (SELECT COUNT(*) FROM email_verifications ev WHERE ev.user_id = users.id AND ev.used_at IS NOT NULL) > 0) AS email_verified
+       FROM users WHERE id = ? LIMIT 1`,
+      [id]
+    );
+    const u = rows[0];
+    if (!u) return sendError(res, 404, 'User tidak ditemukan');
+
+    const [bots] = await pool.execute(
+      `SELECT id, bot_name, bot_number, platform, status, is_running,
+              received_count, receive_limit, prefix, created_at
+       FROM bots WHERE user_id = ? ORDER BY id DESC`, [id]
+    );
+    const [orders] = await pool.execute(
+      `SELECT order_id, plan, amount, method, status, created_at, paid_at
+       FROM orders WHERE user_id = ? ORDER BY id DESC LIMIT 10`, [id]
+    );
+    const [ledger] = await pool.execute(
+      `SELECT tipe, jumlah, saldo_sesudah, alasan, created_at
+       FROM wallet_ledger WHERE user_id = ? ORDER BY id DESC LIMIT 10`, [id]
+    );
+    const [[total]] = await pool.execute(
+      "SELECT COALESCE(SUM(amount),0) AS total FROM orders WHERE user_id = ? AND status = 'paid'", [id]
+    );
+
+    return res.json({
+      ok: true,
+      user: {
+        ...u,
+        email_verified: Number(u.email_verified || 0) > 0,
+        role_efektif: roleOf(u),
+        plan_name: pricingStore.getPlan(u.plan).name,
+        langganan_aktif: !!u.plan_expired_at && new Date(u.plan_expired_at) > new Date(),
+        total_bayar: Number(total.total || 0),
+      },
+      bots, orders, ledger,
+    });
+  } catch (err) {
+    console.error('[Auth] userDetail error:', err);
+    return sendError(res, 500, 'Terjadi kesalahan server');
+  }
+}
+
+// ─── POST /api/admin/users/:id/perpanjang  (1 klik, tambah masa aktif) ───────
+
+async function perpanjangUser(req, res) {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(id) || id <= 0) return sendError(res, 400, 'ID user tidak valid');
+    const hari = Math.max(1, Math.min(3650, parseInt(req.body?.hari, 10) || 30));
+
+    const [rows] = await pool.execute('SELECT username, plan, plan_expired_at FROM users WHERE id = ? LIMIT 1', [id]);
+    const u = rows[0];
+    if (!u) return sendError(res, 404, 'User tidak ditemukan');
+    if (!u.plan || u.plan === 'user')
+      return sendError(res, 400, 'User masih paket Gratis — atur paketnya dulu di Edit Akun');
+
+    // Dasar perpanjangan: masa aktif yang masih jalan (jangan hanguskan sisa
+    // harinya), atau hari ini kalau sudah lewat.
+    const dasar = Math.max(Date.now(), u.plan_expired_at ? new Date(u.plan_expired_at).getTime() : 0);
+    const baru = new Date(dasar + hari * 864e5);
+    baru.setHours(23, 59, 59, 0);
+
+    await pool.execute('UPDATE users SET plan_expired_at = ? WHERE id = ?', [baru, id]);
+
+    try {
+      const { catatLogSistem } = require('./sistemController');
+      catatLogSistem({
+        category: 'admin', level: 'success', actor: req.user?.username || 'admin',
+        action: 'PERPANJANG_USER',
+        message: `Admin ${req.user?.username || id} memperpanjang paket ${u.username} +${hari} hari (sampai ${baru.toISOString().slice(0, 10)})`,
+        ip: req.ip,
+      });
+    } catch { /* log gagal tidak membatalkan perpanjangan */ }
+
+    const sisa = Math.max(0, Math.ceil((baru.getTime() - Date.now()) / 864e5));
+    return res.json({ ok: true, message: `Paket ${u.username} diperpanjang +${hari} hari (sisa ${sisa} hari)`, plan_expired_at: baru });
+  } catch (err) {
+    console.error('[Auth] perpanjangUser error:', err);
+    return sendError(res, 500, 'Terjadi kesalahan server');
+  }
+}
+
+// ─── POST /api/admin/users/aksi-massal  (aktif/nonaktif/verifikasi/perpanjang)
+
+async function aksiMassal(req, res) {
+  try {
+    const aksi = String(req.body?.aksi || '');
+    const daftar = Array.isArray(req.body?.ids) ? req.body.ids : [];
+    const ids = daftar.map((n) => parseInt(n, 10)).filter((n) => Number.isInteger(n) && n > 0);
+    const hari = Math.max(1, Math.min(3650, parseInt(req.body?.hari, 10) || 30));
+
+    if (!ids.length) return sendError(res, 400, 'Tidak ada user yang dipilih');
+    if (ids.length > 500) return sendError(res, 400, 'Maksimal 500 akun sekali jalan');
+    if (!['aktif', 'nonaktif', 'verifikasi', 'perpanjang'].includes(aksi))
+      return sendError(res, 400, 'Aksi tidak dikenal');
+
+    // Jangan sampai admin mengunci dirinya sendiri dari dashboard.
+    const sasaran = aksi === 'nonaktif' ? ids.filter((x) => x !== Number(req.user.id)) : ids;
+    if (!sasaran.length) return sendError(res, 400, 'Tidak bisa menonaktifkan akun sendiri');
+
+    const inList = sasaran.map(() => '?').join(',');
+    let berubah = 0;
+
+    if (aksi === 'aktif' || aksi === 'nonaktif') {
+      const [r] = await pool.execute(
+        `UPDATE users SET is_active = ? WHERE id IN (${inList})`,
+        [aksi === 'aktif' ? 1 : 0, ...sasaran]
+      );
+      berubah = r.affectedRows || 0;
+    } else if (aksi === 'verifikasi') {
+      const [r] = await pool.execute(
+        `UPDATE users SET is_active = 1, email_verified_at = COALESCE(email_verified_at, NOW()) WHERE id IN (${inList})`,
+        sasaran
+      );
+      berubah = r.affectedRows || 0;
+      // Jejak yang dibaca badge "Terverifikasi" di daftar user.
+      for (const uid of sasaran) {
+        const [[sudah]] = await pool.execute(
+          'SELECT COUNT(*) AS n FROM email_verifications WHERE user_id = ? AND used_at IS NOT NULL', [uid]);
+        if (!Number(sudah?.n || 0)) {
+          await pool.execute(
+            'INSERT INTO email_verifications (user_id, token, expires_at, used_at) VALUES (?, ?, NOW(), NOW())',
+            [uid, 'manual-' + uid + '-' + Date.now().toString(36)]);
+        }
+      }
+    } else {
+      const [baris] = await pool.execute(
+        `SELECT id, plan, plan_expired_at FROM users WHERE id IN (${inList})`, sasaran);
+      for (const b of baris) {
+        if (!b.plan || b.plan === 'user') continue; // paket Gratis tidak punya masa aktif
+        const dasar = Math.max(Date.now(), b.plan_expired_at ? new Date(b.plan_expired_at).getTime() : 0);
+        const baru = new Date(dasar + hari * 864e5);
+        baru.setHours(23, 59, 59, 0);
+        await pool.execute('UPDATE users SET plan_expired_at = ? WHERE id = ?', [baru, b.id]);
+        berubah++;
+      }
+    }
+
+    const label = {
+      aktif: 'Diaktifkan', nonaktif: 'Dinonaktifkan',
+      verifikasi: 'Diverifikasi', perpanjang: `Diperpanjang +${hari} hari`,
+    }[aksi];
+
+    try {
+      const { catatLogSistem } = require('./sistemController');
+      catatLogSistem({
+        category: 'admin', level: 'success', actor: req.user?.username || 'admin',
+        action: 'AKSI_MASSAL',
+        message: `Admin ${req.user?.username || '-'} menjalankan ${aksi} massal ke ${berubah} akun (${sasaran.join(',')})`,
+        ip: req.ip,
+      });
+    } catch { /* log gagal tidak membatalkan aksi */ }
+
+    return res.json({ ok: true, berubah, message: `${label}: ${berubah} akun` });
+  } catch (err) {
+    console.error('[Auth] aksiMassal error:', err);
     return sendError(res, 500, 'Terjadi kesalahan server');
   }
 }
@@ -1212,5 +1389,6 @@ module.exports = {
   forgotPassword, resetPassword,
   googleRedirect, googleCallback,
   listUsers, updateUser, deleteUser,
+  userDetail, perpanjangUser, aksiMassal,
   requireAuth, requireKing, requireSuperAdmin, sesiHalaman,
 };

@@ -23,16 +23,36 @@
 
       <!-- ── Manajemen User ─────────────────────────────────────── -->
       <section id="pane-user" style="display:none">
-        <div class="adm-bar">
-          <input class="inp" id="cari-user" placeholder="Cari username…" />
+        <div class="adm-bar" style="flex-wrap:wrap;gap:8px">
+          <input class="inp" id="cari-user" placeholder="Cari username / email…" style="max-width:260px" />
+          <select class="inp" id="filter-user" style="max-width:200px" title="Filter cepat">
+            <option value="">Semua user</option>
+            <option value="aktif">Status: Aktif</option>
+            <option value="nonaktif">Status: Nonaktif</option>
+            <option value="belum-verif">Belum verifikasi</option>
+            <option value="langganan">Langganan aktif</option>
+            <option value="habis">Langganan habis</option>
+            <option value="gratis">Paket Gratis</option>
+          </select>
           <button class="btn btn-outline" data-act="muatUser">Muat Ulang</button>
         </div>
+
+        <div class="adm-bar" id="bar-massal" style="display:none;flex-wrap:wrap;gap:8px;align-items:center">
+          <b id="massal-info" style="font-size:13px">0 akun dipilih</b>
+          <button class="btn btn-outline btn-sm" data-act="aksiMassal('aktif')">Aktifkan</button>
+          <button class="btn btn-outline btn-sm" data-act="aksiMassal('nonaktif')">Nonaktifkan</button>
+          <button class="btn btn-outline btn-sm" data-act="aksiMassal('verifikasi')">Verifikasi</button>
+          <button class="btn btn-outline btn-sm" data-act="aksiMassal('perpanjang')">Perpanjang +30 hari</button>
+          <button class="btn btn-outline btn-sm" data-act="bersihkanPilihan" style="margin-left:auto">Batal pilih</button>
+        </div>
+
         <div class="tbl-wrap">
           <table class="tbl" id="tbl-user">
             <thead>
               <tr>
+                <th style="width:34px"><input type="checkbox" id="cek-semua" title="Pilih semua" /></th>
                 <th>User</th><th>Role</th><th>Paket</th><th>Berakhir</th>
-                <th>Slot</th><th>Bot</th><th>Status</th><th>Aksi</th>
+                <th>Slot</th><th>Bot</th><th>Status</th><th>Terakhir aktif</th><th>Aksi</th>
               </tr>
             </thead>
             <tbody></tbody>
@@ -575,6 +595,6 @@
   </div>
 </div>
 
-<script src="/js/admin.js?v=7"></script>
+<script src="/js/admin.js?v=8"></script>
 </body>
 </html>
