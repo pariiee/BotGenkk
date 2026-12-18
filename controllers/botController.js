@@ -240,6 +240,9 @@ async function getBot(req, res) {
       bot: {
         ...denganSlug(rows[0]),
         is_running: rows[0].is_running === 1,
+        // Dipakai UI untuk menyembunyikan tombol beli kuota: admin boleh membuka
+        // bot member, tapi pembelian add-on memotong saldo PEMILIK bot.
+        milik_sendiri: Number(rows[0].user_id) === Number(req.user.id),
         // Saklar sambutan owner disimpan di data/bot-global-settings.json
         sambutan: require('../config/globalSettings').getBotGlobalSetting(rows[0].id, 'sambutan', true),
       },

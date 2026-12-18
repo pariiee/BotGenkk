@@ -296,6 +296,13 @@
     const d = await api('/api/bots/' + botId);
     if (!d?.ok) { alert('Bot tidak ditemukan'); location.href = '/dashboard'; return; }
     const b = d.bot;
+    // Tombol beli kuota hanya untuk pemilik bot. Admin yang membuka bot member
+    // tidak boleh melihatnya: pembelian memotong saldo pemilik bot, bukan saldo
+    // orang yang sedang login. Elemennya DIBUANG, bukan disembunyikan — CSS panel
+    // memaksa `display:inline-flex !important` untuk tombol ini.
+    if (b.milik_sendiri === false) {
+      document.getElementById('btn-tambah-respon')?.remove();
+    }
     document.title = 'Statistik ' + b.bot_name + ' — BotGenk';
     document.getElementById('hdr-name').textContent = b.bot_name;
     document.getElementById('hdr-icon').innerHTML = platIcon(b.platform, 18);
