@@ -830,6 +830,9 @@ async function getBotStats(req, res) {
         platform: bot.platform,
         receive_limit: Number(bot.receive_limit || 0),
         receive_count: Number(bot.received_count || 0),
+        // Sisa kuota versi engine (jatah paket + bonus top-up), supaya angka di
+        // halaman sama dengan yang benar-benar ditegakkan.
+        kuota: await require('../engine/kuota').sisaKuota(bot.id).catch(() => null),
       },
       ringkas: {
         cmd_total:   Number(ringkas.cmd_total || 0),
@@ -912,6 +915,15 @@ async function resolveInvite(req, res) {
   }
 }
 
+/**
+ * POST /api/bots/:id/tambah-respon — beli 1.000 kuota respon tambahan
+ * seharga Rp 500 dari saldo dompet.
+ *
+ * Saldo disimpan di `users.saldo` (tidak ada tabel `wallets` di skema ini), dan
+ * kuota bonus masuk ke `kuota_tambahan`, BUKAN dinaikkan ke `bots.receive_limit`:
+ * kolom itu cuma boleh MENURUNKAN jatah paket, jadi menaikkannya tidak
+ * berpengaruh ke penegakan kuota.
+ */
 async function beliRespon(req, res) {
   const conn = await pool.getConnection();
   try {
@@ -922,8 +934,9 @@ async function beliRespon(req, res) {
     const TAMBAHAN_RESPON = 1000;
 
     await conn.beginTransaction();
+    // FOR UPDATE: dua klik/dua tab tidak boleh sama-sama lolos cek saldo.
     const [w] = await conn.execute(
-      'SELECT saldo FROM wallets WHERE user_id = ? FOR UPDATE',
+      'SELECT saldo FROM users WHERE id = ? FOR UPDATE',
       [req.user.id]
     );
     const saldo = Number(w[0]?.saldo || 0);
@@ -935,32 +948,45 @@ async function beliRespon(req, res) {
     }
 
     const saldoBaru = saldo - BIAYA;
-    await conn.execute('UPDATE wallets SET saldo = ? WHERE user_id = ?', [saldoBaru, req.user.id]);
-    
+    await conn.execute('UPDATE users SET saldo = ? WHERE id = ?', [saldoBaru, req.user.id]);
+
+    // Satu baris ledger per pembelian, di transaksi yang sama. `ref` unik.
     const ref = `addon-respon:${req.user.id}:${bot.id}:${Date.now()}`;
     await conn.execute(
-      `INSERT INTO wallet_ledger (user_id, tipe, jumlah, saldo_akhir, ref, catatan)
+      `INSERT INTO wallet_ledger (user_id, tipe, jumlah, saldo_sesudah, ref, alasan)
        VALUES (?, 'perpanjang', ?, ?, ?, ?)`,
-      [req.user.id, -BIAYA, saldoBaru, ref, `Tambah 1.000 respon bot #${bot.id}`]
+      [req.user.id, -BIAYA, saldoBaru, ref, `Tambah 1.000 kuota respon bot #${bot.id}`]
     );
 
+    // UPSERT bonus: ditambahkan di atas jatah paket (lihat engine/kuota.js).
     await conn.execute(
-      'UPDATE bots SET receive_limit = receive_limit + ? WHERE id = ?',
-      [TAMBAHAN_RESPON, bot.id]
+      `INSERT INTO kuota_tambahan (bot_id, jumlah, catatan) VALUES (?, ?, ?)
+       ON DUPLICATE KEY UPDATE jumlah = jumlah + VALUES(jumlah), catatan = VALUES(catatan)`,
+      [bot.id, TAMBAHAN_RESPON, `Beli 1.000 respon (user #${req.user.id})`]
     );
+
+    // Bot yang sempat mati karena kuota habis langsung dihidupkan lagi.
+    try {
+      await conn.execute(
+        "UPDATE bots SET stop_reason = NULL WHERE id = ? AND stop_reason = 'expired'",
+        [bot.id]
+      );
+    } catch { /* kolom stop_reason tidak ada di DB lama — bukan alasan gagal */ }
 
     await conn.commit();
     conn.release();
 
-    const [b] = await pool.execute('SELECT receive_limit FROM bots WHERE id = ?', [bot.id]);
+    const { sisaKuota } = require('../engine/kuota');
+    const sesudah = await sisaKuota(bot.id).catch(() => null);
     return res.json({
       ok: true,
       message: 'Berhasil menambah 1.000 kuota respon!',
-      receive_limit: b[0]?.receive_limit || 0,
+      receive_limit: Number(bot.receive_limit || 0),
+      kuota: sesudah,
       saldo: saldoBaru,
     });
   } catch (err) {
-    await conn.rollback();
+    try { await conn.rollback(); } catch { /* belum mulai transaksi */ }
     conn.release();
     console.error('[Bot] beliRespon error:', err);
     return sendError(res, 500, 'Gagal menambah kuota respon');

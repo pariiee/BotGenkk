@@ -97,11 +97,18 @@
 
     const stRes = document.getElementById('st-res');
     if (stRes && d.bot) {
-      const terpakai = Number(d.bot.receive_count || 0);
-      const total = Number(d.bot.receive_limit || 0);
-      stRes.textContent = total > 0 ? (n(Math.max(0, total - terpakai)) + ' sisa') : 'Tanpa batas';
+      // Pakai angka dari engine (jatah paket + bonus top-up) kalau ada.
+      const kq = d.bot.kuota || null;
+      const terpakai = Number(kq ? kq.terpakai : (d.bot.receive_count || 0));
+      const total = Number(kq ? kq.batas : (d.bot.receive_limit || 0));
+      const tanpaBatas = kq ? !!kq.tanpaBatas : !(total > 0);
+      const sisa = kq && kq.sisa !== null && kq.sisa !== undefined ? kq.sisa : Math.max(0, total - terpakai);
+      stRes.textContent = tanpaBatas ? 'Tanpa batas' : (n(sisa) + ' sisa');
       const sub = document.getElementById('st-res-sub');
-      if (sub && total > 0) sub.textContent = 'dari total ' + n(total) + ' respon';
+      if (sub && !tanpaBatas) {
+        sub.textContent = 'dari total ' + n(total) + ' respon' +
+          (kq && kq.bonus > 0 ? ' (bonus ' + n(kq.bonus) + ')' : '');
+      }
     }
 
     // Render 5 Command Paling Sering (Horizontal Leaderboard Bar)
