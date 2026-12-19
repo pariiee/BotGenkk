@@ -614,6 +614,9 @@ async function listUsers(req, res) {
     const [users] = await pool.execute(
       `SELECT u.id, u.username, u.email, u.role, u.plan, u.plan_expired_at, u.plan_slots,
               u.trial_used_at, u.is_active, u.created_at, u.last_aktif_at,
+              u.saldo, u.auto_renew,
+              (u.trial_ip IS NOT NULL AND u.trial_ip <> ''
+                AND (SELECT COUNT(*) FROM users u2 WHERE u2.trial_ip = u.trial_ip) > 1) AS trial_ip_dup,
               (u.email_verified_at IS NOT NULL OR (SELECT COUNT(*) FROM email_verifications ev WHERE ev.user_id = u.id AND ev.used_at IS NOT NULL) > 0) AS email_verified,
               COUNT(b.id) AS bot_count
        FROM users u
@@ -626,15 +629,23 @@ async function listUsers(req, res) {
     const paket = pricingStore.plans();
     return res.json({
       ok: true,
-      users: users.map((u) => ({
-        ...u,
-        email_verified: Number(u.email_verified || 0) > 0,
-        role_efektif: roleOf(u),
-        plan_name: pricingStore.getPlan(u.plan).name,
-        langganan_aktif: !!u.plan_expired_at && new Date(u.plan_expired_at) > new Date(),
-        slots_max: slotsOf(u, paket),
-        bot_count: Number(u.bot_count),
-      })),
+      users: users.map((u) => {
+        const out = {
+          ...u,
+          email_verified: Number(u.email_verified || 0) > 0,
+          role_efektif: roleOf(u),
+          plan_name: pricingStore.getPlan(u.plan).name,
+          langganan_aktif: !!u.plan_expired_at && new Date(u.plan_expired_at) > new Date(),
+          slots_max: slotsOf(u, paket),
+          bot_count: Number(u.bot_count),
+          saldo: Number(u.saldo || 0),
+          auto_renew: Number(u.auto_renew || 0) === 1,
+          trial_ip_dup: Number(u.trial_ip_dup || 0) > 0,
+        };
+        // IP trial tidak dikirim ke klien, cukup flag duplikatnya.
+        delete out.trial_ip;
+        return out;
+      }),
     });
   } catch (err) {
     console.error('[Auth] listUsers error:', err);

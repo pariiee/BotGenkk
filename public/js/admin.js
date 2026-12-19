@@ -456,10 +456,20 @@
 
   const dipilih = new Set(); // id user yang dicentang buat aksi massal
 
+  // API mengirim tanggal ISO ("2026-12-26T10:21:30.000Z"); data lama masih
+  // "YYYY-MM-DD HH:MM:SS" (UTC). Dua-duanya harus kebaca, kalau tidak filter
+  // tanggal selalu salah (semua dianggap kedaluwarsa).
+  function keWaktu(s) {
+    if (!s) return 0;
+    const t = String(s);
+    const iso = t.includes('T') ? t : t.replace(' ', 'T') + 'Z';
+    const ms = new Date(iso).getTime();
+    return Number.isFinite(ms) ? ms : 0;
+  }
+
   function cocokFilter(u, f) {
     if (!f) return true;
-    const waktu = u.plan_expired_at
-      ? new Date(String(u.plan_expired_at).replace(' ', 'T') + 'Z').getTime() : 0;
+    const waktu = keWaktu(u.plan_expired_at);
     const habis = !waktu || waktu < Date.now();
     const gratis = !u.plan || u.plan === 'user';
     if (f === 'aktif') return !!u.is_active;
@@ -468,7 +478,30 @@
     if (f === 'gratis') return gratis;
     if (f === 'langganan') return !gratis && !habis;
     if (f === 'habis') return !gratis && habis;
+    if (f === 'segera') return !gratis && !habis && waktu - Date.now() <= 7 * 86400000;
+    if (f === 'trial') return !!u.trial_used_at;
+    if (f === 'trial-ganda') return !!u.trial_ip_dup;
+    if (f === 'autorenew') return !!u.auto_renew;
+    if (f === 'saldo') return Number(u.saldo || 0) > 0;
+    if (f === 'nonaktif30') {
+      const la = keWaktu(u.last_aktif_at);
+      return !la || Date.now() - la > 30 * 86400000;
+    }
     return true;
+  }
+
+  // Sisa masa aktif dalam hari; merah kalau <=3 hari, oranye kalau <=7.
+  function sisaMasa(s) {
+    if (!s) return '<span style="color:var(--mute)">—</span>';
+    const t = keWaktu(s);
+    if (!t) return '—';
+    const hari = Math.ceil((t - Date.now()) / 86400000);
+    const judul = ' title="Berakhir: ' + esc(String(s)) + '"';
+    if (hari < 0) return '<span style="color:#B42318;font-weight:600"' + judul + '>Kedaluwarsa</span>';
+    if (hari === 0) return '<span style="color:#B42318;font-weight:600"' + judul + '>Hari ini</span>';
+    if (hari <= 3) return '<span style="color:#B42318;font-weight:600"' + judul + '>' + hari + ' hari lagi</span>';
+    if (hari <= 7) return '<span style="color:#B54708;font-weight:600"' + judul + '>' + hari + ' hari lagi</span>';
+    return '<span' + judul + '>' + hari + ' hari lagi</span>';
   }
 
   function waktuLalu(s) {
@@ -504,12 +537,18 @@
       const tr = document.createElement('tr');
       tr.innerHTML =
         '<td><input type="checkbox" class="cek-user" value="' + u.id + '"' + (dipilih.has(Number(u.id)) ? ' checked' : '') + ' /></td>' +
-        '<td><a href="/kountole/user/' + u.id + '" style="color:inherit;text-decoration:none"><b>' + esc(u.username) + '</b></a>' + (u.email ? '<br><small style="display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px;margin-top:2px;">' + esc(u.email) + emailBadge + '</small>' : '') + '</td>' +
+        '<td><a href="/kountole/user/' + u.id + '" style="color:inherit;text-decoration:none"><b>' + esc(u.username) + '</b></a>' +
+          (u.trial_ip_dup ? ' <span class="badge" title="IP/nomor trial dipakai akun lain" style="background:rgba(180,35,24,.10);color:#B42318;border:1px solid rgba(180,35,24,.25);font-size:10px;padding:1px 6px;font-weight:600;vertical-align:middle;">trial ganda</span>' : '') +
+          (u.email ? '<br><small style="display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px;margin-top:2px;">' + esc(u.email) + emailBadge + '</small>' : '') + '</td>' +
         '<td><span class="badge role-' + (u.role_efektif || u.role) + '">' + (u.role_label || u.role) + '</span></td>' +
-        '<td>' + namaPaket(u) + '</td>' +
-        '<td>' + tanggal(u.plan_expired_at) + '</td>' +
+        '<td style="white-space:nowrap">' + namaPaket(u) +
+          (u.auto_renew ? ' <span title="Perpanjangan otomatis aktif" style="display:inline-block;font-size:10px;padding:1px 6px;border-radius:999px;background:rgba(122,99,240,.14);color:#5B47C7;border:1px solid rgba(122,99,240,.30);font-weight:600;vertical-align:middle;">auto</span>' : '') + '</td>' +
+        '<td style="white-space:nowrap">' + sisaMasa(u.plan_expired_at) + '</td>' +
         '<td>' + (u.plan_slots ?? 'paket') + '</td>' +
-        '<td>' + (u.bot_count ?? u.slots_used ?? 0) + '</td>' +
+        '<td style="white-space:nowrap">' + (u.bot_count ?? u.slots_used ?? 0) +
+          (u.slots_max ? '<span style="color:var(--mute)">/' + u.slots_max + '</span>' : '') + '</td>' +
+        '<td style="white-space:nowrap">' + (Number(u.saldo || 0) > 0 ? rupiah(u.saldo) : '<span style="color:var(--mute)">—</span>') + '</td>' +
+        '<td style="white-space:nowrap">' + tanggal(u.created_at) + '</td>' +
         '<td>' + (u.is_active ? '<span class="dot on"></span> Aktif' : '<span class="dot off"></span> Nonaktif') + '</td>' +
         '<td style="white-space:nowrap">' + waktuLalu(u.last_aktif_at) + '</td>' +
         '<td class="aksi" style="white-space:nowrap">' +
@@ -520,7 +559,7 @@
         '</td>';
       tb.appendChild(tr);
     });
-    if (!rows.length) tb.innerHTML = '<tr><td colspan="10" class="kosong">Tidak ada user.</td></tr>';
+    if (!rows.length) tb.innerHTML = '<tr><td colspan="12" class="kosong">Tidak ada user.</td></tr>';
     perbaruiBarMassal();
   }
 
