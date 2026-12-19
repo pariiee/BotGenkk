@@ -6035,6 +6035,12 @@ html body.page-admin #tbl-bot th:first-child input[type="checkbox"] {
 }
 
 /* Baris kosong tabel harus kelihatan (aturan sembunyikan kolom cek tidak boleh kena) */
+.sub-bot { font-size: 11px; color: var(--mute); margin-top: 2px; }
+@media (max-width: 560px) {
+  html body.page-admin #tbl-bot { font-size: 12px; }
+  html body.page-admin #tbl-bot th, html body.page-admin #tbl-bot td { padding: 7px 6px !important; }
+  html body.page-admin #tbl-bot .sub-bot { font-size: 10px; }
+}
 html body.page-admin #tbl-user td.kosong,
 html body.page-admin #tbl-bot td.kosong {
   display: table-cell !important;

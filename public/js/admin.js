@@ -408,7 +408,7 @@
     petaBot.clear();
     rows.forEach((b) => petaBot.set(b.id, b));
     if (!rows.length) {
-      tb.innerHTML = '<tr><td class="kosong" colspan="13">' + (q || f ? 'Tidak ada bot yang cocok dengan pencarian/filter.' : 'Belum ada bot.') + '</td></tr>';
+      tb.innerHTML = '<tr><td class="kosong" colspan="7">' + (q || f ? 'Tidak ada bot yang cocok dengan pencarian/filter.' : 'Belum ada bot.') + '</td></tr>';
       perbaruiBarMassalBot();
       return;
     }
@@ -420,17 +420,14 @@
         : '<span title="Melayani semua orang" style="display:inline-block;font-size:10px;padding:0 6px;border-radius:999px;background:rgba(16,185,129,.12);color:#0E7A5F;font-weight:600">public</span>';
       tr.innerHTML =
         '<td><input type="checkbox" class="cek-bot" value="' + b.id + '"' + (dipilihBot.has(Number(b.id)) ? ' checked' : '') + ' /></td>' +
-        '<td><a href="' + botHref(b) + '" style="color:inherit;text-decoration:none"><b>' + esc(b.bot_name || '—') + '</b></a></td>' +
+        '<td><a href="' + botHref(b) + '" style="color:inherit;text-decoration:none" title="' +
+          esc('node: ' + (b.node_nama || b.node_id || '—') + ' · prefix: ' + (b.prefix || '.') + ' · ' + (b.cmd_count ?? 0) + ' command · dibuat ' + tanggal(b.created_at)) + '">' +
+          '<b>' + esc(b.bot_name || '—') + '</b></a>' +
+          '<div class="sub-bot" style="white-space:nowrap">' + esc(platform) + ' · ' + mode + '</div></td>' +
         '<td style="white-space:nowrap">' + (b.bot_number ? '<code style="background:rgba(18,20,43,.06);padding:2px 6px;border-radius:6px;font-size:11.5px">' + esc(b.bot_number) + '</code>' : '<span style="color:var(--mute)">—</span>') + '</td>' +
         '<td><b>' + esc(b.username || 'user#' + b.user_id) + '</b></td>' +
-        '<td><span class="badge">' + esc(platform) + '</span> ' + mode + '</td>' +
-        '<td>' + esc(b.node_nama || b.node_id || '—') + '</td>' +
-        '<td>' + statusBot(b) + '</td>' +
-        '<td style="white-space:nowrap">' + lamaLalu(b.last_online_at) + '</td>' +
+        '<td style="white-space:nowrap">' + statusBot(b) + '<div class="sub-bot">' + lamaLalu(b.last_online_at) + '</div></td>' +
         '<td>' + selKuota(b) + '</td>' +
-        '<td><code style="background:rgba(18,20,43,.06);padding:3px 7px;border-radius:6px;font-weight:700">' + esc(b.prefix || '.') + '</code></td>' +
-        '<td>' + (b.cmd_count ?? 0) + '</td>' +
-        '<td style="white-space:nowrap">' + tanggal(b.created_at) + '</td>' +
         '<td class="aksi">' +
           '<button type="button" class="btn-more" data-act="menuBot(' + b.id + ', \'' + botHref(b) + '\')" title="Pilihan aksi">' +
             '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="12" cy="19" r="2.2"/></svg>' +
