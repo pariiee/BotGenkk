@@ -4918,10 +4918,15 @@ html body.page-admin .btn-outline:hover {
   transform: translateY(-1px) !important;
   box-shadow: 4px 4px 0px #151515 !important;
   background: #F9F8FE !important;
+  color: #151515 !important;
 }
 html body.page-admin .btn-outline:active {
   transform: translateY(1px) !important;
   box-shadow: 1px 1px 0px #151515 !important;
+  color: #151515 !important;
+}
+html body.page-admin .btn-outline:focus {
+  color: #151515 !important;
 }
 html body.page-admin .btn-dark {
   height: 44px !important;
@@ -6002,4 +6007,13 @@ body.page-bot-stats .fleet-foot {
   letter-spacing: 0.12em !important;
   text-transform: uppercase !important;
   color: #5E5C70 !important;
+}
+
+/* Mode pilih user: checkbox & bar aksi massal tampil setelah tombol Pilih ditekan */
+html body.page-admin #pane-user:not(.mode-pilih) #tbl-user th:first-child,
+html body.page-admin #pane-user:not(.mode-pilih) #tbl-user td:first-child {
+  display: none !important;
+}
+html body.page-admin #pane-user:not(.mode-pilih) #bar-massal {
+  display: none !important;
 }

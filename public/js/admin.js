@@ -533,11 +533,30 @@
     return plan.charAt(0).toUpperCase() + plan.slice(1);
   }
 
+  let modePilih = false;
+
+  function terapkanModePilih() {
+    const pane = document.getElementById('pane-user');
+    if (pane) pane.classList.toggle('mode-pilih', modePilih);
+    const btn = document.getElementById('btn-mode-pilih');
+    if (btn) btn.textContent = modePilih ? 'Batal pilih' : 'Pilih';
+    if (!modePilih) {
+      dipilih.clear();
+      document.querySelectorAll('#tbl-user tbody .cek-user').forEach((c) => { c.checked = false; });
+    }
+    perbaruiBarMassal();
+  }
+
+  window.modePilih = function () {
+    modePilih = !modePilih;
+    terapkanModePilih();
+  };
+
   function perbaruiBarMassal() {
     const bar = document.getElementById('bar-massal');
     const info = document.getElementById('massal-info');
     if (!bar) return;
-    bar.style.display = dipilih.size ? '' : 'none';
+    bar.style.setProperty('display', dipilih.size ? 'flex' : 'none', 'important');
     if (info) info.textContent = dipilih.size + ' akun dipilih';
     const semua = document.getElementById('cek-semua');
     const kotak = document.querySelectorAll('#tbl-user tbody .cek-user');
@@ -589,6 +608,7 @@
     if (!d?.ok) return showToast(d?.message || 'Gagal menjalankan aksi', 'error');
     showToast(d.message || 'Aksi selesai', 'success');
     dipilih.clear();
+    perbaruiBarMassal();
     muatUser();
   };
 
