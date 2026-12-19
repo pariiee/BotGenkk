@@ -68,16 +68,35 @@
 
       <!-- ── Bot semua user ─────────────────────────────────────── -->
       <section id="pane-bot" style="display:none">
-        <div class="adm-bar">
-          <input class="inp" id="cari-bot" placeholder="Cari bot / pemilik…" />
+        <div class="adm-bar" style="flex-wrap:wrap;gap:8px">
+          <input class="inp" id="cari-bot" placeholder="Cari bot / pemilik…" style="max-width:260px" />
+          <select class="inp" id="filter-bot" style="max-width:210px" title="Filter cepat">
+            <option value="">Semua bot</option>
+            <option value="perlu-scan">Perlu scan (QR/pairing)</option>
+            <option value="online">Online</option>
+            <option value="offline">Offline</option>
+            <option value="mati-lama">Offline &gt; 24 jam</option>
+            <option value="belum-jalan">Belum pernah jalan</option>
+            <option value="kuota-habis">Kuota habis</option>
+          </select>
           <button class="btn btn-outline" data-act="muatBot">Muat Ulang</button>
+          <button class="btn btn-outline" id="btn-mode-pilih-bot" data-act="modePilihBot">Pilih</button>
         </div>
+
+        <div class="adm-bar" id="bar-massal-bot" style="display:none;flex-wrap:wrap;gap:8px;align-items:center">
+          <b id="massal-info-bot" style="font-size:13px">0 bot dipilih</b>
+          <button class="btn btn-outline btn-sm" data-act="aksiMassalBot('restart')">Nyalakan ulang</button>
+          <button class="btn btn-outline btn-sm" data-act="aksiMassalBot('stop')">Stop</button>
+        </div>
+
         <div class="tbl-wrap">
           <table class="tbl" id="tbl-bot">
             <thead>
               <tr>
-                <th>Bot</th><th>Pemilik</th><th>Platform</th><th>Node</th><th>Status</th>
-                <th>Pesan masuk</th><th>Prefix</th><th>Command</th><th style="text-align:right">Aksi</th>
+                <th style="width:34px"><input type="checkbox" id="cek-semua-bot" title="Pilih semua" /></th>
+                <th>Bot</th><th>Nomor</th><th>Pemilik</th><th>Platform</th><th>Node</th>
+                <th>Sesi</th><th>Terakhir online</th><th>Kuota</th><th>Prefix</th><th>Command</th>
+                <th>Daftar</th><th style="text-align:right">Aksi</th>
               </tr>
             </thead>
             <tbody></tbody>
@@ -601,6 +620,6 @@
   </div>
 </div>
 
-<script src="/js/admin.js?v=11"></script>
+<script src="/js/admin.js?v=15"></script>
 </body>
 </html>

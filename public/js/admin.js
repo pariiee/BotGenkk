@@ -321,17 +321,79 @@
    * sudah lewat padahal batas sebenarnya 17100. Bonus tetap ditulis terpisah
    * supaya kelihatan berapa yang bukan dari paket.
    */
-  function selKuota(b) {
+  /** Batas pesan masuk: dasar + bonus. 0 = tanpa batas (bukan habis). */
+  function batasKuota(b) {
     const dasar = Number(b.receive_limit) || 0;
     const bonus = Number(b.bonus_kuota) || 0;
+    return dasar > 0 ? dasar + bonus : 0;
+  }
+
+  function selKuota(b) {
     const terpakai = Number(b.received_count) || 0;
-    // `receive_limit` 0 = TANPA BATAS di skema ini, bukan "habis".
-    const batas = dasar > 0 ? dasar + bonus : 0;
-    const lewat = batas > 0 && terpakai > batas;
-    return (lewat ? '<span style="color:var(--red,#ef4444);font-weight:700">' : '') +
-      terpakai + ' / ' + (batas > 0 ? batas : '∞') +
-      (lewat ? '</span>' : '') +
+    const batas = batasKuota(b);
+    const bonus = Number(b.bonus_kuota) || 0;
+    const persen = batas > 0 ? Math.round((terpakai / batas) * 100) : 0;
+    const lewat = batas > 0 && terpakai >= batas;
+    const warna = lewat ? 'var(--red,#ef4444)' : (persen >= 80 ? '#B54708' : 'inherit');
+    const tebal = lewat || persen >= 80 ? 'font-weight:700;' : '';
+    return '<span style="color:' + warna + ';' + tebal + 'white-space:nowrap" title="' +
+        terpakai.toLocaleString('id-ID') + ' dari ' + (batas > 0 ? batas.toLocaleString('id-ID') : 'tanpa batas') + ' pesan">' +
+        terpakai.toLocaleString('id-ID') + ' / ' + (batas > 0 ? batas.toLocaleString('id-ID') : '∞') +
+        (batas > 0 ? ' <small style="opacity:.7">(' + persen + '%)</small>' : '') +
+      '</span>' +
       (bonus > 0 ? ' <small style="color:var(--green,#10b981)">+' + bonus + ' bonus</small>' : '');
+  }
+
+  /** Badge status sesi: qr_pending/connecting/connected/disconnected/belum pernah. */
+  function statusBot(b) {
+    const st = String(b.status || '').toLowerCase();
+    if (b.is_running && st === 'connected') return '<span class="dot on"></span> Online';
+    if (st === 'connected') return '<span class="dot on"></span> Siap (idle)';
+    if (st === 'qr_pending') {
+      return '<span style="display:inline-block;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:700;' +
+        'background:rgba(181,71,8,.12);color:#B54708;border:1px solid rgba(181,71,8,.3);white-space:nowrap">Perlu scan</span>';
+    }
+    if (st === 'connecting') {
+      return '<span style="display:inline-block;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:700;' +
+        'background:rgba(122,99,240,.12);color:#5B47C7;border:1px solid rgba(122,99,240,.3);white-space:nowrap">Menyambung</span>';
+    }
+    if (st === 'disconnected') {
+      const sebab = b.stop_reason ? ' <small style="opacity:.65">(' + esc(String(b.stop_reason)) + ')</small>' : '';
+      return '<span class="dot off"></span> Offline' + sebab;
+    }
+    return '<span style="color:var(--mute);white-space:nowrap">Belum pernah jalan</span>';
+  }
+
+  /** "3 jam lalu" dari timestamp; 0/kosong = "—". */
+  function lamaLalu(s) {
+    const t = keWaktu(s);
+    if (!t) return '<span style="color:var(--mute)">—</span>';
+    const detik = Math.floor((Date.now() - t) / 1000);
+    if (detik < 60) return 'baru saja';
+    const mnt = Math.floor(detik / 60);
+    if (mnt < 60) return mnt + ' mnt lalu';
+    const jam = Math.floor(mnt / 60);
+    if (jam < 24) return jam + ' jam lalu';
+    const hari = Math.floor(jam / 24);
+    if (hari < 30) return hari + ' hari lalu';
+    return tanggal(s);
+  }
+
+  /** Filter cepat tabel bot (dihitung di browser setelah data diambil). */
+  function cocokFilterBot(b, f) {
+    if (!f) return true;
+    const st = String(b.status || '').toLowerCase();
+    if (f === 'perlu-scan') return st === 'qr_pending' || st === 'connecting';
+    if (f === 'online') return st === 'connected';
+    if (f === 'offline') return st !== 'connected';
+    if (f === 'belum-jalan') return !keWaktu(b.last_online_at);
+    if (f === 'kuota-habis') { const bt = batasKuota(b); return bt > 0 && Number(b.received_count || 0) >= bt; }
+    if (f === 'mati-lama') {
+      if (st === 'connected') return false;
+      const t = keWaktu(b.last_online_at);
+      return !t || Date.now() - t > 86400000;
+    }
+    return true;
   }
 
   async function muatBot() {
@@ -339,23 +401,36 @@
     const q = (document.getElementById('cari-bot').value || '').trim();
     const d = await api('/api/bots?q=' + encodeURIComponent(q));
     if (!d?.ok) return showToast(d?.message || 'Gagal memuat bot', 'error');
-    const rows = d.bots || [];
+    const f = document.getElementById('filter-bot')?.value || '';
+    const rows = (d.bots || []).filter((b) => cocokFilterBot(b, f));
     const tb = document.getElementById('tbl-bot').querySelector('tbody');
     tb.innerHTML = '';
     petaBot.clear();
     rows.forEach((b) => petaBot.set(b.id, b));
-    if (!rows.length) { tb.innerHTML = '<tr><td class="kosong" colspan="9">Belum ada bot.</td></tr>'; return; }
+    if (!rows.length) {
+      tb.innerHTML = '<tr><td class="kosong" colspan="13">' + (q || f ? 'Tidak ada bot yang cocok dengan pencarian/filter.' : 'Belum ada bot.') + '</td></tr>';
+      perbaruiBarMassalBot();
+      return;
+    }
     rows.forEach((b) => {
       const tr = document.createElement('tr');
+      const platform = b.platform === 'zapo' ? 'whatsapp' : (b.platform || 'whatsapp');
+      const mode = b.mode_akses === 'self'
+        ? '<span title="Hanya melayani nomor owner" style="display:inline-block;font-size:10px;padding:0 6px;border-radius:999px;background:rgba(18,20,43,.07);color:#3A3850;font-weight:600">self</span>'
+        : '<span title="Melayani semua orang" style="display:inline-block;font-size:10px;padding:0 6px;border-radius:999px;background:rgba(16,185,129,.12);color:#0E7A5F;font-weight:600">public</span>';
       tr.innerHTML =
-        '<td><b>' + esc(b.bot_name || '—') + '</b></td>' +
+        '<td><input type="checkbox" class="cek-bot" value="' + b.id + '"' + (dipilihBot.has(Number(b.id)) ? ' checked' : '') + ' /></td>' +
+        '<td><a href="' + botHref(b) + '" style="color:inherit;text-decoration:none"><b>' + esc(b.bot_name || '—') + '</b></a></td>' +
+        '<td style="white-space:nowrap">' + (b.bot_number ? '<code style="background:rgba(18,20,43,.06);padding:2px 6px;border-radius:6px;font-size:11.5px">' + esc(b.bot_number) + '</code>' : '<span style="color:var(--mute)">—</span>') + '</td>' +
         '<td><b>' + esc(b.username || 'user#' + b.user_id) + '</b></td>' +
-        '<td><span class="badge">' + esc(b.platform === 'zapo' ? 'whatsapp' : (b.platform || 'whatsapp')) + '</span></td>' +
+        '<td><span class="badge">' + esc(platform) + '</span> ' + mode + '</td>' +
         '<td>' + esc(b.node_nama || b.node_id || '—') + '</td>' +
-        '<td>' + (b.is_running ? '<span class="dot on"></span> Online' : '<span class="dot off"></span> Offline') + '</td>' +
+        '<td>' + statusBot(b) + '</td>' +
+        '<td style="white-space:nowrap">' + lamaLalu(b.last_online_at) + '</td>' +
         '<td>' + selKuota(b) + '</td>' +
         '<td><code style="background:rgba(18,20,43,.06);padding:3px 7px;border-radius:6px;font-weight:700">' + esc(b.prefix || '.') + '</code></td>' +
         '<td>' + (b.cmd_count ?? 0) + '</td>' +
+        '<td style="white-space:nowrap">' + tanggal(b.created_at) + '</td>' +
         '<td class="aksi">' +
           '<button type="button" class="btn-more" data-act="menuBot(' + b.id + ', \'' + botHref(b) + '\')" title="Pilihan aksi">' +
             '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="12" cy="19" r="2.2"/></svg>' +
@@ -363,6 +438,7 @@
         '</td>';
       tb.appendChild(tr);
     });
+    perbaruiBarMassalBot();
   }
 
   /** Nama bot dari baris tabel yang sudah dimuat — biar prompt-nya menyebut nama. */
@@ -651,6 +727,71 @@
     muatUser();
   };
 
+  // ── Mode pilih tabel bot (sama polanya dengan tabel user) ──────────
+  let modePilihBot = false;
+  const dipilihBot = new Set();
+
+  function terapkanModePilihBot() {
+    const pane = document.getElementById('pane-bot');
+    if (pane) pane.classList.toggle('mode-pilih', modePilihBot);
+    const btn = document.getElementById('btn-mode-pilih-bot');
+    if (btn) btn.textContent = modePilihBot ? 'Batal pilih' : 'Pilih';
+    if (!modePilihBot) {
+      dipilihBot.clear();
+      document.querySelectorAll('#tbl-bot tbody .cek-bot').forEach((c) => { c.checked = false; });
+    }
+    perbaruiBarMassalBot();
+  }
+
+  window.modePilihBot = function () {
+    modePilihBot = !modePilihBot;
+    terapkanModePilihBot();
+  };
+
+  function perbaruiBarMassalBot() {
+    const bar = document.getElementById('bar-massal-bot');
+    const info = document.getElementById('massal-info-bot');
+    if (!bar) return;
+    bar.style.setProperty('display', dipilihBot.size ? 'flex' : 'none', 'important');
+    if (info) info.textContent = dipilihBot.size + ' bot dipilih';
+    const semua = document.getElementById('cek-semua-bot');
+    if (semua) {
+      const kotak = document.querySelectorAll('#tbl-bot tbody .cek-bot');
+      const dicentang = document.querySelectorAll('#tbl-bot tbody .cek-bot:checked');
+      semua.checked = kotak.length > 0 && dicentang.length === kotak.length;
+      semua.indeterminate = dicentang.length > 0 && dicentang.length < kotak.length;
+    }
+  }
+
+  /**
+   * Aksi massal bot. Diproses satu per satu (bukan paralel) supaya engine
+   * tidak dibanjiri perintah start/stop sekaligus — tiap bot punya sesi sendiri.
+   */
+  window.aksiMassalBot = async function (aksi) {
+    const ids = Array.from(dipilihBot);
+    if (!ids.length) return showToast('Belum ada bot yang dipilih', 'error');
+    const judul = aksi === 'stop' ? 'Stop bot' : 'Nyalakan ulang bot';
+    const ok = await customConfirm({
+      title: judul + ' (' + ids.length + ')',
+      message: (aksi === 'stop'
+        ? 'Bot terpilih akan dihentikan dan tidak menyala sendiri sampai dinyalakan manual.'
+        : 'Sesi bot terpilih akan dimulai ulang. Log terminal ikut dibersihkan.') +
+        ' Berlaku untuk ' + ids.length + ' bot. Lanjutkan?',
+      okText: judul,
+      danger: aksi === 'stop',
+    });
+    if (!ok) return;
+    let sukses = 0, gagal = 0;
+    for (const id of ids) {
+      const d = await api('/api/bots/' + id + '/' + (aksi === 'stop' ? 'stop' : 'restart'), { method: 'POST' });
+      if (d?.ok) sukses++; else gagal++;
+    }
+    showToast(sukses + ' bot berhasil' + (gagal ? ', ' + gagal + ' gagal' : ''), gagal ? 'error' : 'success');
+    dipilihBot.clear();
+    perbaruiBarMassalBot();
+    muatBot();
+  };
+
   document.addEventListener('change', (e) => {
     if (e.target.id === 'cek-semua') {
       document.querySelectorAll('#tbl-user tbody .cek-user').forEach((c) => {
@@ -663,10 +804,35 @@
       const id = Number(e.target.value);
       if (e.target.checked) dipilih.add(id); else dipilih.delete(id);
       perbaruiBarMassal();
+      return;
+    }
+    if (e.target.id === 'cek-semua-bot') {
+      document.querySelectorAll('#tbl-bot tbody .cek-bot').forEach((c) => {
+        c.checked = e.target.checked;
+        if (e.target.checked) dipilihBot.add(Number(c.value)); else dipilihBot.delete(Number(c.value));
+      });
+      return perbaruiBarMassalBot();
+    }
+    if (e.target.classList.contains('cek-bot')) {
+      const id = Number(e.target.value);
+      if (e.target.checked) dipilihBot.add(id); else dipilihBot.delete(id);
+      perbaruiBarMassalBot();
     }
   });
+  document.getElementById('filter-bot')?.addEventListener('change', muatBot);
   document.getElementById('filter-user')?.addEventListener('change', renderUser);
   document.getElementById('cari-user')?.addEventListener('input', renderUser);
+  let tCariBot = null;
+  const kotakCariBot = document.getElementById('cari-bot');
+  if (kotakCariBot) {
+    kotakCariBot.addEventListener('input', () => {
+      clearTimeout(tCariBot);
+      tCariBot = setTimeout(() => { if (typeof muatBot === 'function') muatBot(); }, 350);
+    });
+    kotakCariBot.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { clearTimeout(tCariBot); if (typeof muatBot === 'function') muatBot(); }
+    });
+  }
 
   async function toggleAktif(id, aktif) {
     id = parseInt(id, 10);

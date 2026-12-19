@@ -6011,9 +6011,44 @@ body.page-bot-stats .fleet-foot {
 
 /* Mode pilih user: checkbox & bar aksi massal tampil setelah tombol Pilih ditekan */
 html body.page-admin #pane-user:not(.mode-pilih) #tbl-user th:first-child,
-html body.page-admin #pane-user:not(.mode-pilih) #tbl-user td:first-child {
+html body.page-admin #pane-user:not(.mode-pilih) #tbl-user td:first-child:not(.kosong) {
   display: none !important;
 }
 html body.page-admin #pane-user:not(.mode-pilih) #bar-massal {
   display: none !important;
+}
+
+/* Mode pilih bot: pola sama dengan tabel user */
+html body.page-admin #pane-bot:not(.mode-pilih) #tbl-bot th:first-child,
+html body.page-admin #pane-bot:not(.mode-pilih) #tbl-bot td:first-child:not(.kosong) {
+  display: none !important;
+}
+html body.page-admin #pane-bot:not(.mode-pilih) #bar-massal-bot {
+  display: none !important;
+}
+html body.page-admin #tbl-bot td:first-child input[type="checkbox"],
+html body.page-admin #tbl-bot th:first-child input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: #7A63F0;
+  cursor: pointer;
+}
+
+/* Baris kosong tabel harus kelihatan (aturan sembunyikan kolom cek tidak boleh kena) */
+html body.page-admin #tbl-user td.kosong,
+html body.page-admin #tbl-bot td.kosong {
+  display: table-cell !important;
+}
+
+/* Toolbar tabel bot: di layar sempit cari melebar penuh, sisanya sebaris */
+@media (max-width: 560px) {
+  html body.page-admin #cari-bot {
+    max-width: 100% !important;
+    flex: 1 1 100%;
+  }
+  html body.page-admin #filter-bot,
+  html body.page-admin .custom-select-wrap[data-for="filter-bot"] {
+    max-width: none !important;
+    flex: 1 1 140px;
+  }
 }
