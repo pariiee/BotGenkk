@@ -6119,3 +6119,39 @@ html body.page-admin #tbl-bot tbody td.aksi {
 html body.page-admin #tbl-bot tbody tr:hover td.aksi {
   background: #F8F7FF !important;
 }
+
+/* Kolom Aksi tabel node nempel di kanan: tetap terlihat walau tabel digeser */
+html body.page-admin #tbl-node thead th:last-child,
+html body.page-admin #tbl-node tbody td:last-child:not(.kosong) {
+  position: sticky;
+  right: 0;
+  background: #FFFFFF !important;
+}
+html body.page-admin #tbl-node thead th:last-child {
+  z-index: 3;
+  background: #F6F5FD !important;
+}
+html body.page-admin #tbl-node tbody td:last-child:not(.kosong) {
+  z-index: 2;
+  text-align: right;
+  white-space: nowrap;
+}
+html body.page-admin #tbl-node tbody tr:hover td:last-child:not(.kosong) {
+  background: #F8F7FF !important;
+}
+
+/* Di HP: tombol aksi ditumpuk supaya tidak perlu geser tabel */
+@media (max-width: 760px) {
+  html body.page-admin #tbl-node tbody td:last-child:not(.kosong) {
+    width: 134px !important;
+  }
+  html body.page-admin #tbl-node tbody td:last-child .btn {
+    display: flex !important;
+    width: 100% !important;
+    justify-content: center !important;
+    margin: 0 0 6px 0 !important;
+  }
+  html body.page-admin #tbl-node tbody td:last-child .btn:last-child {
+    margin-bottom: 0 !important;
+  }
+}
