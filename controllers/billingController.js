@@ -19,6 +19,7 @@ const crypto = require('crypto');
 const { pool } = require('../config/database');
 const pricingStore = require('../config/pricingStore');
 const { TRIAL } = require('../config/plan');
+const { ADMIN_ROLE, SUBADMIN_ROLE } = require('../config/roles');
 const alpay = require('../config/alpay');
 
 const defaultQris = () => {
@@ -748,9 +749,42 @@ async function adminTolak(req, res) {
 /** GET /api/admin/billing/settings */
 async function adminSettings(req, res) {
   const s = pricingStore.all();
+  // Berapa user yang masih menempel di tiap paket. Admin perlu ini sebelum
+  // menghapus paket: paket yang masih dipakai DITOLAK saat disimpan, dan
+  // angkanya tidak kelihatan dari halaman mana pun kalau tidak dikirim di sini.
+  let plan_usage = {};
+  try {
+    const [rows] = await pool.execute(
+      "SELECT plan, COUNT(*) AS n FROM users WHERE plan IS NOT NULL AND plan <> '' GROUP BY plan"
+    );
+    for (const r of rows) plan_usage[r.plan] = Number(r.n);
+  } catch (err) {
+    console.error('[Billing] plan_usage error:', err.message);
+  }
+
+  // Paket yang sudah tidak ada di daftar tapi masih dipakai user biasa: mereka
+  // diam-diam jatuh ke kuota default (LIMIT_DEFAULT), bukan benefit yang dulu
+  // dibeli. Admin tidak bisa melihat ini dari halaman mana pun.
+  let plan_tak_dikenal = [];
+  try {
+    const ids = (s.plans || []).map((p) => p.id);
+    const ph = ids.map(() => '?').join(',');
+    const [rows] = await pool.execute(
+      "SELECT plan, COUNT(*) AS n FROM users WHERE plan IS NOT NULL AND plan <> '' AND plan <> ?" +
+      (ids.length ? " AND plan NOT IN (" + ph + ")" : "") +
+      " AND role NOT IN (?, ?) GROUP BY plan ORDER BY n DESC",
+      ['trial', ...ids, ADMIN_ROLE, SUBADMIN_ROLE]
+    );
+    plan_tak_dikenal = rows.map((r) => ({ plan: r.plan, jumlah: Number(r.n) }));
+  } catch (err) {
+    console.error('[Billing] plan_tak_dikenal error:', err.message);
+  }
   return res.json({
     ok: true,
     plans: s.plans,
+    plan_usage,
+    plan_tak_dikenal,
+    plans_meta: s.plans_meta || null,
     trial_days: s.trial_days || 7,
     trial_slots: s.trial_slots || 1,
     trial_owner_max: s.trial_owner_max || 1,
@@ -784,6 +818,27 @@ async function pengumuman(req, res) {
       updated_at: p.updated_at || null,
     },
   });
+}
+
+/**
+ * Ringkasan perubahan paket untuk jejak audit di `settings.plans_meta`.
+ * Tanpa ini, satu-satunya cara tahu harga pernah diubah adalah ingatan admin.
+ */
+function ringkasPerubahan(lama, baru) {
+  const out = [];
+  const L = new Map((lama || []).map((p) => [p.id, p]));
+  const FIELDS = ['name', 'price', 'days', 'slots', 'daily_limit', 'owner_max', 'receive_limit'];
+  for (const p of baru) {
+    const o = L.get(p.id);
+    if (!o) { out.push('+ ' + p.id); continue; }
+    const beda = FIELDS
+      .filter((k) => String(o[k] === undefined ? '' : o[k]) !== String(p[k] === undefined ? '' : p[k]))
+      .map((k) => k + ' ' + (o[k] === undefined ? '-' : o[k]) + '->' + (p[k] === undefined ? '-' : p[k]));
+    if (beda.length) out.push(p.id + ': ' + beda.join(', '));
+  }
+  const B = new Set(baru.map((p) => p.id));
+  for (const p of (lama || [])) if (!B.has(p.id)) out.push('- ' + p.id);
+  return out.slice(0, 8);
 }
 
 /** PUT /api/admin/billing/plans — harga & benefit per slot. */
@@ -825,6 +880,11 @@ async function adminSetPlans(req, res) {
     }
 
     await pricingStore.set('plans', bersih);
+    await pricingStore.set('plans_meta', {
+      updated_at: new Date().toISOString(),
+      updated_by: (req.user && req.user.username) || 'admin',
+      perubahan: ringkasPerubahan(lama, bersih),
+    });
     return res.json({ ok: true, plans: bersih });
   } catch (err) {
     console.error('[Billing] adminSetPlans error:', err.message);

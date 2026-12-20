@@ -2,6 +2,9 @@
 // Hanya admin tertinggi yang boleh masuk; server menolak 403 kalau bukan.
 (function () {
   let paket = [];
+  let paketUsage = {};   // { id_paket: jumlah user } dari server
+  let paketMeta = null;  // { updated_at, updated_by, perubahan[] }
+  let paketTakDikenal = []; // [{ plan, jumlah }] — paket hilang yang masih dipakai
   let userAktif = null;
   let cacheUser = [];
 
@@ -1172,7 +1175,11 @@
     const d = await api('/api/admin/billing/settings');
     if (!d?.ok) return showToast(d?.message || 'Gagal memuat setelan', 'error');
     paket = d.plans || [];
+    paketUsage = d.plan_usage || {};
+    paketMeta = d.plans_meta || null;
+    paketTakDikenal = d.plan_tak_dikenal || [];
     renderPaket();
+    renderPaketMeta();
     document.getElementById('f-mode').value = d.pay_mode || d.settings?.pay_mode || 'both';
     document.getElementById('f-qris').value = d.qris_static_url || d.settings?.qris_static_url || '';
     document.getElementById('f-trial').value = d.trial_days ?? 5;
@@ -1215,6 +1222,9 @@
               ? '<span class="badge" style="background:rgba(107,114,128,.15);color:var(--mute);font-size:11px;">Default (Wajib)</span>'
               : '<span class="badge" style="background:rgba(37,99,235,.12);color:var(--acc);font-size:11px;">Paket Langganan</span>') +
             '<code style="font-size:11.5px;color:var(--mute);background:var(--subtle);padding:2px 6px;border-radius:6px;">' + esc(p.id) + '</code>' +
+            '<span class="badge" style="background:var(--subtle);color:var(--mute);font-size:11px;">' +
+              (paketUsage[p.id] ? 'dipakai ' + paketUsage[p.id] + ' user' : 'belum dipakai') +
+            '</span>' +
           '</div>' +
           (tetap ? '' :
             '<button type="button" class="btn btn-outline btn-sm" data-act="hapusPaket(' + i + ')" style="color:var(--errTxt);border-color:rgba(239,68,68,.3);height:30px;padding:0 12px;font-size:12px;border-radius:8px;display:inline-flex;align-items:center;gap:5px;">' +
@@ -1255,17 +1265,48 @@
             '<label style="font-size:11.5px;font-weight:600;color:var(--mute);margin-bottom:6px;display:block;">Maks Owner Number</label>' +
             '<input class="inp" type="number" min="0" data-f="owner_max" data-i="' + i + '" value="' + (p.owner_max || 0) + '" style="height:38px;" />' +
           '</div>' +
+        '</div>' +
+        '<div style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--edge);display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--mute);">' +
+          '<span><b style="color:var(--ink);">' + rupiah(p.price || 0) + '</b>' +
+            (p.days > 0 ? ' / ' + p.days + ' hari' : '') +
+            (p.days > 0 && p.price > 0 ? ' (' + rupiah(Math.round((p.price || 0) / p.days)) + '/hari)' : '') +
+          '</span>' +
+          '<span>' + (p.slots || 0) + ' slot bot</span>' +
+          '<span>' + (p.daily_limit || 0) + ' pesan/hari</span>' +
+          '<span>' + (p.receive_limit || 0) + ' pesan total</span>' +
+          '<span>' + (p.owner_max || 0) + ' owner number</span>' +
         '</div>';
       box.appendChild(el);
     });
   }
 
   function tambahPaket() {
-    paket.push({ id: 'paket' + (paket.length + 1), name: 'Paket Baru', price: 10000, slots: 1, days: 30, daily_limit: 25 });
+    // Baca dulu isian yang sudah diketik; kalau tidak, render ulang membuang
+    // semua perubahan yang belum disimpan.
+    bacaForm();
+    const dipakai = new Set(paket.map((x) => x.id));
+    let n = paket.length + 1;
+    while (dipakai.has('paket' + n)) n += 1;
+    paket.push({
+      id: 'paket' + n, name: 'Paket Baru', price: 10000, slots: 1, days: 30,
+      daily_limit: 25, owner_max: 2, receive_limit: 10000,
+    });
     renderPaket();
   }
 
-  function hapusPaket(i) {
+  async function hapusPaket(i) {
+    bacaForm();
+    const p = paket[i];
+    if (!p) return;
+    const n = paketUsage[p.id] || 0;
+    const ok = await customConfirm({
+      title: 'Hapus Paket',
+      message: 'Hapus paket "' + (p.name || p.id) + '" dari daftar?' +
+        (n > 0 ? '\n\nPaket ini masih dipakai ' + n + ' user — simpan akan ditolak server sampai user-nya dipindah.' : '') +
+        '\n\nBelum tersimpan sampai Pak klik "Simpan Perubahan Paket".',
+      okText: 'Hapus'
+    });
+    if (!ok) return;
     paket.splice(i, 1);
     renderPaket();
   }
@@ -1280,11 +1321,81 @@
     return paket;
   }
 
+  /** Baris "Terakhir diubah …" di atas daftar paket (jejak audit ringan). */
+  function renderPaketMeta() {
+    const el = document.getElementById('paket-meta');
+    if (!el) return;
+    if (!paketMeta) { el.textContent = ''; return; }
+    let html = 'Terakhir diubah: <b style="color:var(--ink);">' +
+      esc(tanggalJam(paketMeta.updated_at) || paketMeta.updated_at || '—') + '</b>' +
+      (paketMeta.updated_by ? ' oleh <b style="color:var(--ink);">' + esc(paketMeta.updated_by) + '</b>' : '') + '.';
+    const ubah = paketMeta.perubahan || [];
+    if (ubah.length) html += ' <span style="color:var(--mute);">Perubahan: ' + ubah.map((x) => esc(x)).join(' · ') + '</span>';
+    el.innerHTML = html;
+
+    // Paket yang sudah dihapus tapi masih dipakai user biasa: mereka jatuh ke
+    // kuota default, bukan benefit yang dulu dibeli.
+    const orph = document.getElementById('paket-orphan');
+    if (orph) {
+      orph.innerHTML = paketTakDikenal.length
+        ? '<p style="margin:8px 0 0;color:#b45309;font-weight:700;font-size:12.5px;">⚠ Paket yang sudah tidak ada di daftar tapi masih dipakai user: ' +
+          paketTakDikenal.map((x) => esc(x.plan) + ' (' + x.jumlah + ' user)').join(', ') +
+          '. User ini memakai kuota default, bukan benefit paketnya.</p>'
+        : '';
+    }
+  }
+
+  /** Validasi lokal sebelum kirim: server tetap memeriksa ulang. */
+  function validasiPaket() {
+    const errs = [];
+    const ids = new Set();
+    paket.forEach((p, i) => {
+      const label = (p.name || ('Paket ' + (i + 1))) + ': ';
+      if (!p.id) errs.push(label + 'ID paket kosong.');
+      else if (!/^[a-z0-9_]+$/.test(p.id)) errs.push(label + 'ID cuma boleh huruf kecil, angka, dan _ .');
+      else if (ids.has(p.id)) errs.push('ID paket "' + p.id + '" dipakai lebih dari satu.');
+      ids.add(p.id);
+      if (!p.name) errs.push('Paket #' + (i + 1) + ': nama kosong.');
+      if (p.id !== 'user') {
+        if (!(Number(p.days) >= 1)) errs.push(label + 'masa aktif minimal 1 hari (0 hari = langsung kedaluwarsa saat dibeli).');
+        if (!(Number(p.slots) >= 0)) errs.push(label + 'slot tidak boleh negatif.');
+      }
+      if (!(Number(p.daily_limit) >= 1)) errs.push(label + 'pesan/hari minimal 1.');
+    });
+    return errs;
+  }
+
   async function simpanPaket() {
-    const err = document.getElementById('harga-error');
-    err.textContent = '';
-    const d = await api('/api/admin/billing/plans', { method: 'PUT', body: JSON.stringify({ plans: bacaForm() }) });
-    if (!d?.ok) { err.textContent = d?.message || 'Gagal menyimpan paket'; return; }
+    const err = document.getElementById('paket-error');
+    if (err) err.textContent = '';
+    paket = bacaForm();
+
+    const errs = validasiPaket();
+    if (errs.length) {
+      if (err) err.textContent = errs.slice(0, 3).join(' ');
+      showToast(errs[0], 'error');
+      return;
+    }
+
+    // Harga 0 untuk paket berbayar biasanya salah isi, tapi bisa juga promo —
+    // jadi tanya sekali, jangan diblokir.
+    const gratis = paket.filter((p) => p.id !== 'user' && !(Number(p.price) > 0)).map((p) => p.name || p.id);
+    if (gratis.length) {
+      const ok = await customConfirm({
+        title: 'Paket Harga Rp0',
+        message: 'Paket ini gratis (Rp0): ' + gratis.join(', ') + '.\n\nLanjut simpan?',
+        okText: 'Simpan'
+      });
+      if (!ok) return;
+    }
+
+    const d = await api('/api/admin/billing/plans', { method: 'PUT', body: JSON.stringify({ plans: paket }) });
+    if (!d?.ok) {
+      const msg = d?.message || 'Gagal menyimpan paket';
+      if (err) err.textContent = msg;
+      showToast(msg, 'error');
+      return;
+    }
     showToast('Paket disimpan', 'success');
     muatSetelan();
   }
