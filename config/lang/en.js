@@ -3912,5 +3912,7 @@ module.exports = {
  "src.{n} Bot aktif": "{n} Active Bots",
  "src.{n} Bot": "{n} Bots",
  "src.{n} Grup": "{n} Groups",
- "src.{n} Kontak": "{n} Contacts"
+ "src.{n} Kontak": "{n} Contacts",
+ "src..menu terkirim instan": "Replies instantly to .menu",
+ "src.320+ fitur siap pakai": "320+ features ready to use"
 };
