@@ -28,6 +28,7 @@ const hasilApi = (r) => (r && (r.result || r.data || r.results)) || {};
 const TIMEOUT_MS      = 60000;  // 60 detik (asahotak, caklontong)
 const TIMEOUT_F100_MS = 120000; // 120 detik (family100)
 const TIMEOUT_FISIKA  = 30000;  // 30 detik (fisika, kuisislami)
+const TIMEOUT_MORSE_MS = 90000; // 90 detik (morse)
 
 // Skor fisika per level
 const FISIKA_SCORE = { easy: 150, medium: 300, hard: 500 };
@@ -318,6 +319,90 @@ const tebakFilmStore = {
   delete: (jid) => sharedStore.delete(jid),
 };
 
+
+// ─── Game Morse: tebak kata dari sandi Morse ────────────────────────────────
+const MORSE_KODE = {
+  A: '.-',   B: '-...', C: '-.-.', D: '-..',  E: '.',    F: '..-.', G: '--.',  H: '....',
+  I: '..',   J: '.---', K: '-.-',  L: '.-..', M: '--',   N: '-.',   O: '---',  P: '.--.',
+  Q: '--.-', R: '.-.',  S: '...',  T: '-',    U: '..-',  V: '...-', W: '.--',  X: '-..-',
+  Y: '-.--', Z: '--..',
+};
+// Kata utuh → '.... . .-.. .-.. ---' (spasi antar huruf, ' / ' antar kata)
+const morseDari = (kata) =>
+  String(kata).toUpperCase().trim().split(/\s+/)
+    .map(w => w.split('').map(c => MORSE_KODE[c] || '?').join(' '))
+    .join('  /  ');
+
+// Bank lokal morse: kata umum + petunjuk, biar jawabannya nggak ambigu.
+const BANK_MORSE = [
+  { kata: 'BUKU', petunjuk: 'lembaran kertas berisi tulisan' },
+  { kata: 'MEJA', petunjuk: 'perabot untuk menulis atau makan' },
+  { kata: 'KURSI', petunjuk: 'perabot untuk duduk' },
+  { kata: 'PINTU', petunjuk: 'jalan keluar masuk ruangan' },
+  { kata: 'JENDELA', petunjuk: 'lubang kaca di dinding' },
+  { kata: 'SEPATU', petunjuk: 'alas kaki' },
+  { kata: 'KOPI', petunjuk: 'minuman pahit berwarna hitam' },
+  { kata: 'NASI', petunjuk: 'makanan pokok orang Indonesia' },
+  { kata: 'AYAM', petunjuk: 'hewan yang berkokok pagi hari' },
+  { kata: 'KUCING', petunjuk: 'hewan berbulu yang mengeong' },
+  { kata: 'ANJING', petunjuk: 'hewan penjaga rumah yang menggonggong' },
+  { kata: 'IKAN', petunjuk: 'hewan air yang berenang dengan sirip' },
+  { kata: 'BURUNG', petunjuk: 'hewan bersayap yang terbang' },
+  { kata: 'GAJAH', petunjuk: 'hewan besar berbelalai' },
+  { kata: 'HARIMAU', petunjuk: 'hewan belang pemakan daging' },
+  { kata: 'PISANG', petunjuk: 'buah kuning berbentuk panjang' },
+  { kata: 'JERUK', petunjuk: 'buah bulat berwarna oranye' },
+  { kata: 'MANGGA', petunjuk: 'buah manis berwarna hijau kekuningan' },
+  { kata: 'SEMANGKA', petunjuk: 'buah besar, merah, dan berair' },
+  { kata: 'DURIAN', petunjuk: 'buah berduri dengan bau tajam' },
+  { kata: 'RAMBUTAN', petunjuk: 'buah kecil berbulu merah' },
+  { kata: 'MATAHARI', petunjuk: 'bintang pusat tata surya' },
+  { kata: 'BULAN', petunjuk: 'satelit bumi yang tampak di malam hari' },
+  { kata: 'BINTANG', petunjuk: 'cahaya kecil di langit malam' },
+  { kata: 'AWAN', petunjuk: 'kumpulan uap di langit' },
+  { kata: 'HUJAN', petunjuk: 'air yang turun dari langit' },
+  { kata: 'ANGIN', petunjuk: 'udara yang bergerak' },
+  { kata: 'LAUT', petunjuk: 'perairan luas yang berasa asin' },
+  { kata: 'GUNUNG', petunjuk: 'dataran tinggi yang menjulang' },
+  { kata: 'PANTAI', petunjuk: 'tepi laut yang berpasir' },
+  { kata: 'SAWAH', petunjuk: 'tempat menanam padi' },
+  { kata: 'PASAR', petunjuk: 'tempat orang jual beli' },
+  { kata: 'SEKOLAH', petunjuk: 'tempat belajar murid dan guru' },
+  { kata: 'GURU', petunjuk: 'orang yang mengajar di kelas' },
+  { kata: 'DOKTER', petunjuk: 'orang yang mengobati pasien' },
+  { kata: 'PETANI', petunjuk: 'orang yang menanam padi' },
+  { kata: 'NELAYAN', petunjuk: 'orang yang mencari ikan di laut' },
+  { kata: 'KAPAL', petunjuk: 'kendaraan besar yang berlayar' },
+  { kata: 'SEPEDA', petunjuk: 'kendaraan roda dua yang dikayuh' },
+  { kata: 'MOBIL', petunjuk: 'kendaraan roda empat' },
+  { kata: 'KERETA', petunjuk: 'kendaraan yang berjalan di atas rel' },
+  { kata: 'PESAWAT', petunjuk: 'kendaraan yang terbang di udara' },
+  { kata: 'KUNCI', petunjuk: 'alat untuk membuka gembok' },
+  { kata: 'LEMARI', petunjuk: 'perabot penyimpan pakaian' },
+  { kata: 'SAPU', petunjuk: 'alat untuk membersihkan lantai' },
+  { kata: 'GARPU', petunjuk: 'alat makan yang bertaji' },
+  { kata: 'SENDOK', petunjuk: 'alat makan untuk menyuap' },
+  { kata: 'GELAS', petunjuk: 'wadah untuk minum' },
+  { kata: 'PIRING', petunjuk: 'wadah datar untuk makan' },
+  { kata: 'LAMPU', petunjuk: 'sumber cahaya di ruangan' },
+  { kata: 'JAM', petunjuk: 'penunjuk waktu' },
+  { kata: 'PENSIL', petunjuk: 'alat tulis berbahan kayu' },
+  { kata: 'KERTAS', petunjuk: 'lembaran tipis untuk menulis' },
+  { kata: 'BOLA', petunjuk: 'benda bulat untuk bermain' },
+  { kata: 'GITAR', petunjuk: 'alat musik berdawai yang dipetik' },
+  { kata: 'BENDERA', petunjuk: 'kain lambang sebuah negara' },
+  { kata: 'MERDEKA', petunjuk: 'kata yang diteriakkan tiap 17 Agustus' },
+  { kata: 'PAHLAWAN', petunjuk: 'pejuang pembela negara' },
+  { kata: 'HITUNG', petunjuk: 'kegiatan menjumlah angka' },
+  { kata: 'ANGKA', petunjuk: 'lambang sebuah bilangan' },
+];
+
+const morseStore = {
+  has:    (jid) => sharedStore.has(jid) && sharedStore.get(jid).game === 'morse',
+  get:    (jid) => sharedStore.get(jid),
+  set:    (jid, data) => sharedStore.set(jid, { ...data, game: 'morse' }),
+  delete: (jid) => sharedStore.delete(jid),
+};
 
 // ─── Bank lokal tebak film (dipakai kalau API /api/game/tebakfilm gagal) ─────
 const BANK_FILM = [
@@ -934,6 +1019,37 @@ module.exports = async function gameHandler(ctx) {
   }
 
 
+  // ── MORSE: deteksi jawaban teks bebas ─────────────────────────────────────
+  if (activeGame === 'morse' && teksUser && !isCmd) {
+    const session = morseStore.get(jid);
+    if (!session) return false;   // sesi udah kedaluwarsa — biarin lewat biasa
+    // Cuma anggap tebakan kalau isinya huruf semua & pendek — biar chat biasa
+    // nggak di-react ❌ tiap kali ada yang ngobrol di grup.
+    if (!/^[a-zA-Z ]+$/.test(teksUser) || teksUser.length > 20) return false;
+    const teks    = teksUser.toLowerCase().replace(/\s+/g, ' ').trim();
+    const jawaban = session.kata.toLowerCase();
+    const sim     = similarity(teks, jawaban);
+    console.log(`[MORSE] teks="${teks}" jawaban="${jawaban}" sim=${sim.toFixed(2)}`);
+    if (teks === jawaban || sim >= 0.85) {
+      clearTimeout(session.timer);
+      morseStore.delete(jid);
+      const r    = await giveReward(botData.id, sender, 150, 350);
+      const nama = ctx.pushName || sender.split('@')[0];
+      await reply(
+        '✅ *BENAR!*\n\n' +
+        '👤 ' + nama + '\n' +
+        '📡 `' + session.sandi + '`\n' +
+        '💬 Jawaban: *' + session.kata + '*\n' +
+        r.emoji + ' +' + r.amount + ' ' + r.label
+      );
+    } else if (sim >= 0.65) {
+      await client.message.send(jid, { text: '🤏 Hampir! Hurufnya cuma beda sedikit, coba lagi.', quoted: msg });
+    } else {
+      await react('❌');
+    }
+    return true;
+  }
+
   switch (command) {
 
     // ── asahotak — mulai game ──────────────────────────────────────────────────
@@ -1059,6 +1175,25 @@ module.exports = async function gameHandler(ctx) {
         const teks    = sisa.map((h, i) => `${h}. ${s.pilihan[huruf.indexOf(h)]}`).join('\n');
         await reply(T('game.g57', { elim: elim, teks: teks }));
         return true;
+      }
+
+      // morse — buka huruf depan, makin sering makin kebuka
+      if (activeGame === 'morse') {
+        const s = morseStore.get(jid);
+        if (s) {
+          const n    = Math.min(s.kata.length, 2 + s.clueShown);
+          s.clueShown++;
+          const pola = s.kata.split(' ')
+            .map(w => w.split('').map((c, i) => (i < n ? c : '_')).join(' '))
+            .join('   /   ');
+          await reply(
+            '🔍 *CLUE MORSE*\n\n' +
+            '`' + pola + '`\n\n' +
+            '📌 ' + s.petunjuk + '\n\n' +
+            '_Balas katanya, atau `' + p + 'nyerah`._'
+          );
+          return true;
+        }
       }
 
       // siapakahaku — reveal huruf pertama dan terakhir
@@ -1497,6 +1632,59 @@ module.exports = async function gameHandler(ctx) {
         await react('❌');
         await reply(T('game.g52', { v: rapikanError(e) }));
       }
+      return true;
+    }
+
+    // ── morse — mulai tebak kata dari sandi Morse ─────────────────────────────
+    case 'morse':
+    case 'tebakmorse': {
+      if (activeGame === 'morse') {
+        const s = morseStore.get(jid);
+        await reply(
+          '📡 *SOAL MORSE MASIH AKTIF*\n\n' +
+          '```' + s.sandi + '```\n\n' +
+          '📌 ' + s.petunjuk + '\n\n' +
+          'Balas kata jawabannya, atau *' + p + 'nyerah* buat skip.'
+        );
+        return true;
+      } else if (activeGame) {
+        await reply(
+          T('game.g46', { activeGame: activeGame }) +
+          (sharedStore.dbBacked(jid)
+            ? T('game.g47', { v: cmdBatal(activeGame) })
+            : T('game.g48', { p: p }))
+        );
+        return true;
+      }
+
+      await react('📡');
+      const pilih = BANK_MORSE[Math.floor(Math.random() * BANK_MORSE.length)];
+      const kata  = pilih.kata.toUpperCase();
+      const sandi = morseDari(kata);
+
+      const timer = setTimeout(async () => {
+        if (!morseStore.has(jid)) return;
+        morseStore.delete(jid);
+        try {
+          await client.message.send(jid,
+            '⏰ *Waktu habis!*\n\n' +
+            'Jawabannya: *' + kata + '*\n' +
+            '📡 `' + sandi + '`'
+          );
+        } catch { /* non-critical */ }
+      }, TIMEOUT_MORSE_MS);
+
+      morseStore.set(jid, { kata, sandi, petunjuk: pilih.petunjuk, clueShown: 0, timer, starter: sender });
+
+      await reply(
+        '📡 *TEBAK KATA MORSE*\n\n' +
+        '```' + sandi + '```\n\n' +
+        '📌 Petunjuk: ' + pilih.petunjuk + '\n' +
+        '🔤 Jumlah huruf: ' + kata.replace(/ /g, '').length + '\n\n' +
+        'Balas langsung kata jawabannya (tanpa prefix).\n' +
+        '💡 *' + p + 'clue* buka sebagian huruf · *' + p + 'nyerah* menyerah\n' +
+        '⏱️ ' + (TIMEOUT_MORSE_MS / 1000) + ' detik'
+      );
       return true;
     }
 
@@ -2362,6 +2550,20 @@ module.exports = async function gameHandler(ctx) {
         return true;
       }
 
+      if (activeGame === 'morse') {
+        const s = morseStore.get(jid);
+        clearTimeout(s.timer);
+        morseStore.delete(jid);
+        await reply(
+          '🏳️ *MENYERAH*\n\n' +
+          '📡 `' + s.sandi + '`\n' +
+          '💬 Jawabannya: *' + s.kata + '*\n' +
+          '📌 ' + s.petunjuk + '\n\n' +
+          'Main lagi: `' + p + 'morse`'
+        );
+        return true;
+      }
+
       if (activeGame === 'siapakahaku') {
         const s = siapakahakuStore.get(jid);
         clearTimeout(s.timer);
@@ -2537,4 +2739,4 @@ module.exports = async function gameHandler(ctx) {
 };
 
 // Command yang kena limit untuk user biasa
-module.exports.limitedCmds = new Set(['asahotak', 'clue', 'caklontong', 'family100', 'fisika', 'kuisislami', 'math', 'siapakahaku', 'singkatan', 'susunkata', 'tebakanime', 'tebakbendera', 'tebakchara', 'tebakgambar', 'nyerah']);
+module.exports.limitedCmds = new Set(['asahotak', 'clue', 'caklontong', 'family100', 'fisika', 'kuisislami', 'math', 'morse', 'tebakmorse', 'siapakahaku', 'singkatan', 'susunkata', 'tebakanime', 'tebakbendera', 'tebakchara', 'tebakgambar', 'nyerah']);

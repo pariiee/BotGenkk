@@ -1,4 +1,4 @@
-'use strict';
+﻿'use strict';
 
 /**
  * config/commandInfo.js — deskripsi singkat + alias tiap command bot.
@@ -34,6 +34,7 @@ const DESKRIPSI = {
   "antibot": "Hapus pesan yang dikirim dari bot WA Web",
   "artinama": "Cari arti nama kamu",
   "asahotak": "Kuis asah otak",
+  "morse": "Tebak kata dari sandi Morse",
   "klan": "Bikin & kelola klan RPG",
   "truth": "Truth or dare: pertanyaan jujur",
   "tod": "Roll truth atau dare, bot yang pilih",
@@ -199,6 +200,7 @@ const DESKRIPSI = {
   "lk21search": "Cari film di LK21",
   "maling": "Mencuri dari member lain",
   "mancing": "Mancing buat dapat ikan",
+  "math": "Kuis hitungan matematika (pilihan ganda)",
   "market": "Harga saham, crypto, forex, dan logam",
   "mcpedl": "Cari addon Minecraft",
   "me": "Lihat profil singkat kamu",
