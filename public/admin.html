@@ -323,6 +323,39 @@
 
       <!-- ── Log Sistem (Dedicated Page /kountole/logs) ─────────── -->
       <section id="pane-logs" style="display:none">
+        <style>
+          /* Tabel log dibuat padat & bisa di-scroll di dalam kartu. Tema admin
+             memaksa .tbl-wrap overflow-y:hidden !important + padding 14/18px,
+             jadi 50 baris tertutup dan tinggi baris jadi 72px. Aturan di bawah
+             hanya menyentuh #pane-logs, class bersama tidak diubah. */
+          #pane-logs .tbl-wrap { overflow-y: auto !important; max-height: min(62vh, 560px) !important; }
+          #pane-logs table.tbl thead th { padding: 10px 12px !important; font-size: 11px !important; position: sticky; top: 0; z-index: 2; }
+          #pane-logs table.tbl tbody td { padding: 7px 12px !important; font-size: 12.5px !important; font-weight: 500 !important; }
+          #pane-logs table.tbl tbody tr { height: auto !important; }
+          #pane-logs table.tbl .badge { box-shadow: none !important; padding: 2px 8px !important; font-size: 10px !important; border-radius: 999px !important; letter-spacing: .02em; }
+          #pane-logs table.tbl code { font-size: 11px !important; }
+          /* Di layar HP tabel admin dipaksa min-width 720px sehingga harus
+             digeser ke samping dan 3 kolom terakhir terpotong. Untuk log,
+             tiap baris ditumpuk jadi kartu kecil supaya semua isi terbaca. */
+          @media (max-width: 640px) {
+            #pane-logs .tbl-wrap { max-height: 66vh !important; }
+            #pane-logs table.tbl { display: block !important; min-width: 0 !important; }
+            #pane-logs table.tbl thead { display: none !important; }
+            #pane-logs table.tbl tbody { display: block !important; }
+            #pane-logs table.tbl tbody tr { display: block !important; padding: 10px 12px !important; border-bottom: 1.5px solid #EBE9F8 !important; }
+            #pane-logs table.tbl tbody td { display: block !important; border: 0 !important; padding: 0 !important; font-size: 12.5px !important; white-space: normal !important; }
+            #pane-logs table.tbl tbody td:nth-child(1) { font-size: 11px !important; color: var(--mute) !important; margin-bottom: 5px; }
+            #pane-logs table.tbl tbody td:nth-child(1) br { display: none !important; }
+            #pane-logs table.tbl tbody td:nth-child(1) span { margin-left: 6px; }
+            #pane-logs table.tbl tbody td:nth-child(2),
+            #pane-logs table.tbl tbody td:nth-child(3) { display: inline-block !important; margin-right: 6px; }
+            #pane-logs table.tbl tbody td:nth-child(4) { display: inline-block !important; font-size: 11.5px !important; }
+            #pane-logs table.tbl tbody td:nth-child(5) { margin: 5px 0 3px; }
+            #pane-logs table.tbl tbody td:nth-child(5) code { word-break: break-word; }
+            #pane-logs table.tbl tbody td:nth-child(6) { color: var(--ink) !important; line-height: 1.4 !important; word-break: break-word; }
+            #pane-logs table.tbl tbody td:nth-child(7) { display: none !important; }
+          }
+        </style>
         <div class="card">
           <div class="syslog-toolbar" style="display:grid;grid-template-columns:1fr 170px 150px auto auto;gap:10px;align-items:center;margin-bottom:16px;">
             <div style="position:relative;width:100%;">
@@ -665,6 +698,6 @@
   </div>
 </div>
 
-<script src="/js/admin.js?v=27"></script>
+<script src="/js/admin.js?v=28"></script>
 </body>
 </html>

@@ -1741,6 +1741,9 @@
       syslogState.ids = new Set();
       syslogState.total = 0;
       syslogState.ada = false;
+      // Kosongkan dulu: kalau tidak, baris lama tetap di DOM sementara id-nya
+      // sudah dibuang dari Set, jadi render berikutnya menambah baris kembar.
+      tb.innerHTML = '';
     }
     const terakhir = reset ? 0 : Number(tb.lastElementChild?.dataset.id || 0);
     try {
