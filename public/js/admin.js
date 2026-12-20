@@ -1206,23 +1206,8 @@
     const p = d.pengumuman || {};
     document.getElementById('f-peng-judul').value = p.judul || '';
     document.getElementById('f-peng-isi').value = p.isi || '';
-    document.getElementById('f-peng-aktif').checked = !!p.aktif;
-    syncLabelPengumuman();
   }
 
-  /**
-   * Centang "tampilkan" cuma saklar: teks pengumuman tetap tersimpan walau
-   * dimatikan, jadi admin tak perlu mengetik ulang. Label tombol mengikuti
-   * supaya jelas apa yang akan terjadi saat ditekan.
-   */
-  function syncLabelPengumuman() {
-    const cek = document.getElementById('f-peng-aktif');
-    const btn = document.querySelector('[data-act="kirimPengumuman"]');
-    if (!cek || !btn) return;
-    btn.textContent = cek.checked ? 'Kirim Pengumuman' : 'Tutup Pengumuman';
-  }
-  const cekPeng = document.getElementById('f-peng-aktif');
-  if (cekPeng) cekPeng.addEventListener('change', syncLabelPengumuman);
 
   function renderPaket() {
     const box = document.getElementById('daftar-paket');
@@ -1457,16 +1442,12 @@
     // Kartu pengumuman pindah ke page Sistem; `harga-error` jadi cadangan.
     const err = document.getElementById('peng-error') || document.getElementById('harga-error');
     err.textContent = '';
-    const body = {
-      pengumuman: {
-        judul: document.getElementById('f-peng-judul').value,
-        isi: document.getElementById('f-peng-isi').value,
-        aktif: document.getElementById('f-peng-aktif').checked
-      }
-    };
+    const isi = document.getElementById('f-peng-isi').value;
+    const body = { pengumuman: { judul: document.getElementById('f-peng-judul').value, isi } };
     const d = await api('/api/admin/billing/settings', { method: 'PUT', body: JSON.stringify(body) });
     if (!d?.ok) { err.textContent = d?.message || 'Gagal mengirim pengumuman'; return; }
-    showToast(body.pengumuman.aktif ? 'Pengumuman dikirim ke dashboard user' : 'Pengumuman ditutup', 'success');
+    // `aktif` ditentukan server dari ada/tidaknya isi: ada isi = tampil.
+    showToast(isi.trim() ? 'Pengumuman dikirim ke dashboard user' : 'Pengumuman ditutup', 'success');
     muatSetelan();
   }
 

@@ -216,7 +216,7 @@
         <div class="card" style="margin-bottom:20px;">
           <div style="margin-bottom:12px;">
             <h4 style="margin:0 0 4px;font-size:15px;font-weight:700;color:var(--ink);">Pengumuman Dashboard</h4>
-            <p class="m-sub" style="margin:0;">Muncul sebagai <b>kartu popup</b> di dashboard semua user, ditutup dengan tombol Oke. Kosongkan isinya atau matikan centangnya untuk menutup pengumuman.</p>
+            <p class="m-sub" style="margin:0;">Muncul sebagai <b>kartu popup</b> di dashboard user, ditutup dengan tombol Oke. Tidak tampil di akun admin. Kosongkan isinya untuk menutup pengumuman.</p>
           </div>
           <div class="field" style="margin:0 0 12px;">
             <label for="f-peng-judul" style="font-size:12px;font-weight:600;color:var(--mute);margin-bottom:6px;display:block;">Judul</label>
@@ -227,16 +227,10 @@
             <textarea class="inp" id="f-peng-isi" rows="4" maxlength="2000" placeholder="Tulis keterangan singkat. Teks biasa, bukan HTML." style="padding:10px 12px;resize:vertical;"></textarea>
             <div class="hint" style="font-size:11px;color:var(--mute);margin-top:4px;">Maksimal 2000 karakter. Baris baru tetap ditampilkan.</div>
           </div>
-          <div class="field" style="margin:0 0 12px;">
-            <label style="display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:600;color:var(--ink);cursor:pointer;user-select:none;">
-              <input type="checkbox" id="f-peng-aktif" style="width:16px;height:16px;accent-color:#151515;" />
-              <span>Tampilkan pengumuman ke seluruh user</span>
-            </label>
-          </div>
           <div class="err" id="peng-error" style="margin-bottom:12px;"></div>
           <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
             <button class="btn btn-dark" data-act="kirimPengumuman" style="height:36px;padding:0 20px;border-radius:10px;font-weight:700;">Kirim Pengumuman</button>
-            <span class="hint" style="font-size:11.5px;color:var(--mute);">Dikirim saat tombol ditekan — user melihatnya sebagai popup di dashboard.</span>
+            <span class="hint" style="font-size:11.5px;color:var(--mute);">Langsung tampil begitu ditekan. Isi kosong = pengumuman ditutup.</span>
           </div>
         </div>
 
@@ -661,6 +655,6 @@
   </div>
 </div>
 
-<script src="/js/admin.js?v=24"></script>
+<script src="/js/admin.js?v=25"></script>
 </body>
 </html>

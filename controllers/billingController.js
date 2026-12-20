@@ -808,6 +808,10 @@ async function adminSettings(req, res) {
  * Hanya yang `aktif` yang dikirim — user nggak perlu tahu ada draft.
  */
 async function pengumuman(req, res) {
+  // Admin & sub-admin tidak perlu melihat pengumumannya sendiri — merekanya yang
+  // menulis, dan popup itu mengganggu saat kerja di panel.
+  const role = req.user?.role;
+  if (role === ADMIN_ROLE || role === SUBADMIN_ROLE) return res.json({ ok: true, pengumuman: null });
   const p = pricingStore.all().pengumuman;
   if (!p || !p.aktif || !String(p.isi || '').trim()) return res.json({ ok: true, pengumuman: null });
   return res.json({
@@ -946,15 +950,16 @@ async function adminSetSettings(req, res) {
       await pricingStore.set('price_per_1k_quota', Math.max(0, parseInt(price_per_1k_quota, 10) || 0));
     }
     if (pengumuman !== undefined) {
-      // Tiga field saja. `isi` boleh kosong = pengumuman dimatikan, jadi admin
-      // nggak perlu dua langkah (hapus isi + uncheck aktif) buat menutupnya.
+      // Satu aturan saja, tanpa saklar terpisah: ada isi = tampil, isi kosong =
+      // pengumuman ditutup. Field `aktif` diturunkan dari `isi` (bukan dari
+      // klien) supaya panel dan server tidak bisa berbeda pendapat.
       const p = pengumuman || {};
       const isi = String(p.isi || '').trim();
       if (isi.length > 2000) return sendError(res, 400, 'Isi pengumuman maksimal 2000 karakter');
       await pricingStore.set('pengumuman', {
         judul: String(p.judul || '').trim().slice(0, 120),
         isi,
-        aktif: !!p.aktif && !!isi,
+        aktif: isi.length > 0,
         updated_at: new Date().toISOString(),
       });
     }
