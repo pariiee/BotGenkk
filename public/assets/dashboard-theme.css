@@ -6189,6 +6189,16 @@ html body.page-admin #pane-order .ord-tools .inp {
   padding: 0 10px !important;
   font-size: 12.5px !important;
 }
+/* Toolbar "Daftar Pesanan" selalu satu baris */
+html body.page-admin #pane-order .ord-tools.ord-tools-list { flex-wrap: nowrap !important; }
+html body.page-admin #pane-order .ord-tools-list .ord-sel {
+  width: auto !important;
+  flex: 0 1 auto !important;
+}
+html body.page-admin #pane-order .ord-tools-list .btn {
+  flex: 0 0 auto !important;
+  white-space: nowrap !important;
+}
 html body.page-admin #pane-order .ord-date { width: 134px !important; }
 html body.page-admin #pane-order .ord-sep {
   font-size: 12px !important;
@@ -6196,9 +6206,17 @@ html body.page-admin #pane-order .ord-sep {
   color: var(--mute) !important;
 }
 html body.page-admin #pane-order .ord-count {
+  display: inline !important;
   font-size: 12px !important;
   font-weight: 700 !important;
   color: var(--mute) !important;
+  white-space: nowrap !important;
+}
+html body.page-admin #pane-order .ord-sub .ord-count:not(:empty)::before {
+  content: "·" !important;
+  margin-right: 5px !important;
+  font-weight: 400 !important;
+  opacity: .6 !important;
 }
 
 /* Grafik pendapatan harian */
@@ -6350,4 +6368,24 @@ html body.page-admin #tbl-order td.aksi .btn-sm + .btn-sm {
     margin: 4px 0 0 !important;
   }
   html body.page-admin #tbl-order td.aksi .btn-sm:first-child { margin-top: 0 !important; }
+}
+
+/* Toolbar pesanan tetap satu baris di layar sempit */
+@media (max-width: 640px) {
+  html body.page-admin #pane-order .ord-head { gap: 10px !important; margin-bottom: 14px !important; }
+  html body.page-admin #pane-order .ord-tools.ord-tools-list {
+    width: 100% !important;
+    flex-wrap: nowrap !important;
+    gap: 8px !important;
+  }
+  html body.page-admin #pane-order .ord-tools-list .ord-sel {
+    flex: 1 1 auto !important;
+    width: auto !important;
+    min-width: 0 !important;
+  }
+  html body.page-admin #pane-order .ord-tools-list .btn {
+    flex: 0 0 auto !important;
+    white-space: nowrap !important;
+    padding: 0 12px !important;
+  }
 }
