@@ -708,19 +708,32 @@ async function setAutoRenew(req, res) {
 async function adminUsers(req, res) {
   try {
     const cari = String(req.query.q || '').trim();
+    // Paging wajib: dulu LIMIT 200 tanpa penanda "terpotong", jadi begitu user
+    // lewat 200 baris, yang paling bawah (saldo 0) hilang tanpa tanda apa pun.
+    const limit = Math.min(200, Math.max(10, parseInt(req.query.limit, 10) || 50));
+    const offset = Math.max(0, parseInt(req.query.offset, 10) || 0);
+    const where = cari ? 'WHERE (u.username LIKE ? OR u.email LIKE ?)' : '';
+    const params = cari ? [`%${cari}%`, `%${cari}%`] : [];
+
+    const [cnt] = await pool.execute(`SELECT COUNT(*) AS n FROM users u ${where}`, params);
+    const total = Number(cnt[0]?.n || 0);
+
     const [rows] = await pool.execute(
-      `SELECT u.id, u.username, u.saldo, u.plan, u.plan_expired_at,
+      `SELECT u.id, u.username, u.email, u.saldo, u.plan, u.plan_expired_at,
               u.auto_renew, u.auto_renew_status, u.auto_renew_status_at,
               COALESCE(l.total, 0) AS jurnal_total, COALESCE(l.n, 0) AS jurnal_baris
          FROM users u
          LEFT JOIN (SELECT user_id, SUM(jumlah) AS total, COUNT(*) AS n
                       FROM wallet_ledger GROUP BY user_id) l ON l.user_id = u.id
-        ${cari ? 'WHERE u.username LIKE ?' : ''}
-        ORDER BY u.saldo DESC, u.id LIMIT 200`,
-      cari ? [`%${cari}%`] : []
+        ${where}
+        ORDER BY u.saldo DESC, u.id LIMIT ${limit} OFFSET ${offset}`,
+      params
     );
     return res.json({
       ok: true,
+      total,
+      limit,
+      offset,
       users: rows.map((u) => ({
         ...u,
         saldo: Number(u.saldo),
@@ -736,23 +749,59 @@ async function adminUsers(req, res) {
   }
 }
 
+const TANGGAL_VALID = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Filter tanggal opsional untuk jurnal. Nilai aneh diabaikan, bukan error. */
+function filterTanggal(q, kolom = 'created_at') {
+  let sql = '';
+  const params = [];
+  if (TANGGAL_VALID.test(String(q.dari || ''))) {
+    sql += ` AND ${kolom} >= ?`;
+    params.push(`${q.dari} 00:00:00`);
+  }
+  if (TANGGAL_VALID.test(String(q.sampai || ''))) {
+    sql += ` AND ${kolom} <= ?`;
+    params.push(`${q.sampai} 23:59:59`);
+  }
+  return { sql, params };
+}
+
 /** GET /api/admin/wallet/users/:userId/ledger */
 async function adminLedger(req, res) {
   try {
     const userId = parseInt(req.params.userId, 10);
     if (!Number.isInteger(userId)) return sendError(res, 400, 'ID user tidak valid');
     const limit = Math.min(200, Math.max(1, parseInt(req.query.limit, 10) || 50));
+    const offset = Math.max(0, parseInt(req.query.offset, 10) || 0);
+    const f = filterTanggal(req.query);
+    const where = `WHERE user_id = ?${f.sql}`;
+    const whereParams = [userId, ...f.params];
+
     const [u] = await pool.execute('SELECT username, saldo FROM users WHERE id = ?', [userId]);
     if (!u[0]) return sendError(res, 404, 'User tidak ditemukan');
+
+    const [cnt] = await pool.execute(
+      `SELECT COUNT(*) AS n FROM wallet_ledger ${where}`, whereParams
+    );
+    // Ringkasan masuk/keluar per jenis (seluruh periode filter, bukan cuma
+    // halaman yang sedang tampil) — ini yang dipakai saat mencocokkan.
+    const [ringkas] = await pool.execute(
+      `SELECT tipe, COUNT(*) AS n, COALESCE(SUM(jumlah), 0) AS total
+         FROM wallet_ledger ${where} GROUP BY tipe`, whereParams
+    );
     const [rows] = await pool.execute(
       `SELECT id, tipe, jumlah, saldo_sesudah, ref, alasan, created_at
-         FROM wallet_ledger WHERE user_id = ? ORDER BY id DESC LIMIT ${limit}`,
-      [userId]
+         FROM wallet_ledger ${where} ORDER BY id DESC LIMIT ${limit} OFFSET ${offset}`,
+      whereParams
     );
     return res.json({
       ok: true,
       username: u[0].username,
       saldo: Number(u[0].saldo),
+      total: Number(cnt[0]?.n || 0),
+      limit,
+      offset,
+      ringkas: ringkas.map((r) => ({ tipe: r.tipe, jumlah: Number(r.n), total: Number(r.total) })),
       ledger: rows.map((r) => ({ ...r, jumlah: Number(r.jumlah), saldo_sesudah: Number(r.saldo_sesudah) })),
     });
   } catch (err) {
@@ -885,6 +934,22 @@ async function adminKonsistensi(req, res) {
         LIMIT 200`
     );
     const [total] = await pool.execute('SELECT COALESCE(SUM(saldo), 0) AS beredar FROM users');
+
+    // Cek kedua yang tidak bisa ditangkap perbandingan saldo vs jurnal: order
+    // top up yang sudah LUNAS tapi tidak punya baris kredit `topup:<order_id>`.
+    // Kalau webhook mati tepat setelah uang masuk, saldo user tidak bertambah
+    // sementara saldo vs jurnal tetap "cocok" — halaman tidak akan pernah
+    // memberi tahu tanpa cek ini.
+    const [orderNganggur] = await pool.execute(
+      `SELECT o.order_id, o.user_id, u.username, o.amount, o.method, o.paid_at
+         FROM orders o
+         JOIN users u ON u.id = o.user_id
+         LEFT JOIN wallet_ledger l ON l.ref = CONCAT('topup:', o.order_id)
+        WHERE o.plan = 'topup' AND o.status = 'paid' AND l.id IS NULL
+        ORDER BY o.paid_at DESC
+        LIMIT 100`
+    );
+
     return res.json({
       ok: true,
       konsisten: rows.length === 0,
@@ -893,6 +958,10 @@ async function adminKonsistensi(req, res) {
       // perpanjang.
       saldo_beredar: Number(total[0].beredar),
       saldo_beredar_text: rupiah(total[0].beredar),
+      order_tanpa_jurnal: orderNganggur.map((o) => ({
+        ...o,
+        amount: Number(o.amount),
+      })),
       menyimpang: rows.map((r) => ({
         ...r,
         saldo: Number(r.saldo),
@@ -952,11 +1021,238 @@ async function adminPendapatan(req, res) {
 /** Map jeda, diekspor buat TES. Jangan dipakai produksi. */
 function mapJedaInternal() { return KUNCI_PER_ID; }
 
+/**
+ * POST /api/admin/wallet/users/:userId/selaraskan — tutup selisih saldo vs jurnal.
+ *
+ * Selisih TIDAK diperbaiki dengan UPDATE users.saldo saja (itu justru bikin
+ * jurnal makin tidak bisa dipercaya). Arahnya dibalik: jurnal adalah sumber
+ * kebenaran, jadi saldo disamakan ke SUM(jurnal) LEWAT satu baris jurnal
+ * koreksi baru — jejaknya tetap ada dan angkanya bisa dipertanggungjawabkan.
+ */
+async function adminSelaraskan(req, res) {
+  try {
+    const userId = parseInt(req.params.userId, 10);
+    if (!Number.isInteger(userId)) return sendError(res, 400, 'ID user tidak valid');
+    const catatan = String(req.body?.alasan || '').trim().slice(0, 160);
+
+    const conn = await pool.getConnection();
+    try {
+      await conn.beginTransaction();
+      // Kunci baris user DULU: setiap penulisan saldo juga mengunci baris ini,
+      // jadi SUM(jurnal) di bawah tidak bisa berubah di tengah transaksi.
+      const [uRows] = await conn.execute('SELECT username, saldo FROM users WHERE id = ? FOR UPDATE', [userId]);
+      if (!uRows[0]) { await conn.rollback(); return sendError(res, 404, 'User tidak ditemukan'); }
+
+      const [jRows] = await conn.execute(
+        'SELECT COALESCE(SUM(jumlah), 0) AS total, COUNT(*) AS n FROM wallet_ledger WHERE user_id = ?',
+        [userId]
+      );
+      const jurnal = Number(jRows[0].total);
+      const saldo = Number(uRows[0].saldo);
+      const selisih = jurnal - saldo;
+
+      if (selisih === 0) {
+        await conn.rollback();
+        return res.json({ ok: true, sudahCocok: true, saldo, message: 'Saldo sudah cocok dengan jurnal.' });
+      }
+      if (jurnal < 0) {
+        await conn.rollback();
+        return sendError(res, 400, 'Total jurnal negatif — periksa jurnalnya dulu, jangan diselaraskan otomatis');
+      }
+
+      await conn.execute('UPDATE users SET saldo = ? WHERE id = ?', [jurnal, userId]);
+      await conn.execute(
+        `INSERT INTO wallet_ledger (user_id, tipe, jumlah, saldo_sesudah, ref, alasan)
+         VALUES (?, 'adjust', ?, ?, ?, ?)`,
+        [userId, selisih, jurnal, `reconcile:${userId}:${Date.now()}`,
+         `Rekonsiliasi oleh ${req.user.username}: selisih ${selisih} ${catatan ? '— ' + catatan : ''}`.slice(0, 255)]
+      );
+      await conn.commit();
+
+      console.log(`[Wallet] rekonsiliasi user ${userId} selisih ${selisih} oleh ${req.user.username}`);
+      return res.json({
+        ok: true,
+        saldo: jurnal,
+        selisih,
+        message: `Saldo diselaraskan ke jurnal: ${rupiah(saldo)} → ${rupiah(jurnal)} (selisih ${rupiah(selisih)})`,
+      });
+    } catch (e) {
+      try { await conn.rollback(); } catch {}
+      throw e;
+    } finally {
+      conn.release();
+    }
+  } catch (err) {
+    console.error('[Wallet] adminSelaraskan error:', err.message);
+    return sendError(res, 500, 'Terjadi kesalahan server');
+  }
+}
+
+/**
+ * POST /api/admin/wallet/orders/:orderId/kredit — kreditkan order top up yang
+ * sudah lunas tapi tidak pernah masuk ke dompet.
+ *
+ * Idempotensinya dari `ref` unik `topup:<order_id>` di tabel jurnal: dua klik
+ * (atau dua admin bersamaan) tidak bisa mengkredit dua kali, karena INSERT
+ * kedua gagal di level DB, bukan cuma dicek di aplikasi.
+ */
+async function adminKreditOrder(req, res) {
+  try {
+    const orderId = String(req.params.orderId || '').trim();
+    if (!orderId) return sendError(res, 400, 'Order tidak valid');
+
+    const conn = await pool.getConnection();
+    try {
+      await conn.beginTransaction();
+      const [oRows] = await conn.execute(
+        'SELECT order_id, user_id, plan, amount, status FROM orders WHERE order_id = ? FOR UPDATE',
+        [orderId]
+      );
+      const order = oRows[0];
+      if (!order) { await conn.rollback(); return sendError(res, 404, 'Order tidak ditemukan'); }
+      if (order.plan !== 'topup') {
+        await conn.rollback();
+        return sendError(res, 400, 'Order ini bukan top up saldo (paket dibeli langsung, tidak masuk dompet)');
+      }
+      if (order.status !== 'paid') {
+        await conn.rollback();
+        return sendError(res, 400, `Order belum lunas (status: ${order.status})`);
+      }
+
+      const ref = `topup:${order.order_id}`;
+      const [dup] = await conn.execute('SELECT id FROM wallet_ledger WHERE ref = ? LIMIT 1', [ref]);
+      if (dup[0]) {
+        await conn.rollback();
+        return sendError(res, 400, 'Order ini sudah dikreditkan ke dompet sebelumnya');
+      }
+
+      const [uRows] = await conn.execute('SELECT saldo FROM users WHERE id = ? FOR UPDATE', [order.user_id]);
+      if (!uRows[0]) { await conn.rollback(); return sendError(res, 404, 'User pemilik order tidak ditemukan'); }
+
+      const saldoBaru = Number(uRows[0].saldo) + Number(order.amount);
+      await conn.execute('UPDATE users SET saldo = ? WHERE id = ?', [saldoBaru, order.user_id]);
+      await conn.execute(
+        `INSERT INTO wallet_ledger (user_id, tipe, jumlah, saldo_sesudah, ref, alasan)
+         VALUES (?, 'topup', ?, ?, ?, ?)`,
+        [order.user_id, Number(order.amount), saldoBaru, ref,
+         `Kredit manual oleh ${req.user.username} (order ${order.order_id})`.slice(0, 255)]
+      );
+      await conn.execute(
+        "UPDATE orders SET note = ? WHERE order_id = ? AND (note IS NULL OR note NOT LIKE 'dikredit%')",
+        [`dikredit manual oleh ${req.user.username}`.slice(0, 250), order.order_id]
+      );
+      await conn.commit();
+
+      console.log(`[Wallet] order ${order.order_id} dikredit manual oleh ${req.user.username}`);
+      return res.json({
+        ok: true,
+        saldo: saldoBaru,
+        message: `Order ${order.order_id} dikredit ${rupiah(order.amount)} → saldo sekarang ${rupiah(saldoBaru)}`,
+      });
+    } catch (e) {
+      try { await conn.rollback(); } catch {}
+      throw e;
+    } finally {
+      conn.release();
+    }
+  } catch (err) {
+    // Duplikat ref = benturan dua klik; balas 400 yang jelas, bukan 500.
+    if (err && err.code === 'ER_DUP_ENTRY') {
+      return sendError(res, 400, 'Order ini sudah dikreditkan ke dompet sebelumnya');
+    }
+    console.error('[Wallet] adminKreditOrder error:', err.message);
+    return sendError(res, 500, 'Terjadi kesalahan server');
+  }
+}
+
+/** Bungkus satu nilai CSV: selalu dikutip, dan netralkan rumus Excel. */
+function selCsv(v) {
+  let s = v === null || v === undefined ? '' : String(v);
+  if (/^[=+@]/.test(s)) s = `'${s}`;
+  return `"${s.replace(/"/g, '""')}"`;
+}
+
+/** Format DATETIME MySQL jadi "YYYY-MM-DD HH:mm" supaya CSV enak dibuka di Excel. */
+function fmtCsvWaktu(v) {
+  if (!v) return '';
+  const d = v instanceof Date ? v : new Date(v);
+  if (Number.isNaN(d.getTime())) return String(v);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/**
+ * GET /api/admin/wallet/export?jenis=saldo|ledger — CSV untuk rekonsiliasi.
+ *
+ * `jenis=saldo`  : satu baris per user (saldo, total jurnal, selisih).
+ * `jenis=ledger` : jurnal mentah, bisa disaring `dari`/`sampai` (YYYY-MM-DD).
+ */
+async function adminExport(req, res) {
+  try {
+    const jenis = String(req.query.jenis || 'saldo').toLowerCase();
+    const nama = `dompet-${jenis}-${new Date().toISOString().slice(0, 10)}.csv`;
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${nama}"`);
+
+    const baris = [];
+    if (jenis === 'ledger') {
+      const f = filterTanggal(req.query);
+      const uid = parseInt(req.query.user, 10);
+      const extra = Number.isInteger(uid) ? ' AND l.user_id = ?' : '';
+      const params = Number.isInteger(uid) ? [...f.params, uid] : f.params;
+      const [rows] = await pool.execute(
+        `SELECT l.id, l.created_at, l.user_id, u.username, l.tipe, l.jumlah,
+                l.saldo_sesudah, l.ref, l.alasan
+           FROM wallet_ledger l LEFT JOIN users u ON u.id = l.user_id
+          WHERE 1=1${f.sql.replace(/created_at/g, 'l.created_at')}${extra}
+          ORDER BY l.id DESC`,
+        params
+      );
+      baris.push(['id', 'waktu', 'user_id', 'username', 'jenis', 'jumlah', 'saldo_sesudah', 'ref', 'alasan']);
+      for (const r of rows) {
+        baris.push([r.id, fmtCsvWaktu(r.created_at), r.user_id, r.username || '', r.tipe, r.jumlah,
+          r.saldo_sesudah, r.ref, r.alasan || '']);
+      }
+    } else {
+      const cari = String(req.query.q || '').trim();
+      const where = cari ? 'WHERE (u.username LIKE ? OR u.email LIKE ?)' : '';
+      const params = cari ? [`%${cari}%`, `%${cari}%`] : [];
+      const [rows] = await pool.execute(
+        `SELECT u.id, u.username, u.email, u.plan, u.plan_expired_at, u.saldo,
+                u.auto_renew, u.auto_renew_status, u.auto_renew_status_at,
+                COALESCE(l.total, 0) AS jurnal_total, COALESCE(l.n, 0) AS jurnal_baris
+           FROM users u
+           LEFT JOIN (SELECT user_id, SUM(jumlah) AS total, COUNT(*) AS n
+                        FROM wallet_ledger GROUP BY user_id) l ON l.user_id = u.id
+          ${where}
+          ORDER BY u.saldo DESC, u.id`,
+        params
+      );
+      baris.push(['user_id', 'username', 'email', 'paket', 'paket_berakhir', 'saldo',
+        'total_jurnal', 'baris_jurnal', 'selisih', 'auto_renew', 'status_auto', 'auto_terakhir']);
+      for (const u of rows) {
+        baris.push([u.id, u.username, u.email || '', u.plan || '', fmtCsvWaktu(u.plan_expired_at),
+          u.saldo, u.jurnal_total, u.jurnal_baris,
+          Number(u.saldo) - Number(u.jurnal_total), u.auto_renew ? 'ya' : 'tidak',
+          u.auto_renew_status || '', fmtCsvWaktu(u.auto_renew_status_at)]);
+      }
+    }
+
+    // BOM supaya Excel di Windows tidak mengacak huruf beraksen.
+    const csv = '\ufeff' + baris.map((r) => r.map(selCsv).join(',')).join('\r\n') + '\r\n';
+    return res.send(csv);
+  } catch (err) {
+    console.error('[Wallet] adminExport error:', err.message);
+    return sendError(res, 500, 'Gagal membuat berkas ekspor');
+  }
+}
+
 module.exports = {
   terapkanTopup, buatOrderTopup,
   perpanjangDariSaldo, perpanjang, autoRenew,
   ringkasan, riwayat, setAutoRenew,
   adminUsers, adminLedger, adminAdjust, adminKonsistensi, adminPendapatan,
+  adminSelaraskan, adminKreditOrder, adminExport,
   // Diekspor buat tes (murni, tanpa DB).
   paketBisaDibeli, tanggalRef, masihJeda, mapJedaInternal,
 };

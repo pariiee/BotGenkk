@@ -483,12 +483,15 @@
             Setiap transaksi saldo tercatat otomatis dalam buku besar digital. Jika terdeteksi selisih antara saldo akun dan riwayat mutasi, sistem akan menampilkan peringatan di bawah ini.
           </p>
           <div id="saldo-konsistensi"><p class="m-sub" style="margin:0">Memuat…</p></div>
+          <div id="saldo-order-nganggur" style="margin-top:12px"></div>
         </div>
 
-        <div class="adm-bar" style="margin-top:16px">
-          <input class="inp" id="cari-saldo" placeholder="Cari username…" />
-          <button class="btn btn-outline" data-act="muatSaldo">Muat Ulang</button>
+        <div class="adm-bar" style="margin-top:16px;flex-wrap:wrap">
+          <input class="inp" id="cari-saldo" placeholder="Cari username / email…" />
+          <button class="btn btn-outline" data-act="muatSaldo()">Muat Ulang</button>
+          <button class="btn btn-outline" data-act="eksporSaldo()">Ekspor Saldo (CSV)</button>
         </div>
+        <p class="m-sub" id="saldo-info" style="margin:8px 0 0">Memuat…</p>
         <div class="tbl-wrap">
           <table class="tbl" id="tbl-saldo">
             <thead>
@@ -503,6 +506,7 @@
             <tbody></tbody>
           </table>
         </div>
+        <div id="saldo-nav" style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"></div>
       </section>
     </div>
   </main>
@@ -530,14 +534,24 @@
     <button class="btn btn-dark" data-act="simpanAdjust">Simpan Penyesuaian</button>
 
     <h4 style="margin:18px 0 8px;font-size:14px">Jurnal</h4>
+    <div class="adm-bar" style="flex-wrap:wrap;gap:8px;margin-bottom:8px">
+      <input class="inp" type="date" id="ms-dari" style="max-width:150px" aria-label="Dari tanggal" />
+      <input class="inp" type="date" id="ms-sampai" style="max-width:150px" aria-label="Sampai tanggal" />
+      <button class="btn btn-outline" data-act="muatLedgerSaldo()">Terapkan</button>
+      <button class="btn btn-outline" data-act="resetFilterLedger()">Reset</button>
+      <button class="btn btn-outline" data-act="eksporJurnalUser()">Ekspor CSV</button>
+    </div>
+    <div id="ms-ringkas-tipe" class="m-sub" style="margin:0 0 8px"></div>
     <div class="tbl-wrap">
       <table class="tbl" id="tbl-ms-ledger">
         <thead>
-          <tr><th>Waktu</th><th>Jenis</th><th style="text-align:right">Jumlah</th><th>Alasan</th></tr>
+          <tr><th>Waktu</th><th>Jenis</th><th style="text-align:right">Jumlah</th><th style="text-align:right">Saldo Sesudah</th><th>Ref</th><th>Alasan</th></tr>
         </thead>
         <tbody></tbody>
       </table>
     </div>
+    <div id="ms-ledger-info" class="m-sub" style="margin:8px 0 0"></div>
+    <div id="ms-ledger-more" style="margin-top:8px;text-align:center"></div>
   </div>
 </div>
 
@@ -629,6 +643,6 @@
   </div>
 </div>
 
-<script src="/js/admin.js?v=18"></script>
+<script src="/js/admin.js?v=19"></script>
 </body>
 </html>

@@ -1550,10 +1550,75 @@
   }
 
   // ── Tab Saldo & Dompet ─────────────────────────────────────────
+  // Daftar user dulu dipotong LIMIT 200 tanpa penanda, jadi user bersaldo 0
+  // di urutan bawah bisa hilang tanpa kelihatan. Server sekarang mengirim
+  // `total`, halamannya menampilkan posisi + tombol halaman.
+  const saldoState = { q: '', offset: 0, limit: 50, total: 0 };
+  const ledgerState = { offset: 0, limit: 50, dari: '', sampai: '', total: 0 };
+
+  const TIPE_LABEL = {
+    topup: 'Top up', perpanjang: 'Perpanjang', auto: 'Auto perpanjang', adjust: 'Penyesuaian',
+  };
+  const tipeLabel = (t) => TIPE_LABEL[t] || t;
+
+  // Enter di kotak cari = mulai pencarian dari halaman pertama.
+  (function pasangCariSaldo() {
+    const el = document.getElementById('cari-saldo');
+    if (!el) return;
+    el.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      saldoState.offset = 0;
+      saldoState.q = (el.value || '').trim();
+      muatSaldo();
+    });
+  })();
+
+  async function unduhCsv(url, nama) {
+    try {
+      const res = await fetch(url, { credentials: 'include' });
+      if (!res.ok) { showToast('Gagal mengunduh berkas.', 'error'); return; }
+      const blob = await res.blob();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = nama;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    } catch { showToast('Gagal mengunduh berkas.', 'error'); }
+  }
+
+  function eksporSaldo() {
+    const q = (document.getElementById('cari-saldo')?.value || '').trim();
+    unduhCsv('/api/admin/wallet/export?jenis=saldo' + (q ? '&q=' + encodeURIComponent(q) : ''),
+      'dompet-saldo.csv');
+  }
+
+  function eksporJurnalUser() {
+    if (!saldoAktif) return;
+    let url = '/api/admin/wallet/export?jenis=ledger&user=' + saldoAktif;
+    if (ledgerState.dari) url += '&dari=' + encodeURIComponent(ledgerState.dari);
+    if (ledgerState.sampai) url += '&sampai=' + encodeURIComponent(ledgerState.sampai);
+    unduhCsv(url, 'jurnal-user-' + saldoAktif + '.csv');
+  }
+
+  function halamanSaldo(dir) {
+    const next = saldoState.offset + Number(dir) * saldoState.limit;
+    if (next < 0) return;
+    if (Number(dir) > 0 && saldoState.offset + saldoState.limit >= saldoState.total) return;
+    saldoState.offset = next;
+    muatSaldo();
+  }
+
   async function muatSaldo() {
-    const cari = (document.getElementById('cari-saldo')?.value || '').trim();
+    const cariEl = document.getElementById('cari-saldo');
+    if (cariEl) saldoState.q = (cariEl.value || '').trim();
+    const qs = new URLSearchParams({ limit: saldoState.limit, offset: saldoState.offset });
+    if (saldoState.q) qs.set('q', saldoState.q);
+
     const [d, k, p] = await Promise.all([
-      api('/api/admin/wallet/users' + (cari ? '?q=' + encodeURIComponent(cari) : '')),
+      api('/api/admin/wallet/users?' + qs.toString()),
       api('/api/admin/wallet/konsistensi'),
       api('/api/admin/wallet/pendapatan'),
     ]);
@@ -1571,7 +1636,7 @@
       document.getElementById('saldo-pendapatan').innerHTML = '<p class="m-sub" style="margin:0">Gagal memuat.</p>';
     }
 
-    // ── Saldo beredar ──
+    // ── Saldo beredar + rekonsiliasi ──
     if (k?.ok) {
       document.getElementById('saldo-beredar').innerHTML =
         `<div style="font-size:28px;font-weight:800;color:var(--ink);letter-spacing:-0.5px;margin:8px 0;">${esc(k.saldo_beredar_text || rupiah(k.saldo_beredar))}</div>`;
@@ -1586,21 +1651,76 @@
           `⚠ Terdeteksi ${k.menyimpang.length} pengguna dengan selisih saldo vs mutasi</p>` +
           '<div class="tbl-wrap"><table class="tbl"><thead><tr>' +
           '<th>User</th><th style="text-align:right">Saldo Akun</th><th style="text-align:right">Total Mutasi</th>' +
-          '<th style="text-align:right">Selisih</th></tr></thead><tbody>' +
+          '<th style="text-align:right">Selisih</th><th style="text-align:right">Aksi</th></tr></thead><tbody>' +
           k.menyimpang.map((u) => '<tr>' +
             `<td><b>${esc(u.username)}</b></td>` +
             `<td style="text-align:right">${rupiah(u.saldo)}</td>` +
             `<td style="text-align:right">${rupiah(u.jurnal_total)}</td>` +
             `<td style="text-align:right;color:#b91c1c;font-weight:700">${rupiah(u.selisih)}</td>` +
+            `<td style="text-align:right"><button type="button" class="btn btn-outline btn-sm" data-act="selaraskan(${u.id}, '${esc(u.username)}')" style="height:28px;padding:0 12px;font-size:12px;border-radius:8px;">Selaraskan</button></td>` +
             '</tr>').join('') +
-          '</tbody></table></div>';
+          '</tbody></table></div><p class="m-sub" style="margin:8px 0 0">Selaraskan = saldo disamakan ke total jurnal, selisihnya dibukukan sebagai satu baris penyesuaian (tidak dihapus).</p>';
+      }
+
+      // Order top up lunas yang tidak pernah masuk dompet. Perbandingan saldo
+      // vs jurnal TIDAK bisa menangkap ini: saldo bisa tetap "cocok" karena
+      // jurnalnya memang tidak pernah dibuat.
+      const on = document.getElementById('saldo-order-nganggur');
+      if (on) {
+        const list = k.order_tanpa_jurnal || [];
+        if (!list.length) {
+          on.innerHTML = '<p style="margin:0;color:#059669;font-weight:600;display:flex;align-items:center;gap:6px;">' +
+            '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>' +
+            'Tidak ada order top up lunas yang belum masuk dompet.</p>';
+        } else {
+          on.innerHTML = '<p style="margin:0 0 8px;color:#b45309;font-weight:700">' +
+            `⚠ ${list.length} order top up sudah lunas tapi belum dikredit ke dompet</p>` +
+            '<div class="tbl-wrap"><table class="tbl"><thead><tr>' +
+            '<th>Order</th><th>User</th><th style="text-align:right">Nominal</th><th>Lunas</th>' +
+            '<th style="text-align:right">Aksi</th></tr></thead><tbody>' +
+            list.map((o) => '<tr>' +
+              `<td><code style="font-size:11px">${esc(o.order_id)}</code></td>` +
+              `<td><b>${esc(o.username)}</b></td>` +
+              `<td style="text-align:right;font-weight:700">${rupiah(o.amount)}</td>` +
+              `<td class="muted">${esc(tanggalJam(o.paid_at))}</td>` +
+              `<td style="text-align:right"><button type="button" class="btn btn-dark btn-sm" data-act="kreditOrder('${esc(o.order_id)}')" style="height:28px;padding:0 12px;font-size:12px;border-radius:8px;">Kreditkan</button></td>` +
+              '</tr>').join('') +
+            '</tbody></table></div>';
+        }
       }
     }
 
     // ── Tabel user ──
     const tbody = document.querySelector('#tbl-saldo tbody');
-    if (!d?.ok) { tbody.innerHTML = '<tr><td colspan="7" class="kosong">Gagal memuat saldo.</td></tr>'; return; }
-    if (!d.users.length) { tbody.innerHTML = '<tr><td colspan="7" class="kosong">Tidak ada user.</td></tr>'; return; }
+    const info = document.getElementById('saldo-info');
+    const nav = document.getElementById('saldo-nav');
+    if (!d?.ok) {
+      tbody.innerHTML = '<tr><td colspan="7" class="kosong">Gagal memuat saldo.</td></tr>';
+      if (info) info.textContent = '';
+      if (nav) nav.innerHTML = '';
+      return;
+    }
+
+    saldoState.total = Number(d.total || 0);
+    const mulai = d.users.length ? saldoState.offset + 1 : 0;
+    const akhir = saldoState.offset + d.users.length;
+    if (info) {
+      info.textContent = saldoState.total
+        ? `Menampilkan ${mulai}–${akhir} dari ${saldoState.total} user` +
+          (saldoState.q ? ` (cari: "${saldoState.q}")` : '')
+        : (saldoState.q ? `Tidak ada user yang cocok dengan "${saldoState.q}".` : 'Belum ada user.');
+    }
+    if (nav) {
+      nav.innerHTML = saldoState.total > saldoState.limit
+        ? `<button type="button" class="btn btn-outline" data-act="halamanSaldo(-1)" ${saldoState.offset === 0 ? 'disabled' : ''}>‹ Sebelumnya</button>` +
+          `<button type="button" class="btn btn-outline" data-act="halamanSaldo(1)" ${akhir >= saldoState.total ? 'disabled' : ''}>Berikutnya ›</button>`
+        : '';
+    }
+
+    if (!d.users.length) {
+      tbody.innerHTML = '<tr><td colspan="7" class="kosong">Tidak ada user.</td></tr>';
+      return;
+    }
 
     tbody.innerHTML = d.users.map((u) => {
       const auto = u.auto_renew
@@ -1608,14 +1728,17 @@
             ? '<span class="badge st-rejected">saldo kurang</span>'
             : u.auto_renew_status === 'sukses'
               ? '<span class="badge st-paid">sukses</span>'
-              : '<span class="badge">aktif</span>')
+              : '<span class="badge">aktif</span>') +
+          (u.auto_renew_status_at
+            ? `<div class="muted" style="font-size:10.5px;margin-top:2px">${esc(tanggalJam(u.auto_renew_status_at))}</div>`
+            : '<div class="muted" style="font-size:10.5px;margin-top:2px">belum jalan</div>')
         : '<span class="muted">mati</span>';
       const selisih = Number(u.selisih || 0);
       const selisihBadge = selisih === 0
         ? '<span class="badge" style="background:rgba(16,185,129,.12);color:#059669;border:1px solid rgba(16,185,129,.25);font-size:11px;padding:2px 8px;font-weight:600;">Rp0 (Cocok)</span>'
         : `<span class="badge" style="background:rgba(239,68,68,.12);color:#ef4444;border:1px solid rgba(239,68,68,.25);font-size:11px;padding:2px 8px;font-weight:700;">Selisih ${rupiah(selisih)}</span>`;
       return '<tr>' +
-        `<td><b>${esc(u.username)}</b></td>` +
+        `<td><b>${esc(u.username)}</b>${u.email ? `<div class="muted" style="font-size:10.5px;word-break:break-all">${esc(u.email)}</div>` : ''}</td>` +
         `<td>${esc(u.plan || '—')}</td>` +
         `<td style="text-align:right;font-weight:700">${rupiah(u.saldo)}</td>` +
         `<td style="text-align:right" class="muted">${rupiah(u.jurnal_total)}<br><span style="font-size:11px">${u.jurnal_baris} baris</span></td>` +
@@ -1630,6 +1753,13 @@
 
   async function bukaSaldo(userId, username) {
     saldoAktif = userId;
+    ledgerState.dari = '';
+    ledgerState.sampai = '';
+    ledgerState.offset = 0;
+    const dariEl = document.getElementById('ms-dari');
+    const sampaiEl = document.getElementById('ms-sampai');
+    if (dariEl) dariEl.value = '';
+    if (sampaiEl) sampaiEl.value = '';
     document.getElementById('ms-judul').textContent = 'Saldo — ' + username;
     document.getElementById('f-adj-jumlah').value = '';
     document.getElementById('f-adj-alasan').value = '';
@@ -1638,30 +1768,125 @@
     await muatLedgerSaldo();
   }
 
-  async function muatLedgerSaldo() {
+  function resetFilterLedger() {
+    ledgerState.dari = '';
+    ledgerState.sampai = '';
+    const dariEl = document.getElementById('ms-dari');
+    const sampaiEl = document.getElementById('ms-sampai');
+    if (dariEl) dariEl.value = '';
+    if (sampaiEl) sampaiEl.value = '';
+    muatLedgerSaldo();
+  }
+
+  // tambah=true → lanjutkan halaman berikutnya (append), bukan reset.
+  async function muatLedgerSaldo(tambah) {
+    if (!saldoAktif) return;
+    const dariEl = document.getElementById('ms-dari');
+    const sampaiEl = document.getElementById('ms-sampai');
+    if (tambah !== true) {
+      ledgerState.dari = (dariEl?.value || '').trim();
+      ledgerState.sampai = (sampaiEl?.value || '').trim();
+      ledgerState.offset = 0;
+    }
+    const qs = new URLSearchParams({ limit: ledgerState.limit, offset: ledgerState.offset });
+    if (ledgerState.dari) qs.set('dari', ledgerState.dari);
+    if (ledgerState.sampai) qs.set('sampai', ledgerState.sampai);
+
     const ringkas = document.getElementById('ms-ringkas');
+    const ringkasTipe = document.getElementById('ms-ringkas-tipe');
     const tbody = document.querySelector('#tbl-ms-ledger tbody');
-    const d = await api('/api/admin/wallet/users/' + saldoAktif + '/ledger?limit=100');
-    if (!d?.ok) { ringkas.innerHTML = '<p class="m-sub">Gagal memuat.</p>'; tbody.innerHTML = ''; return; }
+    const info = document.getElementById('ms-ledger-info');
+    const more = document.getElementById('ms-ledger-more');
+
+    const d = await api('/api/admin/wallet/users/' + saldoAktif + '/ledger?' + qs.toString());
+    if (!d?.ok) {
+      ringkas.innerHTML = '<p class="m-sub">Gagal memuat.</p>';
+      tbody.innerHTML = '';
+      if (ringkasTipe) ringkasTipe.textContent = '';
+      if (info) info.textContent = '';
+      if (more) more.innerHTML = '';
+      return;
+    }
+
     ringkas.innerHTML = `<div class="m-sub">Saldo sekarang</div>` +
       `<div style="font-size:24px;font-weight:800">${rupiah(d.saldo)}</div>`;
-    tbody.innerHTML = d.ledger.length
-      ? d.ledger.map((r) => {
-          const naik = Number(r.jumlah) >= 0;
-          return '<tr>' +
-            `<td class="muted">${esc(logTime(r.created_at))}</td>` +
-            `<td>${esc(r.tipe)}</td>` +
-            `<td style="text-align:right;font-weight:700;color:${naik ? '#059669' : '#b91c1c'}">` +
-              `${naik ? '+' : '−'}${rupiah(Math.abs(r.jumlah))}</td>` +
-            `<td class="muted">${esc(r.alasan || '—')}</td>` +
-            '</tr>';
-        }).join('')
-      : '<tr><td colspan="4" class="kosong">Belum ada pergerakan.</td></tr>';
+
+    const r = d.ringkas || [];
+    const masuk = r.filter((x) => x.total > 0).reduce((a, b) => a + b.total, 0);
+    const keluar = r.filter((x) => x.total < 0).reduce((a, b) => a + b.total, 0);
+    if (ringkasTipe) {
+      ringkasTipe.innerHTML = r.length
+        ? `Masuk <b style="color:#059669">${rupiah(masuk)}</b> · Keluar <b style="color:#b91c1c">${rupiah(Math.abs(keluar))}</b>` +
+          '<br>' + r.map((x) => `${esc(tipeLabel(x.tipe))} ${x.jumlah}x (${x.total > 0 ? '+' : '−'}${rupiah(Math.abs(x.total))})`).join(' · ')
+        : 'Belum ada mutasi pada rentang ini.';
+    }
+
+    const baris = d.ledger.map((x) => {
+      const naik = Number(x.jumlah) >= 0;
+      return '<tr>' +
+        `<td class="muted">${esc(tanggalJam(x.created_at))}</td>` +
+        `<td>${esc(tipeLabel(x.tipe))}</td>` +
+        `<td style="text-align:right;font-weight:700;color:${naik ? '#059669' : '#b91c1c'}">` +
+          `${naik ? '+' : '−'}${rupiah(Math.abs(x.jumlah))}</td>` +
+        `<td style="text-align:right" class="muted">${rupiah(x.saldo_sesudah)}</td>` +
+        `<td class="muted" style="font-size:11px;word-break:break-all;max-width:170px">${esc(x.ref || '—')}</td>` +
+        `<td class="muted">${esc(x.alasan || '—')}</td>` +
+        '</tr>';
+    }).join('');
+
+    if (tambah === true) tbody.innerHTML += baris;
+    else tbody.innerHTML = baris || '<tr><td colspan="6" class="kosong">Belum ada pergerakan.</td></tr>';
+
+    ledgerState.offset = (Number(d.offset) || 0) + d.ledger.length;
+    ledgerState.total = Number(d.total || 0);
+    if (info) {
+      info.textContent = ledgerState.total
+        ? `Menampilkan ${ledgerState.offset} dari ${ledgerState.total} baris` +
+          (ledgerState.dari || ledgerState.sampai
+            ? ` (${ledgerState.dari || '…'} s/d ${ledgerState.sampai || '…'})`
+            : '')
+        : '';
+    }
+    if (more) {
+      more.innerHTML = ledgerState.offset < ledgerState.total
+        ? '<button type="button" class="btn btn-outline" data-act="muatLedgerSaldo(true)">Muat lebih banyak</button>'
+        : '';
+    }
   }
 
   function tutupSaldo() {
     document.getElementById('modal-saldo').classList.remove('open');
     saldoAktif = null;
+  }
+
+  async function selaraskan(userId, username) {
+    const ok = await customConfirm({
+      title: 'Selaraskan Saldo',
+      message: `Samakan saldo ${username} dengan total jurnalnya?\n\nSelisihnya dibukukan sebagai satu baris penyesuaian, jadi jejaknya tetap ada.`,
+      okText: 'Selaraskan'
+    });
+    if (!ok) return;
+    const d = await api('/api/admin/wallet/users/' + userId + '/selaraskan', {
+      method: 'POST', body: JSON.stringify({}),
+    });
+    if (!d?.ok) { showToast(d?.message || 'Gagal menyelaraskan saldo.', 'error'); return; }
+    showToast(d.message || 'Saldo diselaraskan.', 'success');
+    muatSaldo();
+  }
+
+  async function kreditOrder(orderId) {
+    const ok = await customConfirm({
+      title: 'Kreditkan Order',
+      message: `Kreditkan order ${orderId} ke dompet pemiliknya?\n\nPastikan uangnya memang sudah masuk — ini menambah saldo user.`,
+      okText: 'Kreditkan'
+    });
+    if (!ok) return;
+    const d = await api('/api/admin/wallet/orders/' + encodeURIComponent(orderId) + '/kredit', {
+      method: 'POST', body: JSON.stringify({}),
+    });
+    if (!d?.ok) { showToast(d?.message || 'Gagal mengkreditkan order.', 'error'); return; }
+    showToast(d.message || 'Order dikreditkan.', 'success');
+    muatSaldo();
   }
 
   async function simpanAdjust() {
@@ -1955,6 +2180,13 @@
   window.bukaSaldo = bukaSaldo;
   window.tutupSaldo = tutupSaldo;
   window.simpanAdjust = simpanAdjust;
+  window.muatLedgerSaldo = muatLedgerSaldo;
+  window.resetFilterLedger = resetFilterLedger;
+  window.eksporSaldo = eksporSaldo;
+  window.eksporJurnalUser = eksporJurnalUser;
+  window.selaraskan = selaraskan;
+  window.kreditOrder = kreditOrder;
+  window.halamanSaldo = halamanSaldo;
   window.kirimBroadcast = kirimBroadcast;
 
   let ws = null;

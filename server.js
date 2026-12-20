@@ -510,6 +510,9 @@ app.post('/api/admin/bots/:id/reset-kuota',  auth.requireAuth, auth.requireSuper
 app.get('/api/admin/wallet/users',                    auth.requireAuth, auth.requireSuperAdmin, wallet.adminUsers);
 app.get('/api/admin/wallet/users/:userId/ledger',     auth.requireAuth, auth.requireSuperAdmin, wallet.adminLedger);
 app.post('/api/admin/wallet/users/:userId/adjust',    moneyLimiter, auth.requireAuth, auth.requireSuperAdmin, wallet.adminAdjust);
+app.post('/api/admin/wallet/users/:userId/selaraskan', moneyLimiter, auth.requireAuth, auth.requireSuperAdmin, wallet.adminSelaraskan);
+app.post('/api/admin/wallet/orders/:orderId/kredit',  moneyLimiter, auth.requireAuth, auth.requireSuperAdmin, wallet.adminKreditOrder);
+app.get('/api/admin/wallet/export',                   auth.requireAuth, auth.requireSuperAdmin, wallet.adminExport);
 app.get('/api/admin/wallet/konsistensi',              auth.requireAuth, auth.requireSuperAdmin, wallet.adminKonsistensi);
 app.get('/api/admin/wallet/pendapatan',               auth.requireAuth, auth.requireSuperAdmin, wallet.adminPendapatan);
 
