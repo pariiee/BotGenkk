@@ -6058,3 +6058,66 @@ html body.page-admin #tbl-bot td.kosong {
     flex: 1 1 140px;
   }
 }
+
+/* ─── Kolom Aksi tabel bot: tombol power, Hubungkan (pairing), kebab ─────── */
+html body.page-admin #tbl-bot td.aksi { text-align: right; white-space: nowrap; }
+html body.page-admin #tbl-bot td.aksi > * + * { margin-left: 5px; }
+
+html body.page-admin #tbl-bot td.aksi .btn-aksi-power,
+html body.page-admin #tbl-bot td.aksi .btn-aksi-hubung {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid rgba(16, 24, 40, .14);
+  background: #fff;
+  color: #667085;
+  font: inherit;
+  font-size: 11.5px;
+  line-height: 1;
+  vertical-align: middle;
+  cursor: pointer;
+  transition: background .15s, color .15s, border-color .15s;
+}
+html body.page-admin #tbl-bot td.aksi .btn-aksi-power { width: 32px; }
+html body.page-admin #tbl-bot td.aksi .btn-aksi-power:hover { background: rgba(16, 24, 40, .06); color: #101828; }
+html body.page-admin #tbl-bot td.aksi .btn-aksi-power.nyala { color: #067647; border-color: rgba(6, 118, 71, .35); background: rgba(6, 118, 71, .08); }
+html body.page-admin #tbl-bot td.aksi .btn-aksi-power.nyala:hover { background: rgba(6, 118, 71, .14); }
+
+html body.page-admin #tbl-bot td.aksi .btn-aksi-hubung {
+  padding: 0 9px;
+  font-weight: 700;
+  color: #b54708;
+  border-color: rgba(181, 71, 8, .32);
+  background: rgba(181, 71, 8, .08);
+}
+html body.page-admin #tbl-bot td.aksi .btn-aksi-hubung:hover { background: rgba(181, 71, 8, .15); }
+
+@media (max-width: 560px) {
+  html body.page-admin #tbl-bot td.aksi > * + * { margin-left: 4px; }
+  html body.page-admin #tbl-bot td.aksi .btn-aksi-power { width: 36px; height: 36px; }
+  html body.page-admin #tbl-bot td.aksi .btn-aksi-hubung { height: 36px; padding: 0 10px; font-size: 12px; }
+  html body.page-admin #tbl-bot td.aksi .btn-more { width: 36px !important; height: 36px !important; }
+}
+
+/* Kolom Aksi tabel bot nempel di kanan: tetap terlihat walau tabel digeser */
+html body.page-admin #tbl-bot thead th:last-child,
+html body.page-admin #tbl-bot tbody td.aksi {
+  position: sticky;
+  right: 0;
+  background: #FFFFFF !important;
+}
+html body.page-admin #tbl-bot thead th:last-child {
+  z-index: 3;
+  background: #F6F5FD !important;
+  border-left: 1.5px solid #EBE9F8 !important;
+}
+html body.page-admin #tbl-bot tbody td.aksi {
+  z-index: 2;
+  box-shadow: -7px 0 9px -7px rgba(16, 24, 40, .18);
+}
+html body.page-admin #tbl-bot tbody tr:hover td.aksi {
+  background: #F8F7FF !important;
+}

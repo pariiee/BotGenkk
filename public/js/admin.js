@@ -205,6 +205,18 @@
     let left = rect.right + window.scrollX - popWidth;
     if (left < 10) left = 10;
     let top = rect.bottom + window.scrollY + 6;
+    // Menu bot panjang (11 item). Kalau tidak muat ke bawah, buka ke atas
+    // lalu batasi tingginya supaya tetap bisa digulir di layar HP.
+    const maxBawah = window.innerHeight + window.scrollY - 10;
+    const tinggiPop = pop.offsetHeight;
+    if (top + tinggiPop > maxBawah) {
+      const atas = rect.top + window.scrollY - tinggiPop - 6;
+      top = atas >= window.scrollY + 10 ? atas : Math.max(window.scrollY + 10, maxBawah - tinggiPop);
+    }
+    if (top + tinggiPop > maxBawah) {
+      pop.style.maxHeight = Math.max(180, maxBawah - top) + 'px';
+      pop.style.overflowY = 'auto';
+    }
     pop.style.top = top + 'px';
     pop.style.left = left + 'px';
 
@@ -236,8 +248,82 @@
     bukaMenuAksi(e, el, items);
   };
 
+  /** Salin teks ke clipboard + toast. Panel selalu HTTPS, jadi clipboard API ada. */
+  window.salinTeks = async function (teks, label) {
+    const t = String(teks || '').trim();
+    if (!t) { showToast('Tidak ada yang bisa disalin', 'error'); return; }
+    let beres = false;
+    try {
+      await navigator.clipboard.writeText(t);
+      beres = true;
+    } catch (e) {
+      // Cadangan untuk browser yang memblokir clipboard API.
+      const ta = document.createElement('textarea');
+      ta.value = t;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-1000px';
+      document.body.appendChild(ta);
+      ta.select();
+      try { beres = document.execCommand('copy'); } catch (_) { beres = false; }
+      ta.remove();
+    }
+    showToast(beres ? (label || 'Teks') + ' disalin: ' + t : 'Gagal menyalin', beres ? 'success' : 'error');
+  };
+
+  // Catatan: bot dihentikan/dinyalakan lewat endpoint yang sama dengan halaman
+  // Kontrol, jadi tidak ada logika baru di backend.
+  window.nyalakanBot = async function (id, pakaiPairing) {
+    const b = petaBot.get(Number(id)) || {};
+    const nama = namaBot(id);
+    const pairing = pakaiPairing === true || pakaiPairing === 1;
+    const ok = await customConfirm({
+      title: (pairing ? 'Minta Kode Pairing — ' : 'Nyalakan — ') + nama,
+      message: pairing
+        ? 'Bot akan dijalankan dengan kode pairing (bukan QR). Kode 8 digit muncul di log beberapa detik lagi — buka WhatsApp → Perangkat Tertaut → Tautkan dengan nomor telepon, lalu masukkan kodenya.'
+        : 'Sesi bot akan dinyalakan. Kalau sesi masih tersimpan, bot langsung online tanpa scan ulang.' +
+          (b.is_running ? ' Bot ini sedang jalan, jadi sesi lamanya akan diganti.' : ''),
+      okText: pairing ? 'Minta Kode' : 'Nyalakan',
+    });
+    if (!ok) return;
+    const d = await api('/api/bots/' + id + '/start', {
+      method: 'POST',
+      body: JSON.stringify({ use_pairing_code: pairing }),
+    });
+    showToast((d && d.message) || (d && d.ok ? 'Perintah dikirim' : 'Gagal menyalakan bot'), d && d.ok ? 'success' : 'error');
+    if (!d || !d.ok) return;
+    muatBot();
+    if (pairing) {
+      bukaLog(id);
+      setTimeout(muatLog, 2500);
+      setTimeout(muatLog, 6000);
+    }
+  };
+
+  window.hentikanBot = async function (id) {
+    const nama = namaBot(id);
+    const ok = await customConfirm({
+      title: 'Hentikan — ' + nama,
+      message: 'Bot akan dihentikan dan tidak menyala sendiri sampai dinyalakan manual.',
+      okText: 'Hentikan',
+      danger: true,
+    });
+    if (!ok) return;
+    const d = await api('/api/bots/' + id + '/stop', { method: 'POST' });
+    showToast((d && d.message) || (d && d.ok ? 'Bot dihentikan' : 'Gagal menghentikan bot'), d && d.ok ? 'success' : 'error');
+    if (d && d.ok) muatBot();
+  };
+
   window.menuBot = function (id, slug, el, e) {
+    const b = petaBot.get(Number(id)) || {};
+    const nomor = String(b.bot_number || '').trim();
+    const jalan = !!b.is_running;
     bukaMenuAksi(e, el, [
+      { label: jalan ? 'Hentikan Bot' : 'Nyalakan Bot', act: jalan ? `hentikanBot(${id})` : `nyalakanBot(${id})`, icon: '<path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/>' },
+      { label: 'Minta Kode Pairing', act: `nyalakanBot(${id}, true)`, icon: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>' },
+      nomor ? { label: 'Salin Nomor', act: `salinTeks('${nomor}', 'Nomor')`, icon: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>' } : null,
+      { label: 'Salin Slug', act: `salinTeks('${slug}', 'Slug')`, icon: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>' },
+      { divider: true },
       { label: 'Kontrol & Pairing', href: '/config/' + slug, icon: '<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>' },
       { label: 'Statistik Bot', href: '/bot/' + slug, icon: '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>' },
       { label: 'Manajemen Ruang', href: '/ruang/' + slug, icon: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>' },
@@ -246,7 +332,7 @@
       { label: 'Reset Kuota', act: `resetKuota(${id})`, icon: '<polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>' },
       { divider: true },
       { label: 'Hapus Bot', act: `hapusBot(${id})`, danger: true, icon: '<polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>' }
-    ]);
+    ].filter(Boolean));
   };
 
   // ── Navigasi halaman per-page ─────────────────────────────────────
@@ -429,7 +515,12 @@
         '<td style="white-space:nowrap">' + statusBot(b) + '<div class="sub-bot">' + lamaLalu(b.last_online_at) + '</div></td>' +
         '<td>' + selKuota(b) + '</td>' +
         '<td class="aksi">' +
-          '<button type="button" class="btn-more" data-act="menuBot(' + b.id + ', \'' + botHref(b) + '\')" title="Pilihan aksi">' +
+          '<button type="button" class="btn-aksi-power' + (b.is_running ? ' nyala' : '') + '" data-act="' + (b.is_running ? 'hentikanBot(' : 'nyalakanBot(') + b.id + ')" title="' + (b.is_running ? 'Hentikan bot' : 'Nyalakan bot') + '">' +
+            '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/></svg>' +
+          '</button>' +
+          (String(b.status || '').toLowerCase() === 'qr_pending' ?
+            '<button type="button" class="btn-aksi-hubung" data-act="nyalakanBot(' + b.id + ', true)" title="Minta kode pairing 8 digit">Hubungkan</button>' : '') +
+'<button type="button" class="btn-more" data-act="menuBot(' + b.id + ', \'' + botHref(b) + '\')" title="Pilihan aksi">' +
             '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="12" cy="19" r="2.2"/></svg>' +
           '</button>' +
         '</td>';
