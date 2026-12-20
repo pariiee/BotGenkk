@@ -16,16 +16,48 @@
       <div id="kuota-alert" style="display:none"></div>
       <!-- Pengumuman: kartu popup, ditutup dengan tombol Oke. Stempel `updated_at`
            dari server jadi kunci localStorage, jadi pengumuman baru muncul lagi. -->
-      <div id="peng-overlay" role="dialog" aria-modal="true" aria-labelledby="peng-judul"
-           style="display:none;position:fixed;inset:0;z-index:9000;padding:20px;background:rgba(6,7,12,.62);align-items:center;justify-content:center;">
-        <div style="width:100%;max-width:420px;max-height:calc(100vh - 40px);overflow-y:auto;background:var(--bg3);border:1px solid var(--edge);border-radius:20px;box-shadow:0 24px 60px rgba(0,0,0,.38);padding:22px;">
-          <div style="display:flex;align-items:center;gap:11px;margin-bottom:12px;">
-            <span style="width:34px;height:34px;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;border-radius:11px;background:var(--card);border:1px solid var(--edge);font-size:17px;">📢</span>
-            <strong id="peng-judul" style="font-size:15.5px;font-weight:700;color:var(--ink);line-height:1.3;word-break:break-word;"></strong>
+      <style>
+        .peng-ov{position:fixed;inset:0;z-index:9000;display:none;align-items:center;justify-content:center;
+          padding:20px;background:rgba(8,9,16,.56);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);}
+        .peng-ov.on{display:flex;animation:peng-fade .18s ease-out both}
+        .peng-kartu{width:100%;max-width:400px;max-height:calc(100vh - 40px);overflow-y:auto;background:var(--panel);
+          background-image:linear-gradient(180deg,rgba(255,255,255,.11),rgba(255,255,255,.02));
+          border:1px solid var(--edge);border-radius:22px;padding:22px;
+          box-shadow:0 30px 70px rgba(0,0,0,.45),var(--hl);
+          animation:peng-naik .22s cubic-bezier(.2,.8,.25,1) both}
+        .peng-kepala{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+        .peng-ikon{width:40px;height:40px;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;
+          border-radius:13px;background:var(--card);border:1px solid var(--edge);color:var(--ink);
+          box-shadow:inset 0 1px 0 rgba(255,255,255,.07);}
+        .peng-ikon svg{width:20px;height:20px;display:block}
+        .peng-label{display:block;font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;
+          color:var(--mute);margin-bottom:3px}
+        .peng-judul{display:block;font-size:16px;font-weight:700;line-height:1.3;color:var(--ink);word-break:break-word}
+        .peng-isi{margin:0;font-size:13.5px;line-height:1.7;color:var(--mute);white-space:pre-line;word-break:break-word;text-wrap:pretty}
+        .peng-garis{height:1px;background:var(--edge);opacity:.65;margin:18px 0 16px}
+        .peng-oke{width:100%;height:44px;border:none;border-radius:13px;background:var(--dark);color:var(--darkink);
+          font-size:14px;font-weight:700;font-family:inherit;cursor:pointer;transition:opacity .12s ease,transform .12s ease}
+        .peng-oke:hover{opacity:.9}
+        .peng-oke:active{transform:scale(.985)}
+        .peng-oke:focus-visible{outline:2px solid var(--dark);outline-offset:3px}
+        @keyframes peng-fade{from{opacity:0}to{opacity:1}}
+        @keyframes peng-naik{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
+        @media (prefers-reduced-motion:reduce){.peng-ov.on,.peng-kartu{animation:none}}
+      </style>
+      <div id="peng-overlay" class="peng-ov" role="dialog" aria-modal="true" aria-labelledby="peng-judul">
+        <div class="peng-kartu">
+          <div class="peng-kepala">
+            <span class="peng-ikon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8.5a6 6 0 1 0-12 0c0 6.5-2.5 8.5-2.5 8.5h17S18 15 18 8.5"/><path d="M13.7 20.5a2 2 0 0 1-3.4 0"/></svg>
+            </span>
+            <div style="min-width:0">
+              <span class="peng-label">Pengumuman</span>
+              <strong class="peng-judul" id="peng-judul"></strong>
+            </div>
           </div>
-          <p id="peng-isi" style="margin:0 0 18px;font-size:13.5px;line-height:1.65;color:var(--mute);white-space:pre-line;word-break:break-word;"></p>
-          <button type="button" id="peng-oke" data-peng-oke="1"
-                  style="width:100%;height:42px;border:none;border-radius:12px;background:var(--dark);color:var(--darkink);font-size:14px;font-weight:700;cursor:pointer;">Oke</button>
+          <p class="peng-isi" id="peng-isi"></p>
+          <div class="peng-garis" aria-hidden="true"></div>
+          <button type="button" class="peng-oke" id="peng-oke">Oke</button>
         </div>
       </div>
       <h1 id="greeting" style="display:none"></h1>
@@ -163,6 +195,6 @@
   </div>
 </div>
 <div class="toast" id="toast" role="status"></div>
-<script src="/js/dashboard.js?v=4"></script>
+<script src="/js/dashboard.js?v=5"></script>
 </body>
 </html>

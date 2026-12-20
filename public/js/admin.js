@@ -1207,7 +1207,22 @@
     document.getElementById('f-peng-judul').value = p.judul || '';
     document.getElementById('f-peng-isi').value = p.isi || '';
     document.getElementById('f-peng-aktif').checked = !!p.aktif;
+    syncLabelPengumuman();
   }
+
+  /**
+   * Centang "tampilkan" cuma saklar: teks pengumuman tetap tersimpan walau
+   * dimatikan, jadi admin tak perlu mengetik ulang. Label tombol mengikuti
+   * supaya jelas apa yang akan terjadi saat ditekan.
+   */
+  function syncLabelPengumuman() {
+    const cek = document.getElementById('f-peng-aktif');
+    const btn = document.querySelector('[data-act="kirimPengumuman"]');
+    if (!cek || !btn) return;
+    btn.textContent = cek.checked ? 'Kirim Pengumuman' : 'Tutup Pengumuman';
+  }
+  const cekPeng = document.getElementById('f-peng-aktif');
+  if (cekPeng) cekPeng.addEventListener('change', syncLabelPengumuman);
 
   function renderPaket() {
     const box = document.getElementById('daftar-paket');
