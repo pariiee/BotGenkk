@@ -79,22 +79,51 @@ function catatAudit({ userId, username, method, path: jalur, status, ip }) {
   });
 }
 
-/** Daftar aksi admin terakhir dengan filter tanggal. */
+/** Syarat WHERE filter tanggal audit, dipakai bersama oleh daftar & ekspor. */
+function filterTanggalAudit(date) {
+  if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return { where: ` WHERE created_at >= ? AND created_at <= CONCAT(?, ' 23:59:59')`, params: [date, date] };
+  }
+  return { where: '', params: [] };
+}
+
+/** Batas baris per halaman audit. Angka di-clamp supaya klien tidak bisa minta 1 juta. */
+function batasAudit(v, bawaan) {
+  const n = parseInt(v, 10);
+  if (!Number.isFinite(n) || n <= 0) return bawaan;
+  return Math.min(200, n);
+}
+
+/**
+ * Daftar aksi admin terakhir dengan filter tanggal + paging.
+ *
+ * Paging-nya berbasis `before` (id terakhir yang sudah tampil), BUKAN offset:
+ * setiap request admin sendiri menulis satu baris admin_log, jadi offset akan
+ * menggeser dan menampilkan baris yang sama dua kali.
+ */
 async function audit(req, res) {
   try {
     const { date } = req.query;
-    let query = `SELECT id, username, method, path, status, ip, created_at FROM admin_log`;
-    const params = [];
+    const limit = batasAudit(req.query.limit, 50);
+    const before = parseInt(req.query.before, 10);
+    const f = filterTanggalAudit(date);
 
-    if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      query += ` WHERE created_at >= ? AND created_at <= CONCAT(?, ' 23:59:59')`;
-      params.push(date, date);
+    const [cnt] = await pool.execute('SELECT COUNT(*) AS n FROM admin_log' + f.where, f.params);
+    const total = Number(cnt[0]?.n || 0);
+
+    let where = f.where;
+    const params = f.params.slice();
+    if (Number.isFinite(before) && before > 0) {
+      where += (where ? ' AND' : ' WHERE') + ' id < ?';
+      params.push(before);
     }
 
-    query += ` ORDER BY id DESC LIMIT 50`;
+    const query = `SELECT id, username, method, path, status, ip, created_at FROM admin_log` +
+      where + ` ORDER BY id DESC LIMIT ` + limit;
 
     const [rows] = await pool.execute(query, params);
-    return res.json({ ok: true, logs: rows });
+    const terakhir = rows.length ? Number(rows[rows.length - 1].id) : null;
+    return res.json({ ok: true, logs: rows, total, limit, before: terakhir });
   } catch (e) {
     // 1146 = tabel belum ada. Deployment yang belum menjalankan sync-schema
     // bukan "error server" — beri tahu apa yang harus dijalankan.
@@ -108,6 +137,50 @@ async function audit(req, res) {
       });
     }
     return sendError(res, 500, 'Gagal membaca log aktivitas');
+  }
+}
+
+/** `YYYY-MM-DD HH:mm` — jangan kirim Date.toString() ke Excel. */
+function waktuCsv(v) {
+  if (!v) return '';
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) return String(v);
+  const p = (n) => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) +
+    ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+
+/** Sel CSV selalu dikutip; awalan ' mencegah formula injection di Excel. */
+function selCsv(v) {
+  const s2 = v === null || v === undefined ? '' : String(v);
+  const aman = /^[=+@\t\r]/.test(s2) ? "'" + s2 : s2;
+  return '"' + aman.replace(/"/g, '""') + '"';
+}
+
+/** GET /api/admin/audit/export — CSV log aktivitas admin (ikut filter tanggal). */
+async function auditExport(req, res) {
+  try {
+    const { date } = req.query;
+    const f = filterTanggalAudit(date);
+    const query = `SELECT id, username, method, path, status, ip, created_at FROM admin_log` +
+      f.where + ` ORDER BY id DESC LIMIT 20000`;
+    const [rows] = await pool.execute(query, f.params);
+
+    const baris = [
+      ['waktu', 'admin', 'method', 'endpoint', 'status', 'ip'].map(selCsv).join(','),
+      ...rows.map((r) => [
+        waktuCsv(r.created_at), r.username || '', r.method || '', r.path || '',
+        r.status === null || r.status === undefined ? '' : r.status, r.ip || '',
+      ].map(selCsv).join(',')),
+    ];
+
+    const nama = 'audit-admin' + (date ? '-' + date : '') + '.csv';
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="' + nama + '"');
+    return res.send('\ufeff' + baris.join('\r\n') + '\r\n');
+  } catch (e) {
+    console.error('[Audit] gagal ekspor:', e.message);
+    return sendError(res, 500, 'Gagal mengekspor log aktivitas');
   }
 }
 
@@ -175,10 +248,33 @@ async function status(req, res) {
   const maxBots = info.maks;
   const sisaSlotBot = info.sisa;
 
+  // Memori proses: angka yang benar-benar dipakai bot ini (bedakan dari RAM
+  // host yang ditampilkan kartu resource).
+  const mu = process.memoryUsage();
+
+  // Latensi DB diukur langsung, bukan ditebak dari `kesehatan.db`. Angka 200 ms
+  // ke atas biasanya tanda query antre / koneksi lambat, bukan server down.
+  let db = { ok: false, ms: null };
+  try {
+    const t0 = process.hrtime.bigint();
+    await pool.execute('SELECT 1');
+    db = { ok: true, ms: Math.round(Number(process.hrtime.bigint() - t0) / 1e6) };
+  } catch (e) {
+    db = { ok: false, ms: null, error: e.message };
+  }
+
   return res.json({
     ok: true,
     kesehatan,
     resource: resource(),
+    proses: {
+      rss: mu.rss,
+      heapTerpakai: mu.heapUsed,
+      heapTotal: mu.heapTotal,
+      eksternal: mu.external,
+      node: process.version,
+    },
+    db,
     versi,
     kapasitas: {
       maxBots,
@@ -286,6 +382,31 @@ async function pendapatan(req, res) {
 }
 
 // ─── Broadcast ───────────────────────────────────────────────────────────────
+
+/**
+ * GET /api/admin/broadcast/penerima — berapa user yang akan menerima.
+ *
+ * Admin perlu tahu angka ini SEBELUM menekan kirim: broadcast hanya sampai lewat
+ * bot milik user sendiri, jadi user yang botnya mati tidak akan menerima apa pun.
+ */
+async function broadcastPenerima(req, res) {
+  try {
+    const [u] = await pool.execute('SELECT COUNT(*) AS n FROM users WHERE is_active = 1');
+    let online = 0;
+    try {
+      const [b] = await pool.execute(
+        "SELECT COUNT(DISTINCT user_id) AS n FROM bots WHERE status = 'connected'"
+      );
+      online = Number(b[0]?.n || 0);
+    } catch (e) {
+      console.warn('[Broadcast] hitung bot online gagal:', e.message);
+    }
+    return res.json({ ok: true, user: Number(u[0]?.n || 0), bot_online: online });
+  } catch (e) {
+    console.error('[Broadcast] gagal hitung penerima:', e.message);
+    return sendError(res, 500, 'Gagal menghitung penerima');
+  }
+}
 
 /**
  * Kirim satu pesan ke SEMUA user aktif, lewat bot masing-masing.
@@ -473,4 +594,4 @@ function kapasitasSnap(req, res) {
   return res.json({ ...s, ...require('../engine/slotInfo').angka(s) });
 }
 
-module.exports = { status, kapasitasSnap, audit, pendapatan, broadcast, catatAudit, catatLogSistem, getSystemLogs, publicHealth, dbProfil, storeProfil };
+module.exports = { status, kapasitasSnap, audit, auditExport, pendapatan, broadcast, broadcastPenerima, catatAudit, catatLogSistem, getSystemLogs, publicHealth, dbProfil, storeProfil };

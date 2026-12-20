@@ -376,6 +376,7 @@
     const sysLink = document.getElementById('nav-syslogs');
     if (sysLink) sysLink.classList.toggle('active', key === 'logs');
 
+    aturAutoSistem(false);   // timer sistem hanya hidup selama pane-nya terbuka
     if (key === 'user') muatUser();
     if (key === 'bot') muatBot();
     if (key === 'order') { muatPendapatan(); muatOrder(); }
@@ -392,6 +393,8 @@
       }
       muatSistem();
       muatAudit();
+      muatPenerima();
+      aturAutoSistem(true);
     }
     if (key === 'logs') muatLogSistem();
     if (key === 'nodes') muatNode();
@@ -1508,13 +1511,39 @@
     } catch { /* pane kapasitas opsional — jangan gagalkan seluruh halaman */ }
   }
 
-  async function muatSistem() {
+  /** Pane Sistem sedang tampil? Dipakai timer auto-refresh. */
+  function paneSistemTampil() {
+    const p = document.getElementById('pane-sistem');
+    return !!p && p.offsetParent !== null;
+  }
+
+  let sistemTimer = null;
+  let bcPenerima = null;
+
+  /**
+   * Nyalakan/matikan muat ulang otomatis tiap 10 detik.
+   * Dilewati saat tab browser di latar, supaya tidak menembak API terus-menerus.
+   */
+  function aturAutoSistem(nyala) {
+    if (sistemTimer) { clearInterval(sistemTimer); sistemTimer = null; }
+    if (!nyala) return;
+    sistemTimer = setInterval(() => {
+      if (document.hidden) return;
+      if (!paneSistemTampil()) { aturAutoSistem(false); return; }
+      muatSistem(true);
+    }, 10000);
+  }
+
+  async function muatSistem(diam) {
+    const senyap = diam === true;   // klik tombol mengirim argumen DOM, bukan boolean
     const el = document.getElementById('sys-sehat');
-    el.innerHTML = kotak('Memuat…', '—');
+    if (!senyap) el.innerHTML = kotak('Memuat…', '—');
     const d = await api('/api/admin/sistem');
-    if (!d?.ok) { el.innerHTML = kotak('Gagal memuat', '—'); return; }
+    if (!d?.ok) { if (!senyap) el.innerHTML = kotak('Gagal memuat', '—'); return; }
 
     const h = d.kesehatan || {};
+    const pr = d.proses || {};
+    const db = d.db || { ok: false };
     const dServer = new Date(d.waktuServer);
     const jamServer = dServer.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).replace(/\./g, ':');
     const tglServer = dServer.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -1531,7 +1560,11 @@
       kotak('Status', h.ok ? '✓ Sehat' : '⚠ Bermasalah', h.db ? 'DB tersambung' : 'DB TIDAK tersambung') +
       kotak('Kapasitas Server', '—', 'memuat…', null, 'kap-tile') +
       kotak('Bot online', String(h.bots_online ?? 0), `dari ${h.bots_harus_jalan ?? 0} slot user`) +
-      kotak('Waktu server', jamServer, tglServer);
+      kotak('Waktu server', jamServer, tglServer) +
+      kotak('Memori proses', fmtBytes(pr.rss), `heap ${fmtBytes(pr.heapTerpakai)} / ${fmtBytes(pr.heapTotal)}`) +
+      kotak('Database', db.ok ? (db.ms < 1 ? '<1 ms' : `${db.ms} ms`) : 'Terputus',
+        db.ok ? (db.ms >= 200 ? 'lambat — cek antrean query' : 'respons SELECT 1') : 'tidak tersambung') +
+      kotak('Versi', d.versi || '—', `Node ${pr.node || '—'}`);
 
     const alasan = document.getElementById('sys-alasan');
     alasan.textContent = (h.alasan || []).length ? h.alasan.join(' • ') : 'Semua modul backend & database beroperasi normal.';
@@ -1549,24 +1582,51 @@
       kotak('CPU', `${r.cpu?.inti ?? 0} inti`, (r.cpu?.load || []).map((n) => Number(n).toFixed(2)).join(' / ')) +
       kotak('Uptime proses', jam(r.uptimeProses), `sistem: ${jam(r.uptimeSistem)}`);
     document.getElementById('sys-load-catatan').textContent = r.cpu?.loadCatatan || 'Beban CPU & proses termonitor secara real-time.';
+
+    const cap = document.getElementById('sys-terakhir');
+    if (cap) {
+      const t = new Date().toLocaleTimeString('id-ID', { hour12: false }).replace(/\./g, ':');
+      cap.textContent = `Diperbarui ${t} · otomatis tiap 10 dtk`;
+    }
     muatKapasitas();
   }
 
-  async function muatAudit() {
+  // Paging audit: server membatasi 200 baris sekali kirim, sisanya lewat tombol.
+  const auditState = { before: null, limit: 50, total: 0, dimuat: 0, tanggal: '' };
+
+  async function muatAudit(tambah) {
     const tb = document.querySelector('#tbl-audit tbody');
-    tb.innerHTML = '<tr><td colspan="6" class="kosong">Memuat…</td></tr>';
-    const tgl = document.getElementById('audit-tgl')?.value;
-    let url = '/api/admin/audit';
-    if (tgl) {
-      url += '?date=' + encodeURIComponent(tgl);
-    }
+    const tgl = document.getElementById('audit-tgl')?.value || '';
+    const info = document.getElementById('audit-info');
+    const more = document.getElementById('btn-audit-more');
+
+    // Filter tanggal berubah → mulai dari halaman pertama.
+    if (!tambah || auditState.tanggal !== tgl) { auditState.before = null; auditState.dimuat = 0; auditState.tanggal = tgl; }
+    if (!tambah) tb.innerHTML = '<tr><td colspan="6" class="kosong">Memuat…</td></tr>';
+
+    let url = '/api/admin/audit?limit=' + auditState.limit;
+    if (auditState.before) url += '&before=' + auditState.before;
+    if (tgl) url += '&date=' + encodeURIComponent(tgl);
     const d = await api(url);
-    document.getElementById('audit-catatan').textContent = d?.catatan || '';
-    if (!d?.logs?.length) {
-      tb.innerHTML = '<tr><td colspan="6" class="kosong">Belum ada aktivitas admin' + (tgl ? ' pada tanggal ' + tgl : '') + '.</td></tr>';
+    if (!d?.ok) {
+      if (!tambah) tb.innerHTML = '<tr><td colspan="6" class="kosong">Gagal memuat log aktivitas.</td></tr>';
+      if (info) info.textContent = '';
+      if (more) more.style.display = 'none';
       return;
     }
-    tb.innerHTML = d.logs.map((l) => {
+    document.getElementById('audit-catatan').textContent = d.catatan || '';
+    auditState.total = Number(d.total || 0);
+
+    if (!d.logs?.length) {
+      if (!tambah) {
+        tb.innerHTML = '<tr><td colspan="6" class="kosong">Belum ada aktivitas admin' + (tgl ? ' pada tanggal ' + tgl : '') + '.</td></tr>';
+      }
+      if (info) info.textContent = auditState.total ? `${auditState.dimuat} dari ${auditState.total} baris` : '';
+      if (more) more.style.display = 'none';
+      return;
+    }
+
+    const html = d.logs.map((l) => {
       const kelas = l.method === 'DELETE' ? 'st-rejected'
         : ['POST', 'PUT', 'PATCH'].includes(l.method) ? 'st-pending' : '';
       return `
@@ -1579,6 +1639,38 @@
         <td class="hint">${esc(l.ip || '—')}</td>
       </tr>`;
     }).join('');
+
+    if (tambah) tb.insertAdjacentHTML('beforeend', html);
+    else tb.innerHTML = html;
+
+    auditState.dimuat += d.logs.length;
+    auditState.before = d.logs[d.logs.length - 1].id;
+    if (info) {
+      info.textContent = `${auditState.dimuat} dari ${auditState.total} baris` + (tgl ? ` · ${tgl}` : '');
+    }
+    if (more) {
+      const ada = auditState.dimuat < auditState.total && d.logs.length >= auditState.limit;
+      more.style.display = ada ? '' : 'none';
+      more.onclick = ada ? () => muatAudit(true) : null;
+    }
+  }
+
+  /** Ekspor log audit (ikut filter tanggal) — CSV, bukan JSON mentah. */
+  function eksporAudit() {
+    const tgl = document.getElementById('audit-tgl')?.value || '';
+    unduhCsv('/api/admin/audit/export' + (tgl ? '?date=' + encodeURIComponent(tgl) : ''),
+      'audit-admin' + (tgl ? '-' + tgl : '') + '.csv');
+  }
+
+  /** Berapa user yang akan menerima broadcast — dihitung server, bukan ditebak UI. */
+  async function muatPenerima() {
+    const el = document.getElementById('bc-penerima');
+    if (!el) return;
+    const d = await api('/api/admin/broadcast/penerima');
+    if (!d?.ok) { el.textContent = 'Jumlah penerima tidak terbaca.'; bcPenerima = null; return; }
+    bcPenerima = d;
+    el.innerHTML = `<b style="color:var(--ink);">${Number(d.user || 0)}</b> user aktif · ` +
+      `<b style="color:var(--ink);">${Number(d.bot_online || 0)}</b> bot online`;
   }
 
   async function muatLogSistem() {
@@ -2035,9 +2127,13 @@
     const teks = (document.getElementById('bc-teks').value || '').trim();
     const hasil = document.getElementById('bc-hasil');
     if (!teks) { hasil.textContent = 'Pesan masih kosong.'; return; }
+    const sasaran = bcPenerima
+      ? `${Number(bcPenerima.user || 0)} user aktif (${Number(bcPenerima.bot_online || 0)} bot online)`
+      : 'SEMUA pengguna aktif';
     const ok = await customConfirm({
       title: 'Kirim Pesan Siaran',
-      message: 'Kirim pesan siaran ini ke SEMUA pengguna aktif?',
+      message: `Kirim pesan siaran ke ${sasaran}?\n\nPesan hanya sampai lewat bot milik user sendiri, ` +
+        `jadi user yang bot-nya mati tidak menerima apa pun.\nPanjang pesan: ${teks.length} karakter.`,
       okText: 'Kirim Sekarang'
     });
     if (!ok) return;
@@ -2049,8 +2145,13 @@
     });
     if (!d?.ok) { hasil.textContent = d?.message || 'Gagal mengirim.'; return; }
     hasil.textContent = d.message;
-    if (d.gagal === 0) document.getElementById('bc-teks').value = '';
+    if (d.gagal === 0) {
+      document.getElementById('bc-teks').value = '';
+      const hitung = document.getElementById('bc-panjang');
+      if (hitung) { hitung.textContent = '0'; hitung.style.color = 'var(--ink)'; }
+    }
     muatAudit();
+    muatPenerima();
   }
 
   async function hapusBot(id) {
@@ -2121,6 +2222,16 @@
     document.getElementById('btn-filter-audit')?.addEventListener('click', () => {
       muatAudit();
     });
+    const bcTeks = document.getElementById('bc-teks');
+    if (bcTeks) {
+      bcTeks.addEventListener('input', () => {
+        const n = bcTeks.value.length;
+        const el = document.getElementById('bc-panjang');
+        if (!el) return;
+        el.textContent = String(n);
+        el.style.color = n > 1800 ? '#ef4444' : 'var(--ink)';
+      });
+    }
     document.getElementById('btn-reset-audit')?.addEventListener('click', () => {
       const inp = document.getElementById('audit-tgl');
       if (inp) {
@@ -2284,6 +2395,7 @@
   window.simpanPengumuman = simpanPengumuman;
   window.hapusBot = hapusBot;
   window.muatSistem = muatSistem;
+  window.eksporAudit = eksporAudit;
   window.muatAudit = muatAudit;
   window.muatLogSistem = muatLogSistem;
   window.muatPendapatan = muatPendapatan;

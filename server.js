@@ -521,8 +521,10 @@ app.get('/api/sistem/db-profil',  auth.requireAuth, auth.requireKing, sistem.dbP
 app.get('/api/sistem/store-profil', auth.requireAuth, auth.requireKing, sistem.storeProfil);
 app.get('/api/admin/sistem',      auth.requireAuth, auth.requireKing, sistem.status);
 app.get('/api/admin/audit',       auth.requireAuth, auth.requireKing, sistem.audit);
+app.get('/api/admin/audit/export', auth.requireAuth, auth.requireKing, sistem.auditExport);
 app.get('/api/admin/system-logs', auth.requireAuth, auth.requireKing, sistem.getSystemLogs);
 app.get('/api/admin/pendapatan',  auth.requireAuth, auth.requireSuperAdmin, sistem.pendapatan);
+app.get('/api/admin/broadcast/penerima', auth.requireAuth, auth.requireSuperAdmin, sistem.broadcastPenerima);
 app.post('/api/admin/broadcast',  auth.requireAuth, auth.requireSuperAdmin, sistem.broadcast);
 
 // ── Node (server bot) — super admin saja ──────────────────────────────

@@ -162,7 +162,10 @@
             <h3 style="margin:0 0 4px;font-size:16px;font-weight:700;color:var(--ink);">Pemantauan Sistem &amp; Infrastruktur</h3>
             <p class="m-sub" style="margin:0;">Status bot, telemetri resource server, pengumuman, iklan trial, broadcast pengguna, dan log aktivitas admin.</p>
           </div>
-          <button class="btn btn-outline btn-sm" data-act="muatSistem" style="height:34px;padding:0 14px;border-radius:10px;font-weight:600;">Muat Ulang</button>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <span id="sys-terakhir" style="font-size:11.5px;color:var(--mute);">Belum dimuat</span>
+            <button class="btn btn-outline btn-sm" data-act="muatSistem" style="height:34px;padding:0 14px;border-radius:10px;font-weight:600;">Muat Ulang</button>
+          </div>
         </div>
 
         <!-- 2 Kolom Seimbang: Kesehatan Aplikasi (Kiri) & Telemetri Server (Kanan) -->
@@ -198,7 +201,11 @@
             <h4 style="margin:0 0 4px;font-size:15px;font-weight:700;color:var(--ink);">Broadcast Pesan ke Semua Pengguna</h4>
             <p class="m-sub" style="margin:0;">Kirim pesan serentak ke tiap user lewat bot miliknya masing-masing.</p>
           </div>
-          <textarea class="inp" id="bc-teks" rows="3" placeholder="Tulis pesan broadcast yang akan dikirim ke seluruh user…" style="resize:vertical;"></textarea>
+          <textarea class="inp" id="bc-teks" rows="3" maxlength="2000" placeholder="Tulis pesan broadcast yang akan dikirim ke seluruh user…" style="resize:vertical;"></textarea>
+          <div id="bc-meta" style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:8px;font-size:11.5px;color:var(--mute);">
+            <span id="bc-penerima">Menghitung penerima…</span>
+            <span><b id="bc-panjang" style="color:var(--ink);">0</b> / 2000 karakter</span>
+          </div>
           <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;flex-wrap:wrap;gap:10px;">
             <span class="hint" id="bc-hasil" style="font-size:12px;color:var(--mute);">Hanya bot online yang dapat mengirimkan pesan.</span>
             <button class="btn btn-dark" data-act="kirimBroadcast" style="height:36px;padding:0 20px;border-radius:10px;font-weight:700;">Kirim Broadcast</button>
@@ -269,6 +276,7 @@
               <input type="date" class="inp" id="audit-tgl" style="width:135px;height:34px;padding:0 8px;font-size:12px;" />
               <button class="btn btn-dark btn-sm" id="btn-filter-audit" style="height:34px;padding:0 12px;font-size:12px;">Filter</button>
               <button class="btn btn-outline btn-sm" id="btn-reset-audit" style="height:34px;padding:0 10px;font-size:12px;">Hari Ini</button>
+              <button class="btn btn-outline btn-sm" data-act="eksporAudit" style="height:34px;padding:0 10px;font-size:12px;">Ekspor CSV</button>
             </div>
           </div>
           <p class="hint" id="audit-catatan" style="margin-bottom:10px;"></p>
@@ -279,6 +287,10 @@
               </thead>
               <tbody></tbody>
             </table>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px;">
+            <span id="audit-info" style="font-size:12px;color:var(--mute);"></span>
+            <button class="btn btn-outline btn-sm" id="btn-audit-more" style="height:34px;padding:0 14px;font-size:12px;display:none;">Muat lebih banyak</button>
           </div>
         </div>
       </section>
@@ -646,6 +658,6 @@
   </div>
 </div>
 
-<script src="/js/admin.js?v=20"></script>
+<script src="/js/admin.js?v=22"></script>
 </body>
 </html>
