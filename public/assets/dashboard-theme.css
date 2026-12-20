@@ -6112,11 +6112,9 @@ html body.page-admin #tbl-bot tbody td.aksi {
 html body.page-admin #tbl-bot thead th:last-child {
   z-index: 3;
   background: #F6F5FD !important;
-  border-left: 1.5px solid #EBE9F8 !important;
 }
 html body.page-admin #tbl-bot tbody td.aksi {
   z-index: 2;
-  box-shadow: -7px 0 9px -7px rgba(16, 24, 40, .18);
 }
 html body.page-admin #tbl-bot tbody tr:hover td.aksi {
   background: #F8F7FF !important;
