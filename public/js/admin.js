@@ -1670,55 +1670,161 @@
       `<b style="color:var(--ink);">${Number(d.bot_online || 0)}</b> bot online`;
   }
 
-  async function muatLogSistem() {
-    const tb = document.querySelector('#tbl-syslog tbody');
-    if (!tb) return;
+  // ── Log Aktivitas Sistem ───────────────────────────────────────────────
+  // Tabel ini tumbuh terus (cron menulis tiap jam), jadi datanya dibaca
+  // berhalaman dengan cursor `id < before` — bukan offset — supaya baris baru
+  // yang masuk di atas tidak membuat halaman bergeser atau duplikat.
+  const syslogState = { ids: new Set(), total: 0, ada: false, sibuk: false, terakhir: null };
+  let syslogTimer = null;
+
+  // Warna badge dibuat solid dengan teks putih: kontrasnya sama di tema
+  // gelap maupun terang, tidak seperti teks berwarna di atas latar transparan
+  // yang pudar di tema terang.
+  const BADGE = (bg) => `style="background:${bg};color:#fff;font-weight:600;"`;
+  const CAT_BADGE = {
+    auth: BADGE('#2563eb'),
+    admin: BADGE('#b45309'),
+    cron: BADGE('#7e22ce'),
+    billing: BADGE('#047857'),
+    bot: BADGE('#0e7490'),
+    system: BADGE('#475569')
+  };
+  const LVL_BADGE = {
+    info: BADGE('#475569'),
+    success: BADGE('#047857'),
+    warn: BADGE('#b45309'),
+    error: BADGE('#b91c1c')
+  };
+
+  function syslogQuery(before) {
+    const qs = new URLSearchParams();
     const cat = document.getElementById('filter-syslog-cat')?.value || '';
     const lvl = document.getElementById('filter-syslog-lvl')?.value || '';
     const q = (document.getElementById('cari-syslog')?.value || '').trim();
-
-    const qs = new URLSearchParams();
     if (cat) qs.set('category', cat);
     if (lvl) qs.set('level', lvl);
     if (q) qs.set('q', q);
+    if (before) qs.set('before', String(before));
+    return qs;
+  }
 
-    const d = await api('/api/admin/system-logs?' + qs.toString());
-    const logs = d?.logs || [];
-    tb.innerHTML = '';
-    if (!logs.length) {
-      tb.innerHTML = '<tr><td colspan="7" class="kosong">Belum ada catatan log sistem.</td></tr>';
-      return;
+  function syslogBaris(l) {
+    const tr = document.createElement('tr');
+    tr.dataset.id = l.id;
+    tr.innerHTML =
+      '<td style="white-space:nowrap;font-size:12px;color:var(--mute);font-family:monospace;">' + esc(logTime(l.created_at)) + '<br><span style="font-size:11px;font-family:inherit;">' + esc(tanggal(l.created_at)) + '</span></td>' +
+      '<td><span class="badge" ' + (CAT_BADGE[l.category] || '') + '>' + esc((l.category || '').toUpperCase()) + '</span></td>' +
+      '<td><span class="badge" ' + (LVL_BADGE[l.level] || '') + '>' + esc((l.level || '').toUpperCase()) + '</span></td>' +
+      '<td><b>' + esc(l.actor || 'system') + '</b></td>' +
+      '<td><code style="font-size:11.5px;">' + esc(l.action) + '</code></td>' +
+      '<td style="font-size:13px;line-height:1.45;color:var(--ink);">' + esc(l.message) + '</td>' +
+      '<td style="text-align:right;"><code style="font-size:11.5px;color:var(--mute);">' + esc(l.ip || '\u2014') + '</code></td>';
+    return tr;
+  }
+
+  function syslogInfo() {
+    const el = document.getElementById('syslog-info');
+    if (!el) return;
+    el.textContent = syslogState.total
+      ? `Menampilkan ${syslogState.ids.size} dari ${syslogState.total} catatan \u00b7 diperbarui ${logTime(syslogState.terakhir)}`
+      : 'Belum ada catatan yang cocok dengan filter ini.';
+    const btn = document.getElementById('btn-syslog-lagi');
+    if (btn) btn.style.display = syslogState.ada ? '' : 'none';
+  }
+
+  // `reset` = mulai dari halaman pertama (ganti filter / tekan Muat Ulang).
+  async function syslogMuat(reset) {
+    const tb = document.querySelector('#tbl-syslog tbody');
+    if (!tb || syslogState.sibuk) return;
+    syslogState.sibuk = true;
+    if (reset) {
+      syslogState.ids = new Set();
+      syslogState.total = 0;
+      syslogState.ada = false;
     }
+    const terakhir = reset ? 0 : Number(tb.lastElementChild?.dataset.id || 0);
+    try {
+      const d = await api('/api/admin/system-logs?' + syslogQuery(terakhir).toString());
+      if (!d?.ok) throw new Error(d?.message || 'gagal');
+      const logs = d.logs || [];
+      const placeholder = tb.querySelector('td.kosong');
+      if (reset && !logs.length) {
+        tb.innerHTML = '<tr><td colspan="7" class="kosong">Belum ada catatan untuk filter ini.</td></tr>';
+      } else {
+        if (placeholder) placeholder.closest('tr').remove();
+        logs.forEach((l) => {
+          if (syslogState.ids.has(l.id)) return;
+          syslogState.ids.add(l.id);
+          tb.appendChild(syslogBaris(l));
+        });
+      }
+      syslogState.total = Number(d.total || 0);
+      syslogState.ada = !!d.ada_lagi && syslogState.ids.size < syslogState.total;
+      syslogState.terakhir = new Date().toISOString();
+      syslogInfo();
+    } catch (_) {
+      if (reset) tb.innerHTML = '<tr><td colspan="7" class="kosong">Gagal memuat log. Coba tekan Muat Ulang.</td></tr>';
+    } finally {
+      syslogState.sibuk = false;
+    }
+  }
 
-    const catBadge = {
-      auth: 'style="background:rgba(59,130,246,.12);color:#3b82f6;"',
-      admin: 'style="background:rgba(245,158,11,.12);color:#f59e0b;"',
-      cron: 'style="background:rgba(168,85,247,.12);color:#a855f7;"',
-      billing: 'style="background:rgba(16,185,129,.12);color:#10b981;"',
-      bot: 'style="background:rgba(6,182,212,.12);color:#06b6d4;"'
-    };
+  /** Dipanggil dari data-act: toolbar & tombol Muat Ulang (selalu halaman pertama). */
+  async function muatLogSistem() { await syslogMuat(true); }
+  /** Tombol "Muat lebih lama" → lanjutkan dari id terkecil yang sudah tampil. */
+  async function muatLogLagi() { await syslogMuat(false); }
 
-    const lvlBadge = {
-      info: 'style="background:rgba(148,163,184,.12);color:#94a3b8;"',
-      success: 'style="background:rgba(16,185,129,.15);color:#10b981;font-weight:700;"',
-      warn: 'style="background:rgba(245,158,11,.15);color:#f59e0b;font-weight:700;"',
-      error: 'style="background:rgba(239,68,68,.15);color:#ef4444;font-weight:700;"'
-    };
+  /**
+   * Segarkan diam-diam tiap 15 detik. Baris baru ditempel DI ATAS tanpa
+   * mengubah posisi baca, dan dilewati kalau panel tidak dibuka, tab tidak
+   * aktif, permintaan lain sedang jalan, atau admin sedang mengetik di kotak cari.
+   */
+  function mulaiAutoSyslog() {
+    clearInterval(syslogTimer);
+    syslogTimer = setInterval(async () => {
+      const pane = document.getElementById('pane-logs');
+      if (!pane || pane.style.display === 'none' || document.hidden || syslogState.sibuk) return;
+      if (document.activeElement && document.activeElement.id === 'cari-syslog') return;
+      try {
+        const d = await api('/api/admin/system-logs?' + syslogQuery(null).toString());
+        if (!d?.ok) return;
+        const tb = document.querySelector('#tbl-syslog tbody');
+        if (!tb) return;
+        const baru = (d.logs || []).filter((l) => !syslogState.ids.has(l.id));
+        if (baru.length) {
+          // API mengirim terbaru dulu; balik supaya yang terbaru berakhir paling atas.
+          const anchor = tb.firstElementChild;
+          for (const l of baru.reverse()) {
+            syslogState.ids.add(l.id);
+            tb.insertBefore(syslogBaris(l), anchor);
+          }
+          const placeholder = tb.querySelector('td.kosong');
+          if (placeholder) placeholder.closest('tr').remove();
+          syslogState.terakhir = new Date().toISOString();
+        }
+        syslogState.total = Number(d.total || 0);
+        syslogState.ada = syslogState.ids.size < syslogState.total;
+        syslogInfo();
+      } catch (_) { /* diam, coba lagi putaran berikutnya */ }
+    }, 15000);
+  }
 
-    logs.forEach((l) => {
-      const tr = document.createElement('tr');
-      const cStyle = catBadge[l.category] || '';
-      const lStyle = lvlBadge[l.level] || '';
-      tr.innerHTML =
-        '<td style="white-space:nowrap;font-size:12px;color:var(--mute);font-family:monospace;">' + esc(logTime(l.created_at)) + '<br><span style="font-size:11px;font-family:inherit;">' + esc(tanggal(l.created_at)) + '</span></td>' +
-        '<td><span class="badge" ' + cStyle + '>' + esc((l.category || '').toUpperCase()) + '</span></td>' +
-        '<td><span class="badge" ' + lStyle + '>' + esc((l.level || '').toUpperCase()) + '</span></td>' +
-        '<td><b>' + esc(l.actor || 'system') + '</b></td>' +
-        '<td><code style="font-size:11.5px;">' + esc(l.action) + '</code></td>' +
-        '<td style="font-size:13px;line-height:1.45;color:var(--ink);">' + esc(l.message) + '</td>' +
-        '<td style="text-align:right;"><code style="font-size:11.5px;color:var(--mute);">' + esc(l.ip || '—') + '</code></td>';
-      tb.appendChild(tr);
-    });
+  /** Unduh log sesuai filter aktif sebagai CSV. */
+  async function eksporSyslog() {
+    try {
+      const r = await fetch('/api/admin/system-logs/export?' + syslogQuery(null).toString(), { credentials: 'include' });
+      if (!r.ok) { showToast('Gagal mengekspor log', 'error'); return; }
+      const blob = await r.blob();
+      const cocok = (r.headers.get('content-disposition') || '').match(/filename="?([^";]+)/);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = cocok ? cocok[1] : 'log-sistem.csv';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      showToast('Log diekspor ke CSV', 'success');
+    } catch (_) { showToast('Gagal mengekspor log', 'error'); }
   }
 
   async function muatPendapatan() {
@@ -2201,6 +2307,7 @@
       clearTimeout(syslogDebounce);
       syslogDebounce = setTimeout(muatLogSistem, 350);
     });
+    mulaiAutoSyslog();
 
     document.getElementById('btn-filter-rp')?.addEventListener('click', () => {
       muatPendapatan();
@@ -2395,6 +2502,8 @@
   window.eksporAudit = eksporAudit;
   window.muatAudit = muatAudit;
   window.muatLogSistem = muatLogSistem;
+  window.muatLogLagi = muatLogLagi;
+  window.eksporSyslog = eksporSyslog;
   window.muatPendapatan = muatPendapatan;
   window.muatSaldo = muatSaldo;
   window.bukaSaldo = bukaSaldo;

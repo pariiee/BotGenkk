@@ -324,7 +324,7 @@
       <!-- ── Log Sistem (Dedicated Page /kountole/logs) ─────────── -->
       <section id="pane-logs" style="display:none">
         <div class="card">
-          <div class="syslog-toolbar" style="display:grid;grid-template-columns:1fr 180px 150px auto;gap:10px;align-items:center;margin-bottom:16px;">
+          <div class="syslog-toolbar" style="display:grid;grid-template-columns:1fr 170px 150px auto auto;gap:10px;align-items:center;margin-bottom:16px;">
             <div style="position:relative;width:100%;">
               <input class="inp" id="cari-syslog" placeholder="Cari aksi, pesan, atau aktor…" style="height:38px;padding-left:40px !important;" />
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--mute);pointer-events:none;"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
@@ -337,6 +337,7 @@
                 <option value="cron">Cron &amp; Otomatis</option>
                 <option value="billing">Billing &amp; Saldo</option>
                 <option value="bot">Bot Engine</option>
+                <option value="system">Sistem</option>
               </select>
             </div>
             <div>
@@ -352,6 +353,10 @@
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
               Muat Ulang
             </button>
+            <button class="btn btn-outline" data-act="eksporSyslog" style="height:38px;padding:0 16px;border-radius:10px;display:inline-flex;align-items:center;gap:6px;font-weight:600;white-space:nowrap;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              Ekspor CSV
+            </button>
           </div>
 
           <div class="tbl-wrap" style="max-height:600px;overflow-y:auto;">
@@ -364,11 +369,16 @@
                   <th style="width:90px;">Aktor</th>
                   <th style="width:130px;">Aksi</th>
                   <th>Keterangan</th>
-                  <th style="width:100px;text-align:right;">IP</th>
+                  <th style="width:100px;text-align:right !important;">IP</th>
                 </tr>
               </thead>
               <tbody></tbody>
             </table>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap;">
+            <div id="syslog-info" style="font-size:12px;color:var(--mute);">Memuat…</div>
+            <button class="btn btn-outline btn-sm" data-act="muatLogLagi" id="btn-syslog-lagi" style="display:none;height:34px;padding:0 16px;border-radius:10px;font-weight:600;">Muat lebih lama</button>
           </div>
         </div>
       </section>
@@ -655,6 +665,6 @@
   </div>
 </div>
 
-<script src="/js/admin.js?v=25"></script>
+<script src="/js/admin.js?v=27"></script>
 </body>
 </html>

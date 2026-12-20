@@ -120,7 +120,33 @@ const bot = {
     if (opsi.isRunning !== undefined) fields.is_running = opsi.isRunning;
     if (opsi.hapusStopReason) fields.stop_reason = null;
     const s = kolomSet('bots', fields, KOLOM_BOT);
+
+    // Transisi status yang berarti dicatat ke Log Aktivitas Sistem. Status
+    // dibaca SEBELUM update supaya hanya perubahan sungguhan yang masuk log —
+    // bot yang reconnect berkali-kali tidak boleh membanjiri halaman itu.
+    const penting = status === 'connected' || status === 'disconnected' || status === 'error' || status === 'stopped';
+    let sebelum = null;
+    if (penting) {
+      try {
+        const [rows] = await pool.execute('SELECT status, bot_name, platform FROM bots WHERE id = ? LIMIT 1', [id]);
+        sebelum = rows[0] || null;
+      } catch (_) { sebelum = null; }
+    }
+
     await pool.execute(`UPDATE bots SET ${s.sql} WHERE id = ?`, [...s.nilai, id]);
+
+    if (penting && sebelum && sebelum.status !== status) {
+      const naik = status === 'connected';
+      try {
+        require('../../../controllers/sistemController').catatLogSistem({
+          category: 'bot',
+          level: naik ? 'success' : (status === 'error' ? 'error' : 'warn'),
+          actor: ('bot:' + (sebelum.platform || 'wa')).slice(0, 64),
+          action: naik ? 'BOT_TERHUBUNG' : 'BOT_TERPUTUS',
+          message: `Bot #${id} ${sebelum.bot_name || ''} ${naik ? 'terhubung' : 'terputus (status: ' + status + ')'}`.replace(/\s+/g, ' ').trim(),
+        });
+      } catch (_) { /* log tidak boleh menggagalkan perubahan status */ }
+    }
   },
 
   async setRunning(id, nilai) {

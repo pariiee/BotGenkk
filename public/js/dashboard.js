@@ -777,7 +777,7 @@
     document.getElementById('peng-isi').textContent = p.isi || '';
     const ov = document.getElementById('peng-overlay');
     if (!ov) return;
-    ov.style.display = 'flex';
+    ov.classList.add('on');
     document.body.style.overflow = 'hidden';
     const oke = document.getElementById('peng-oke');
     if (oke) { try { oke.focus({ preventScroll: true }); } catch { /* abaikan */ } }
@@ -786,7 +786,7 @@
   /** Tutup kartu; hanya ini yang menandai pengumuman "sudah dibaca". */
   function tutupPengumuman() {
     const ov = document.getElementById('peng-overlay');
-    if (ov) ov.style.display = 'none';
+    if (ov) ov.classList.remove('on');
     document.body.style.overflow = '';
     try {
       if (pengStempel) localStorage.setItem(kunciPengumuman(pengStempel), '1');
@@ -796,7 +796,7 @@
   /** Admin mematikan pengumuman / mengosongkan isi: kartu ikut hilang. */
   function hapusPengumuman() {
     const ov = document.getElementById('peng-overlay');
-    if (ov) ov.style.display = 'none';
+    if (ov) ov.classList.remove('on');
     document.body.style.overflow = '';
   }
 
@@ -814,7 +814,7 @@ const pengOke = document.getElementById('peng-oke');
 if (pengOke) pengOke.addEventListener('click', tutupPengumuman);
 document.addEventListener('keydown', (e) => {
   const ov = document.getElementById('peng-overlay');
-  if (e.key === 'Escape' && ov && ov.style.display === 'flex') tutupPengumuman();
+  if (e.key === 'Escape' && ov && ov.classList.contains('on')) tutupPengumuman();
 });
 
 document.querySelectorAll('.bt-grid > .bt-anim').forEach((el, i) => { el.style.animationDelay = (i * 60) + 'ms'; });

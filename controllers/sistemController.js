@@ -479,33 +479,108 @@ function catatLogSistem({ category = 'system', level = 'info', actor = 'system',
   });
 }
 
-/** API untuk membaca log sistem dengan filter kategori, level, dan search */
+/** Kategori & level yang dikenal. Nilai lain diabaikan, bukan diteruskan ke SQL. */
+const LOG_KATEGORI = ['auth', 'admin', 'billing', 'cron', 'bot', 'system'];
+const LOG_LEVEL = ['info', 'success', 'warn', 'error'];
+
+/**
+ * Susun WHERE bersama untuk daftar & ekspor. `before` = cursor id
+ * (halaman berikutnya berisi id yang lebih kecil).
+ */
+function filterLog(query = {}) {
+  const conds = [];
+  const vals = [];
+  const category = String(query.category || '').trim();
+  const level = String(query.level || '').trim();
+  const q = String(query.q || '').trim();
+  const sebelum = Number.parseInt(query.before, 10);
+
+  if (LOG_KATEGORI.includes(category)) { conds.push('category = ?'); vals.push(category); }
+  if (LOG_LEVEL.includes(level)) { conds.push('level = ?'); vals.push(level); }
+  if (q) {
+    conds.push('(message LIKE ? OR actor LIKE ? OR action LIKE ?)');
+    const like = `%${q}%`;
+    vals.push(like, like, like);
+  }
+  if (Number.isFinite(sebelum) && sebelum > 0) { conds.push('id < ?'); vals.push(sebelum); }
+  return { where: conds.length ? 'WHERE ' + conds.join(' AND ') : '', vals };
+}
+
+/**
+ * GET /api/admin/system-logs — daftar Log Aktivitas Sistem.
+ *
+ * Paging pakai cursor `id < before`, BUKAN OFFSET: tabel ini tumbuh di atas
+ * (cron menulis tiap jam), dan OFFSET akan menggeser jendela sehingga satu
+ * baris muncul dua kali sementara baris lain terlewat. `total` dihitung dari
+ * filter yang sama tanpa cursor supaya info "x dari N" tetap benar.
+ */
 async function getSystemLogs(req, res) {
   try {
-    const { category, level, q } = req.query;
-    const conds = [];
-    const vals = [];
-
-    if (category) { conds.push('category = ?'); vals.push(category); }
-    if (level) { conds.push('level = ?'); vals.push(level); }
-    if (q) {
-      conds.push('(message LIKE ? OR actor LIKE ? OR action LIKE ?)');
-      const like = `%${q}%`;
-      vals.push(like, like, like);
-    }
-
-    const where = conds.length ? 'WHERE ' + conds.join(' AND ') : '';
+    const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 50, 20), 200);
+    const { where, vals } = filterLog(req.query);
     const [rows] = await pool.execute(
       `SELECT id, category, level, actor, action, message, ip, created_at
-       FROM system_logs
-       ${where}
-       ORDER BY id DESC LIMIT 150`,
+       FROM system_logs ${where}
+       ORDER BY id DESC LIMIT ${limit}`,
       vals
     );
-    return res.json({ ok: true, logs: rows });
+    const tanpaCursor = filterLog({ ...req.query, before: undefined });
+    const [[hitung]] = await pool.execute(
+      `SELECT COUNT(*) AS n FROM system_logs ${tanpaCursor.where}`,
+      tanpaCursor.vals
+    );
+    return res.json({
+      ok: true,
+      logs: rows,
+      total: Number(hitung?.n || 0),
+      limit,
+      ada_lagi: rows.length === limit,
+    });
   } catch (e) {
     console.error('[SystemLog] gagal baca:', e.message);
-    return res.json({ ok: true, logs: [] });
+    return res.status(500).json({ ok: false, logs: [], total: 0, message: 'Gagal membaca log sistem' });
+  }
+}
+
+/**
+ * GET /api/admin/system-logs/export — CSV sesuai filter aktif.
+ * Dibatasi 20.000 baris: cukup untuk audit bulanan, tidak sampai browser
+ * menggantung saat file disusun.
+ */
+async function systemLogExport(req, res) {
+  try {
+    const { where, vals } = filterLog({ ...req.query, before: undefined });
+    const [rows] = await pool.execute(
+      `SELECT created_at, category, level, actor, action, message, ip
+       FROM system_logs ${where}
+       ORDER BY id DESC LIMIT 20000`,
+      vals
+    );
+    const sel = (v) => '"' + String(v === null || v === undefined ? '' : v).replace(/"/g, '""') + '"';
+    // Waktu ditulis sebagai WIB (UTC+7) dengan hitungan eksplisit, bukan
+    // mengandalkan zona waktu proses: server jalan di UTC, sedangkan yang
+    // membaca CSV ada di WIB. Tanpa ini jamnya selisih 7 jam.
+    const WIB = 7 * 3600 * 1000;
+    const waktu = (v) => {
+      if (v === null || v === undefined) return '';
+      const t = v instanceof Date ? v.getTime() : Date.parse(/Z|[+-]\d\d:?\d\d$/.test(v) ? v : String(v).replace(' ', 'T') + 'Z');
+      if (!Number.isFinite(t)) return String(v);
+      const d = new Date(t + WIB);
+      const p = (n) => String(n).padStart(2, '0');
+      return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}`;
+    };
+    const baris = ['waktu_wib,kategori,level,aktor,aksi,pesan,ip'];
+    for (const r of rows) {
+      baris.push([waktu(r.created_at), r.category, r.level, r.actor, r.action, r.message, r.ip].map(sel).join(','));
+    }
+    const nama = `log-sistem-${new Date().toISOString().slice(0, 10)}.csv`;
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${nama}"`);
+    // BOM di depan supaya Excel membaca UTF-8 dengan benar.
+    return res.send('\uFEFF' + baris.join('\r\n'));
+  } catch (e) {
+    console.error('[SystemLog] gagal ekspor:', e.message);
+    return res.status(500).json({ ok: false, message: 'Gagal mengekspor log' });
   }
 }
 
@@ -594,4 +669,4 @@ function kapasitasSnap(req, res) {
   return res.json({ ...s, ...require('../engine/slotInfo').angka(s) });
 }
 
-module.exports = { status, kapasitasSnap, audit, auditExport, pendapatan, broadcast, broadcastPenerima, catatAudit, catatLogSistem, getSystemLogs, publicHealth, dbProfil, storeProfil };
+module.exports = { status, kapasitasSnap, audit, auditExport, pendapatan, broadcast, broadcastPenerima, catatAudit, catatLogSistem, getSystemLogs, systemLogExport, publicHealth, dbProfil, storeProfil };

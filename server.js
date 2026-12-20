@@ -523,6 +523,7 @@ app.get('/api/admin/sistem',      auth.requireAuth, auth.requireKing, sistem.sta
 app.get('/api/admin/audit',       auth.requireAuth, auth.requireKing, sistem.audit);
 app.get('/api/admin/audit/export', auth.requireAuth, auth.requireKing, sistem.auditExport);
 app.get('/api/admin/system-logs', auth.requireAuth, auth.requireKing, sistem.getSystemLogs);
+app.get('/api/admin/system-logs/export', auth.requireAuth, auth.requireKing, sistem.systemLogExport);
 app.get('/api/admin/pendapatan',  auth.requireAuth, auth.requireSuperAdmin, sistem.pendapatan);
 app.get('/api/admin/broadcast/penerima', auth.requireAuth, auth.requireSuperAdmin, sistem.broadcastPenerima);
 app.post('/api/admin/broadcast',  auth.requireAuth, auth.requireSuperAdmin, sistem.broadcast);

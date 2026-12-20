@@ -631,6 +631,23 @@ async function tandaiLunas(orderId, data) {
     hasilPenerapan = await module.exports.terapkanPaket(order.user_id, order.plan, undefined, conn);
 
     if (conn) await conn.commit();
+
+    // Jejak untuk Log Aktivitas Sistem, ditulis SETELAH commit: kalau transaksi
+    // gagal di atas, tidak ada baris "paket aktif" yang menyesatkan. Aktornya
+    // dibaca dari referensi: "manual:<admin>" = dikonfirmasi admin, selain itu
+    // berarti masuk lewat webhook gateway.
+    try {
+      const ref = String(data?.payment_reference_id || '');
+      const pelaku = ref.startsWith('manual:') ? ref.slice(7).slice(0, 64) : 'gateway';
+      require('./sistemController').catatLogSistem({
+        category: 'billing',
+        level: 'success',
+        actor: pelaku,
+        action: 'PAKET_AKTIF',
+        message: `Order ${orderId} lunas (${pelaku === 'gateway' ? 'webhook gateway' : 'konfirmasi admin'}) — paket ${hasilPenerapan?.plan || order.plan} aktif untuk user #${order.user_id}`,
+      });
+    } catch (_) { /* log tidak boleh membatalkan pembayaran */ }
+
     console.log(`[Billing] ${orderId} lunas → user ${order.user_id} paket ${hasilPenerapan.plan}`);
   } catch (err) {
     if (conn) await conn.rollback();

@@ -299,6 +299,18 @@ async function login(req, res) {
   try {
     const { username, password } = req.body;
 
+    // Jejak autentikasi untuk halaman Log Aktivitas Sistem. Dulu halaman itu
+    // hanya mencatat pendaftaran, jadi "siapa login kapan" tidak pernah ada.
+    // Fire-and-forget: kegagalan mencatat log tidak boleh menggagalkan login.
+    const catat = (level, action, message) => {
+      try {
+        require('./sistemController').catatLogSistem({
+          category: 'auth', level, actor: String(username || '').slice(0, 64) || 'anon',
+          action, message, ip: req.ip
+        });
+      } catch (_) { /* diamkan */ }
+    };
+
     if (!username || !password)
       return sendError(res, 400, 'Username dan password wajib diisi');
 
@@ -307,14 +319,18 @@ async function login(req, res) {
       [username, username]
     );
 
-    if (rows.length === 0)
+    if (rows.length === 0) {
+      catat('warn', 'LOGIN_GAGAL', `Login gagal: username "${String(username).slice(0, 64)}" tidak terdaftar`);
       return sendError(res, 401, 'Username atau password salah');
+    }
 
     const user = rows[0];
 
     const match = await bcrypt.compare(password, user.password);
-    if (!match)
+    if (!match) {
+      catat('warn', 'LOGIN_GAGAL', `Login gagal: password salah untuk akun ${user.username}`);
       return sendError(res, 401, 'Username atau password salah');
+    }
 
     if (!user.is_active) {
       // Cek apakah ada token pending verifikasi email
@@ -323,8 +339,10 @@ async function login(req, res) {
         [user.id]
       ).catch(() => [[]]);
       if (verRows.length > 0) {
+        catat('warn', 'LOGIN_DITOLAK', `Login ditolak: ${user.username} belum verifikasi email`);
         return sendError(res, 403, 'Akun kamu belum aktif. Silakan buka Gmail kamu dan klik link verifikasi yang telah kami kirimkan.');
       }
+      catat('warn', 'LOGIN_DITOLAK', `Login ditolak: ${user.username} dinonaktifkan admin`);
       return sendError(res, 403, 'Akun dinonaktifkan. Hubungi admin');
     }
 
@@ -336,6 +354,8 @@ async function login(req, res) {
       sameSite: 'lax',
       maxAge: 7 * 24 * 60 * 60 * 1000,
     });
+
+    catat('info', 'LOGIN', `User ${user.username} login (${user.role})`);
 
     return res.json({
       ok: true,
