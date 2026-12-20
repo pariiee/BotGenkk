@@ -28,6 +28,7 @@
   const rupiah = (n) => 'Rp' + Number(n || 0).toLocaleString('id-ID');
   const tanggal = (s) => s ? new Date(s).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const tanggalJam = (s) => s ? new Date(s).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '\u2014';
 
   // Server kirim created_at UTC (kolom MySQL default TIMESTAMP). Tanpa 'Z', JS
   // bacanya sebagai waktu lokal → jamnya meleset sebesar offset. (sama spt bot-detail.js)
@@ -908,6 +909,7 @@
     }
   });
   document.getElementById('filter-bot')?.addEventListener('change', muatBot);
+  document.getElementById('filter-order')?.addEventListener('change', muatOrder);
   document.getElementById('filter-user')?.addEventListener('change', renderUser);
   document.getElementById('cari-user')?.addEventListener('input', renderUser);
   let tCariBot = null;
@@ -1091,29 +1093,39 @@
     const d = await api('/api/admin/billing/orders' + (st ? '?status=' + st : ''));
     if (!d?.ok) return showToast(d?.message || 'Gagal memuat pesanan', 'error');
     const tb = document.getElementById('tbl-order').querySelector('tbody');
+    const daftar = d.orders || [];
+    const jumlahEl = document.getElementById('ord-jumlah');
+    if (jumlahEl) jumlahEl.textContent = daftar.length ? daftar.length + ' pesanan' : '';
+    const labelStatus = { pending: 'Menunggu', paid: 'Lunas', rejected: 'Ditolak', cancelled: 'Dibatalkan', expired: 'Kedaluwarsa' };
     tb.innerHTML = '';
-    (d.orders || []).forEach((o) => {
+    daftar.forEach((o) => {
       const tr = document.createElement('tr');
       const tombol = o.status === 'pending'
         ? '<button class="btn btn-sm btn-dark" data-act="konfirmasi(\'' + o.order_id + '\')">Konfirmasi</button>' +
           '<button class="btn btn-sm btn-outline" data-act="tolak(\'' + o.order_id + '\')">Tolak</button>'
-        : '<span class="m-sub">—</span>';
+        : '<span class="m-sub">\u2014</span>';
       const gagalPaket = o.note && o.note.includes('paket gagal diterapkan');
       const badgeGagal = gagalPaket
-        ? '<span class="badge" style="background:rgba(239,68,68,.14);color:var(--errTxt);margin-left:4px" title="' + (o.note || '').replace(/"/g, '&quot;') + '">paket gagal diterapkan</span>'
+        ? '<span class="badge" style="background:rgba(239,68,68,.14);color:var(--errTxt);margin-left:6px" title="' + (o.note || '').replace(/"/g, '&quot;') + '">paket gagal diterapkan</span>'
         : '';
+      const cara = o.method === 'manual'
+        ? 'QRIS Manual'
+        : 'QRIS Gateway';
+      const judulCara = o.method === 'manual'
+        ? 'Dikonfirmasi manual oleh admin'
+        : 'Dibayar otomatis lewat gateway QRIS';
       tr.innerHTML =
-        '<td><code>' + o.order_id + '</code></td>' +
-        '<td>' + (o.username || '—') + '</td>' +
-        '<td>' + (o.plan_name || o.plan) + '</td>' +
-        '<td>' + rupiah(o.amount) + '</td>' +
-        '<td>' + (o.method === 'manual' ? 'Manual' : 'Alpay') + '</td>' +
-        '<td><span class="badge st-' + o.status + '">' + o.status + '</span>' + badgeGagal + '</td>' +
-        '<td>' + tanggal(o.created_at) + '</td>' +
+        '<td><code>' + esc(o.order_id) + '</code></td>' +
+        '<td>' + esc(o.username || '\u2014') + '</td>' +
+        '<td>' + esc(o.plan_name || o.plan || '\u2014') + '</td>' +
+        '<td class="num">' + rupiah(o.amount) + '</td>' +
+        '<td><span title="' + judulCara + '">' + cara + '</span></td>' +
+        '<td><span class="badge st-' + esc(o.status) + '">' + esc(labelStatus[o.status] || o.status) + '</span>' + badgeGagal + '</td>' +
+        '<td class="waktu">' + tanggalJam(o.created_at) + '</td>' +
         '<td class="aksi">' + tombol + '</td>';
       tb.appendChild(tr);
     });
-    if (!d.orders?.length) {
+    if (!daftar.length) {
       tb.innerHTML = '<tr><td colspan="8" class="kosong" style="padding:48px 16px;text-align:center;">' +
         '<div style="display:flex;flex-direction:column;align-items:center;gap:10px;">' +
           '<div style="width:44px;height:44px;border-radius:12px;background:rgba(18,20,43,.04);display:grid;place-items:center;color:var(--mute)">' +

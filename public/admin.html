@@ -105,43 +105,54 @@
 
       <!-- ── Pesanan ────────────────────────────────────────────── -->
       <section id="pane-order" style="display:none">
-        <div class="card" style="margin-bottom:20px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
-            <h3 style="margin:0;font-size:16px;font-weight:700;color:var(--ink);">Rekap Pendapatan</h3>
-            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-              <span style="font-size:12px;color:var(--mute);font-weight:600;">Periode:</span>
-              <input type="date" class="inp" id="rp-tgl-dari" style="width:130px;height:34px;padding:0 8px;font-size:12px;" />
-              <span style="font-size:12px;color:var(--mute);">-</span>
-              <input type="date" class="inp" id="rp-tgl-sampai" style="width:130px;height:34px;padding:0 8px;font-size:12px;" />
-              <button class="btn btn-dark btn-sm" id="btn-filter-rp" style="height:34px;padding:0 12px;font-size:12px;">Filter</button>
-              <button class="btn btn-outline btn-sm" id="btn-reset-rp" style="height:34px;padding:0 10px;font-size:12px;" title="Reset 14 hari terakhir">Reset</button>
+        <div class="card" style="margin-bottom:18px;">
+          <div class="ord-head">
+            <div>
+              <h3 class="ord-title">Rekap Pendapatan</h3>
+              <p class="ord-sub">Total pesanan lunas dan grafik pendapatan harian.</p>
+            </div>
+            <div class="ord-tools">
+              <input type="date" class="inp ord-date" id="rp-tgl-dari" title="Dari tanggal" />
+              <span class="ord-sep">s/d</span>
+              <input type="date" class="inp ord-date" id="rp-tgl-sampai" title="Sampai tanggal" />
+              <button class="btn btn-dark btn-sm" id="btn-filter-rp">Terapkan</button>
+              <button class="btn btn-outline btn-sm" id="btn-reset-rp" title="Kembali ke 14 hari terakhir">Reset</button>
             </div>
           </div>
           <div id="rp-ringkas" class="sys-grid"></div>
           <div id="grafik-pendapatan" class="chart"></div>
         </div>
 
-        <div class="adm-bar" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px;">
-          <div style="flex:0 1 200px;min-width:160px;max-width:240px;">
-            <select class="inp" id="filter-order" data-act="muatOrder" style="width:100%;height:38px;">
-              <option value="">Semua status</option>
-              <option value="pending">Menunggu</option>
-              <option value="paid">Lunas</option>
-              <option value="rejected">Ditolak</option>
-            </select>
+        <div class="card" style="margin:0;">
+          <div class="ord-head">
+            <div>
+              <h3 class="ord-title">Daftar Pesanan</h3>
+              <p class="ord-sub">Riwayat transaksi QRIS, baik lewat gateway maupun konfirmasi manual.</p>
+            </div>
+            <div class="ord-tools">
+              <span class="ord-count" id="ord-jumlah"></span>
+              <select class="inp ord-sel" id="filter-order" style="min-width:150px;">
+                <option value="">Semua status</option>
+                <option value="pending">Menunggu</option>
+                <option value="paid">Lunas</option>
+                <option value="rejected">Ditolak</option>
+                <option value="cancelled">Dibatalkan</option>
+                <option value="expired">Kedaluwarsa</option>
+              </select>
+              <button class="btn btn-outline btn-sm" data-act="muatOrder">Muat Ulang</button>
+            </div>
           </div>
-          <button class="btn btn-outline" data-act="muatOrder" style="height:38px;white-space:nowrap;">Muat Ulang</button>
-        </div>
-        <div class="tbl-wrap">
-          <table class="tbl" id="tbl-order">
-            <thead>
-              <tr>
-                <th>Kode</th><th>User</th><th>Paket</th><th>Jumlah</th>
-                <th>Cara</th><th>Status</th><th>Waktu</th><th>Aksi</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
+          <div class="tbl-wrap">
+            <table class="tbl" id="tbl-order">
+              <thead>
+                <tr>
+                  <th>Kode</th><th>User</th><th>Paket</th><th class="num">Jumlah</th>
+                  <th>Cara Bayar</th><th>Status</th><th>Waktu</th><th class="aksi-h">Aksi</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
         </div>
       </section>
 
@@ -619,6 +630,6 @@
   </div>
 </div>
 
-<script src="/js/admin.js?v=17"></script>
+<script src="/js/admin.js?v=18"></script>
 </body>
 </html>

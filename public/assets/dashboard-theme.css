@@ -6155,3 +6155,199 @@ html body.page-admin #tbl-node tbody tr:hover td:last-child:not(.kosong) {
     margin-bottom: 0 !important;
   }
 }
+
+/* ── Pane Pesanan & Pembayaran ─────────────────────────────── */
+html body.page-admin #pane-order .ord-head {
+  display: flex !important;
+  align-items: flex-start !important;
+  justify-content: space-between !important;
+  gap: 14px !important;
+  flex-wrap: wrap !important;
+  margin-bottom: 16px !important;
+}
+html body.page-admin #pane-order .ord-title {
+  margin: 0 0 3px !important;
+  font-size: 15.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: -.01em !important;
+  color: var(--ink) !important;
+}
+html body.page-admin #pane-order .ord-sub {
+  margin: 0 !important;
+  font-size: 12.5px !important;
+  line-height: 1.45 !important;
+  color: var(--mute) !important;
+}
+html body.page-admin #pane-order .ord-tools {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  flex-wrap: wrap !important;
+}
+html body.page-admin #pane-order .ord-tools .inp {
+  height: 34px !important;
+  padding: 0 10px !important;
+  font-size: 12.5px !important;
+}
+html body.page-admin #pane-order .ord-date { width: 134px !important; }
+html body.page-admin #pane-order .ord-sep {
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  color: var(--mute) !important;
+}
+html body.page-admin #pane-order .ord-count {
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  color: var(--mute) !important;
+}
+
+/* Grafik pendapatan harian */
+html body.page-admin #grafik-pendapatan {
+  display: flex !important;
+  align-items: flex-end !important;
+  gap: 6px !important;
+  height: 156px !important;
+  margin-top: 16px !important;
+  padding: 14px 4px 0 !important;
+  border-top: 1px dashed rgba(21, 21, 21, .14) !important;
+  overflow-x: auto !important;
+}
+html body.page-admin #grafik-pendapatan .bar-wrap {
+  position: relative !important;
+  flex: 1 1 0 !important;
+  min-width: 22px !important;
+  height: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: flex-end !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+html body.page-admin #grafik-pendapatan .bar {
+  width: 100% !important;
+  max-width: 34px !important;
+  min-height: 2px !important;
+  border-radius: 6px 6px 2px 2px !important;
+  background: linear-gradient(180deg, #2a2a2a, #151515) !important;
+  transition: height .25s ease, background .15s ease !important;
+}
+html body.page-admin #grafik-pendapatan .bar-wrap:hover .bar {
+  background: #0f766e !important;
+}
+html body.page-admin #grafik-pendapatan .bar-lbl {
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  white-space: nowrap !important;
+  color: var(--mute) !important;
+}
+
+/* Tabel daftar pesanan */
+html body.page-admin #tbl-order {
+  width: 100% !important;
+  border-collapse: separate !important;
+  border-spacing: 0 !important;
+  font-size: 13px !important;
+}
+html body.page-admin #tbl-order thead th {
+  padding: 10px 12px !important;
+  text-align: left !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  text-transform: uppercase !important;
+  letter-spacing: .05em !important;
+  white-space: nowrap !important;
+  color: var(--mute) !important;
+  background: rgba(21, 21, 21, .03) !important;
+}
+html body.page-admin #tbl-order tbody td {
+  padding: 11px 12px !important;
+  vertical-align: middle !important;
+  border-top: 1px solid rgba(21, 21, 21, .08) !important;
+}
+html body.page-admin #tbl-order tbody tr:hover td {
+  background: rgba(21, 21, 21, .02) !important;
+}
+html body.page-admin #tbl-order td code {
+  padding: 2px 6px !important;
+  border-radius: 6px !important;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  white-space: nowrap !important;
+  background: rgba(21, 21, 21, .06) !important;
+}
+html body.page-admin #tbl-order .num {
+  text-align: right !important;
+  font-weight: 700 !important;
+  font-variant-numeric: tabular-nums !important;
+  white-space: nowrap !important;
+}
+html body.page-admin #tbl-order th.num { text-align: right !important; }
+html body.page-admin #tbl-order td.waktu {
+  font-size: 12px !important;
+  white-space: nowrap !important;
+  color: var(--mute) !important;
+}
+
+/* Badge status pesanan */
+html body.page-admin #tbl-order .badge {
+  display: inline-block !important;
+  padding: 3px 9px !important;
+  border-radius: 999px !important;
+  border: 1.5px solid rgba(21, 21, 21, .14) !important;
+  background: rgba(21, 21, 21, .05) !important;
+  font-size: 10.5px !important;
+  font-weight: 800 !important;
+  text-transform: uppercase !important;
+  letter-spacing: .04em !important;
+  color: var(--mute) !important;
+}
+html body.page-admin #tbl-order .badge.st-paid {
+  background: rgba(16, 185, 129, .14) !important;
+  border-color: rgba(16, 185, 129, .34) !important;
+  color: #047857 !important;
+}
+html body.page-admin #tbl-order .badge.st-pending {
+  background: rgba(245, 158, 11, .16) !important;
+  border-color: rgba(245, 158, 11, .38) !important;
+  color: #b45309 !important;
+}
+html body.page-admin #tbl-order .badge.st-rejected,
+html body.page-admin #tbl-order .badge.st-cancelled,
+html body.page-admin #tbl-order .badge.st-expired {
+  background: rgba(239, 68, 68, .13) !important;
+  border-color: rgba(239, 68, 68, .32) !important;
+  color: #b91c1c !important;
+}
+
+/* Kolom aksi menempel di kanan */
+html body.page-admin #tbl-order th.aksi-h,
+html body.page-admin #tbl-order td.aksi {
+  position: sticky !important;
+  right: 0 !important;
+  white-space: nowrap !important;
+  text-align: right !important;
+  background: #FFFFFF !important;
+  box-shadow: none !important;
+  border-left: none !important;
+}
+/* Header kolom aksi ikut warna header tabel supaya tidak ada sambungan putih */
+html body.page-admin #tbl-order thead th.aksi-h {
+  background: #F7F7F6 !important;
+}
+html body.page-admin #tbl-order tbody tr:hover td.aksi {
+  background: #FBFBFA !important;
+}
+html body.page-admin #tbl-order td.aksi .btn-sm + .btn-sm {
+  margin-left: 6px !important;
+}
+
+@media (max-width: 640px) {
+  html body.page-admin #pane-order .ord-date { width: 120px !important; }
+  html body.page-admin #pane-order .ord-tools { width: 100% !important; }
+  html body.page-admin #tbl-order td.aksi .btn-sm {
+    display: block !important;
+    width: 100% !important;
+    margin: 4px 0 0 !important;
+  }
+  html body.page-admin #tbl-order td.aksi .btn-sm:first-child { margin-top: 0 !important; }
+}
