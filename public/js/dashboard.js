@@ -754,7 +754,13 @@
   })();
 
   function kunciPengumuman(stempel) { return 'yb-pengumuman-tutup:' + (stempel || 'x'); }
+  let pengStempel = '';
 
+  /**
+   * Pengumuman tampil sebagai kartu popup, bukan banner.
+   * Kunci "sudah dibaca" memakai `updated_at` dari server, jadi admin yang
+   * mengirim pengumuman baru otomatis memunculkannya lagi ke semua user.
+   */
   async function muatPengumuman() {
     let d;
     try {
@@ -762,30 +768,54 @@
       d = await res.json();
     } catch { return; }
     const p = d?.pengumuman;
-    if (!p) return;
+    if (!p) { hapusPengumuman(); return; }
+    pengStempel = p.updated_at || '';
     try {
-      if (localStorage.getItem(kunciPengumuman(p.updated_at))) return;
+      if (localStorage.getItem(kunciPengumuman(pengStempel))) return;
     } catch { /* localStorage bisa dimatikan browser — tampilkan saja */ }
-    const box = document.getElementById('pengumuman');
-    box.dataset.stempel = p.updated_at || '';
-    document.getElementById('peng-judul').textContent = p.judul;
-    document.getElementById('peng-isi').textContent = p.isi;
-    box.style.display = '';
+    document.getElementById('peng-judul').textContent = p.judul || 'Pengumuman';
+    document.getElementById('peng-isi').textContent = p.isi || '';
+    const ov = document.getElementById('peng-overlay');
+    if (!ov) return;
+    ov.style.display = 'flex';
+    document.body.style.overflow = 'hidden';
+    const oke = document.getElementById('peng-oke');
+    if (oke) { try { oke.focus({ preventScroll: true }); } catch { /* abaikan */ } }
   }
 
-  window.tutupPengumuman = function () {
-    const box = document.getElementById('pengumuman');
-    box.style.display = 'none';
+  /** Tutup kartu; hanya ini yang menandai pengumuman "sudah dibaca". */
+  function tutupPengumuman() {
+    const ov = document.getElementById('peng-overlay');
+    if (ov) ov.style.display = 'none';
+    document.body.style.overflow = '';
     try {
-      if (box.dataset.stempel) localStorage.setItem(kunciPengumuman(box.dataset.stempel), '1');
+      if (pengStempel) localStorage.setItem(kunciPengumuman(pengStempel), '1');
     } catch { /* abaikan */ }
-  };
+  }
+
+  /** Admin mematikan pengumuman / mengosongkan isi: kartu ikut hilang. */
+  function hapusPengumuman() {
+    const ov = document.getElementById('peng-overlay');
+    if (ov) ov.style.display = 'none';
+    document.body.style.overflow = '';
+  }
+
+  window.tutupPengumuman = tutupPengumuman;
 window.openAddBot = openAddBot; window.closeAdd = closeAdd;
 window.showStep = showStep; window.backStep = backStep; window.pickPlatform = pickPlatform;
 window.logout = logout;
 
 const dxAdd = document.getElementById('dx-add');
 if (dxAdd) dxAdd.addEventListener('click', openAddBot);
+
+// Pengumuman: tombol Oke satu-satunya jalan menutup (klik latar tidak menandai
+// "sudah dibaca" supaya pengumuman penting tidak lewat tanpa dibaca).
+const pengOke = document.getElementById('peng-oke');
+if (pengOke) pengOke.addEventListener('click', tutupPengumuman);
+document.addEventListener('keydown', (e) => {
+  const ov = document.getElementById('peng-overlay');
+  if (e.key === 'Escape' && ov && ov.style.display === 'flex') tutupPengumuman();
+});
 
 document.querySelectorAll('.bt-grid > .bt-anim').forEach((el, i) => { el.style.animationDelay = (i * 60) + 'ms'; });
 

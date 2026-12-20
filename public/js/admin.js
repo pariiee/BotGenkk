@@ -1437,7 +1437,8 @@
 
   // Pengumuman dikirim tersendiri, bukan ikut `simpanSetelan`: admin sering
   // mengubah harga tanpa berniat menyentuh pengumuman, dan sebaliknya.
-  async function simpanPengumuman() {
+  // Namanya "kirim", bukan "simpan": user melihatnya sebagai kartu popup.
+  async function kirimPengumuman() {
     // Kartu pengumuman pindah ke page Sistem; `harga-error` jadi cadangan.
     const err = document.getElementById('peng-error') || document.getElementById('harga-error');
     err.textContent = '';
@@ -1449,8 +1450,8 @@
       }
     };
     const d = await api('/api/admin/billing/settings', { method: 'PUT', body: JSON.stringify(body) });
-    if (!d?.ok) { err.textContent = d?.message || 'Gagal menyimpan pengumuman'; return; }
-    showToast('Pengumuman disimpan', 'success');
+    if (!d?.ok) { err.textContent = d?.message || 'Gagal mengirim pengumuman'; return; }
+    showToast(body.pengumuman.aktif ? 'Pengumuman dikirim ke dashboard user' : 'Pengumuman ditutup', 'success');
     muatSetelan();
   }
 
@@ -2392,7 +2393,7 @@
   window.hapusPaket = hapusPaket;
   window.simpanPaket = simpanPaket;
   window.simpanSetelan = simpanSetelan;
-  window.simpanPengumuman = simpanPengumuman;
+  window.kirimPengumuman = kirimPengumuman;
   window.hapusBot = hapusBot;
   window.muatSistem = muatSistem;
   window.eksporAudit = eksporAudit;
