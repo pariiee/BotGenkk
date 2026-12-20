@@ -333,7 +333,8 @@ const morseDari = (kata) =>
     .map(w => w.split('').map(c => MORSE_KODE[c] || '?').join(' '))
     .join('  /  ');
 
-// Bank lokal morse: kata umum + petunjuk, biar jawabannya nggak ambigu.
+// Bank lokal morse: kata umum. `petunjuk` sengaja TIDAK ditampilkan ke pemain
+// (mode asah otak: cuma sandi morse yang dikasih).
 const BANK_MORSE = [
   { kata: 'BUKU', petunjuk: 'lembaran kertas berisi tulisan' },
   { kata: 'MEJA', petunjuk: 'perabot untuk menulis atau makan' },
@@ -1189,7 +1190,6 @@ module.exports = async function gameHandler(ctx) {
           await reply(
             '🔍 *CLUE MORSE*\n\n' +
             '`' + pola + '`\n\n' +
-            '📌 ' + s.petunjuk + '\n\n' +
             '_Balas katanya, atau `' + p + 'nyerah`._'
           );
           return true;
@@ -1643,7 +1643,6 @@ module.exports = async function gameHandler(ctx) {
         await reply(
           '📡 *SOAL MORSE MASIH AKTIF*\n\n' +
           '```' + s.sandi + '```\n\n' +
-          '📌 ' + s.petunjuk + '\n\n' +
           'Balas kata jawabannya, atau *' + p + 'nyerah* buat skip.'
         );
         return true;
@@ -1674,13 +1673,11 @@ module.exports = async function gameHandler(ctx) {
         } catch { /* non-critical */ }
       }, TIMEOUT_MORSE_MS);
 
-      morseStore.set(jid, { kata, sandi, petunjuk: pilih.petunjuk, clueShown: 0, timer, starter: sender });
+      morseStore.set(jid, { kata, sandi, clueShown: 0, timer, starter: sender });
 
       await reply(
         '📡 *TEBAK KATA MORSE*\n\n' +
         '```' + sandi + '```\n\n' +
-        '📌 Petunjuk: ' + pilih.petunjuk + '\n' +
-        '🔤 Jumlah huruf: ' + kata.replace(/ /g, '').length + '\n\n' +
         'Balas langsung kata jawabannya (tanpa prefix).\n' +
         '💡 *' + p + 'clue* buka sebagian huruf · *' + p + 'nyerah* menyerah\n' +
         '⏱️ ' + (TIMEOUT_MORSE_MS / 1000) + ' detik'
@@ -2557,8 +2554,7 @@ module.exports = async function gameHandler(ctx) {
         await reply(
           '🏳️ *MENYERAH*\n\n' +
           '📡 `' + s.sandi + '`\n' +
-          '💬 Jawabannya: *' + s.kata + '*\n' +
-          '📌 ' + s.petunjuk + '\n\n' +
+          '💬 Jawabannya: *' + s.kata + '*\n\n' +
           'Main lagi: `' + p + 'morse`'
         );
         return true;
