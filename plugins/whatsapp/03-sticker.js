@@ -7,6 +7,7 @@
  */
 
 const mess               = require('../../config/mess');
+const sharp              = require('sharp');
 const { genThumbnail }   = require('../../engine/thumbnail');
 const { upload, apiGet } = require('../../engine/api');
 const { rapikanError } = require('../../engine/pesanError');
@@ -54,23 +55,40 @@ module.exports = async function stickerConvertHandler(ctx) {
       buffer = Buffer.from(await client.message.downloadBytes({ stickerMessage: fixed }));
     }
 
-    // ── Upload via YaPari untuk dapat URL publik ────────────────────────────
-    // v1: URL cuma dipakai sekali di baris berikutnya (convert) → cepat & cukup.
-    const fileUrl = await upload(buffer, `sticker_${Date.now()}.webp`, 'image/webp');
-    console.log(`[TOMP4/TOPNG] fileUrl: ${fileUrl}`);
+    // ── Konversi ─────────────────────────────────────────────────────────────
+    // PNG: dikerjakan LOKAL pakai sharp. Endpoint YaPari `webptopng` sekarang
+    // sering balas 500 "Unsupported image type" (host upload v1 balikin HTML,
+    // bukan file), jadi jalur ini sengaja tidak lewat API.
+    // MP4: tetap via API (butuh encoder video), 5xx diulang maksimal 3x.
+    const mime = command === 'tomp4' ? 'video/mp4' : 'image/png';
+    let resultBuffer;
 
-    // ── Hit YaPari API convert ───────────────────────────────────────────────
-    const endpoint = command === 'tomp4' ? 'api/tools/webptomp4' : 'api/tools/webptopng';
-    const convertRes = await apiGet(endpoint, {
-      params: { url: fileUrl },
-      responseType: 'arraybuffer',
-      timeout: 30000,
-    });
+    if (command === 'topng') {
+      resultBuffer = await sharp(buffer, { animated: false }).png().toBuffer();
+    } else {
+      const fileUrl = await upload(buffer, `sticker_${Date.now()}.webp`, 'image/webp', { v2: true, timeout: 30000 });
+      console.log(`[TOMP4/TOPNG] fileUrl: ${fileUrl}`);
 
-    const resultBuffer = Buffer.from(convertRes.data);
+      const endpoint = 'api/tools/webptomp4';
+      let convertRes;
+      for (let attempt = 1; ; attempt++) {
+        try {
+          convertRes = await apiGet(endpoint, {
+            params: { url: fileUrl },
+            responseType: 'arraybuffer',
+            timeout: 30000,
+          });
+          break;
+        } catch (err) {
+          const status = err?.response?.status;
+          if (attempt >= 3 || !(status >= 500)) throw err;
+          await new Promise((r) => setTimeout(r, 1000));
+        }
+      }
+      resultBuffer = Buffer.from(convertRes.data);
+    }
 
     // ── Generate thumbnail untuk preview ────────────────────────────────────
-    const mime         = command === 'tomp4' ? 'video/mp4' : 'image/png';
     const jpegThumbnail = await genThumbnail(resultBuffer, mime);
 
     if (command === 'tomp4') {
@@ -93,6 +111,7 @@ module.exports = async function stickerConvertHandler(ctx) {
 
     await react(mess.reactSuccess);
   } catch (e) {
+    console.warn(`[TOMP4/TOPNG] ${command} gagal: status=${e?.response?.status || '-'} ${String(e.message).slice(0, 160)}`);
     await react(mess.reactError);
     await reply(`${mess.error}
 ${rapikanError(e)}`);
