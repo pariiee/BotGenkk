@@ -98,8 +98,7 @@ function antideleteRemember(remoteJid, id, message, fromMe = false) {
   const ringkas = ringkasPesan(message);
   if (!ringkas) return;                            // media kegedean, skip
   msgStore.set(remoteJid + '|' + id, { remoteJid, id, message: ringkas, at: Date.now(), fromMe });
-  _dirty = true;
-  antideleteFlush();
+  antideleteJadwalkanSimpan();
 }
 
 // Siapkan pesan buat disimpen. Balikin `null` = jangan disimpen sama sekali.
@@ -176,8 +175,28 @@ function antideleteFlush() {
       g.sort((a, b) => a.at - b.at);
       out.push(...g.slice(-STORE_MAX));
     }
-    fs.writeFileSync(STORE_FILE, JSON.stringify(out));
+    // Store bisa 12 MB: stringify ~180 ms + tulis ~40 ms di thread utama.
+    // Dulu dipanggil tiap pesan -> bot terasa lambat saat grup ramai.
+    // Sekarang ditulis asinkron lewat berkas sementara lalu di-rename.
+    const isi = JSON.stringify(out);
+    fs.writeFile(STORE_FILE + '.tmp', isi, (err) => {
+      if (err) return;
+      fs.rename(STORE_FILE + '.tmp', STORE_FILE, () => {});
+    });
   } catch { /* store nggak boleh bikin pesan gagal diproses */ }
+}
+
+// Debounce: cukup satu penjadwalan walau pesan datang beruntun.
+const ANTIDELETE_SAVE_MS = 5000;
+let _simpanTimer = null;
+function antideleteJadwalkanSimpan() {
+  _dirty = true;
+  if (_simpanTimer) return;
+  _simpanTimer = setTimeout(() => {
+    _simpanTimer = null;
+    antideleteFlush();
+  }, ANTIDELETE_SAVE_MS);
+  if (_simpanTimer.unref) _simpanTimer.unref();
 }
 
 function antideleteLoad() {
@@ -442,8 +461,7 @@ module.exports = async function groupHandler(ctx) {
               // ini semua pesan grup nginep sampai STORE_TTL (2 hari) padahal
               // yang dihapus cuma sedikit — itu yang bikin file store membengkak.
               msgStore.delete(storeKey);
-              _dirty = true;
-              antideleteFlush();
+              antideleteJadwalkanSimpan();
             } catch (e) {
               // Dulu cuma console.log: user nggak dapat apa-apa dan keliatannya
               // "bot nggak respon". Minimal kasih tahu pesannya kehapus tapi gagal dikirim ulang.

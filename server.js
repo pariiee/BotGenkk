@@ -41,6 +41,7 @@ if (TANPA_EFEK) {
 const fs           = require('fs');
 const express      = require('express');
 const compression  = require('compression');
+const zlib         = require('zlib');
 const http         = require('http');
 const WebSocket    = require('ws');
 const path         = require('path');
@@ -214,11 +215,31 @@ app.use('/js', async (req, res, next) => {
       try {
         const stat = fs.statSync(filePath);
         const cacheKey = `${req.path}:${stat.mtimeMs}`;
-        if (jsCache.has(cacheKey)) {
+        // ETag kuat dari mtime+size: berubah tiap deploy, jadi browser dan
+        // Cloudflare bisa revalidasi murah (304) tanpa risiko JS basi.
+        const etag = `"${stat.mtimeMs.toString(36)}-${stat.size.toString(36)}"`;
+        const CC = 'public, max-age=300, must-revalidate';
+        const kirim = (code, gz) => {
           res.set('Content-Type', 'application/javascript; charset=utf-8');
-          res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
-          return res.send(jsCache.get(cacheKey));
+          res.set('Cache-Control', CC);
+          res.set('ETag', etag);
+          if (gz && /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))) {
+            res.set('Content-Encoding', 'gzip');
+            res.set('Vary', 'Accept-Encoding');
+            return res.send(gz);
+          }
+          return res.send(code);
+        };
+
+        // Revalidasi: isi tidak dikirim ulang kalau berkas belum berubah.
+        if (req.headers['if-none-match'] === etag) {
+          res.set('Cache-Control', CC);
+          res.set('ETag', etag);
+          return res.status(304).end();
         }
+
+        const hit = jsCache.get(cacheKey);
+        if (hit) return kirim(hit.code, hit.gz);
 
         const src = fs.readFileSync(filePath, 'utf8');
         let minified = src;
@@ -234,10 +255,13 @@ app.use('/js', async (req, res, next) => {
           if (out.code) minified = out.code;
         } catch {}
 
-        jsCache.set(cacheKey, minified);
-        res.set('Content-Type', 'application/javascript; charset=utf-8');
-        res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
-        return res.send(minified);
+        // Simpan hasil minify + versi gzip-nya sekali saja, biar request
+        // berikutnya tidak perlu kompres ulang.
+        for (const k of jsCache.keys()) if (k.startsWith(req.path + ':')) jsCache.delete(k);
+        const buff = Buffer.from(minified);
+        const gz = buff.length > 1024 ? zlib.gzipSync(buff) : null;
+        jsCache.set(cacheKey, { code: minified, gz });
+        return kirim(minified, gz);
       } catch {
         return next();
       }

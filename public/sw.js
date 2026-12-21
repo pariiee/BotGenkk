@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'BotGenk-pwa-v172';
+const CACHE_NAME = 'BotGenk-pwa-v173';
 const PRECACHE_ASSETS = [
   '/offline.html',
   '/assets/offline.js',
@@ -56,14 +56,17 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (url.origin === self.origin && (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/js/'))) {
+    // Stale-while-revalidate: cache dulu (instan), perbarui di latar belakang.
+    // URL aset di halaman sudah ber-versi (?v=), jadi isi lama tidak berbahaya.
     event.respondWith(
-      fetch(req).then((res) => {
-        if (res && res.status === 200) {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(req, clone));
-        }
-        return res;
-      }).catch(() => caches.match(req))
+      caches.open(CACHE_NAME).then(async (cache) => {
+        const cached = await cache.match(req);
+        const network = fetch(req).then((res) => {
+          if (res && res.status === 200) cache.put(req, res.clone());
+          return res;
+        }).catch(() => cached);
+        return cached || network;
+      })
     );
   }
 });
