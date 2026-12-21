@@ -91,6 +91,28 @@
     }, 2800);
   }
 
+  function tampilkanBukti(o) {
+    const box = document.getElementById('inv-bukti-box');
+    if (!box) return;
+    if (o.method !== 'manual') { box.style.display = 'none'; return; }
+    box.style.display = '';
+    const st = document.getElementById('inv-bukti-status');
+    const wrap = document.getElementById('inv-bukti-preview');
+    const link = document.getElementById('inv-bukti-link');
+    const btn = document.getElementById('btn-inv-bukti');
+    if (o.bukti_url) {
+      st.textContent = 'Bukti sudah diunggah. Menunggu konfirmasi admin.';
+      link.href = o.bukti_url;
+      wrap.style.display = '';
+      btn.textContent = 'Ganti Bukti Bayar';
+    } else {
+      st.textContent = 'Belum ada bukti diunggah.';
+      wrap.style.display = 'none';
+      btn.textContent = 'Unggah Bukti Bayar';
+    }
+    btn.style.display = (o.status === 'pending' || o.status === 'expired') ? '' : 'none';
+  }
+
   async function muatDetail() {
     const d = await api('/api/billing/orders/' + encodeURIComponent(orderId));
     if (!d || !d.ok || !d.order) {
@@ -114,6 +136,10 @@
       linkBtn.href = o.pay_url;
       linkBtn.style.display = '';
     }
+
+    const metodeEl = document.getElementById('inv-method');
+    if (metodeEl) metodeEl.textContent = o.method === 'manual' ? 'QRIS Manual' : 'QRIS Otomatis';
+    tampilkanBukti(o);
 
     updateBadge(o.status);
 
@@ -152,6 +178,51 @@
 
   const sapaan = document.getElementById('greeting');
   if (sapaan) sapaan.textContent = 'Invoice Tagihan';
+
+  // ── Unggah bukti bayar (khusus QRIS manual) ──────────────────────────────
+  const inputBukti = document.getElementById('inv-bukti-input');
+  const btnBukti = document.getElementById('btn-inv-bukti');
+  if (btnBukti && inputBukti) {
+    btnBukti.addEventListener('click', () => inputBukti.click());
+    inputBukti.addEventListener('change', async () => {
+      const f = inputBukti.files && inputBukti.files[0];
+      inputBukti.value = '';
+      if (!f) return;
+      if (!/^image\/(jpeg|png|webp)$/.test(f.type)) {
+        alert('Format bukti harus JPG, PNG, atau WEBP.');
+        return;
+      }
+      if (f.size > 1.2 * 1024 * 1024) {
+        alert('Ukuran gambar maksimal 1,2 MB.');
+        return;
+      }
+      btnBukti.disabled = true;
+      btnBukti.textContent = 'Mengunggah…';
+      try {
+        const dataUrl = await new Promise((ok, gagal) => {
+          const r = new FileReader();
+          r.onload = () => ok(r.result);
+          r.onerror = gagal;
+          r.readAsDataURL(f);
+        });
+        const d = await api('/api/billing/orders/' + encodeURIComponent(orderId) + '/bukti', {
+          method: 'POST',
+          body: JSON.stringify({ data: dataUrl }),
+        });
+        if (d?.ok) {
+          alert(d.message || 'Bukti terkirim. Menunggu konfirmasi admin.');
+          await muatDetail();
+        } else {
+          alert(d?.message || 'Gagal mengunggah bukti bayar.');
+        }
+      } catch {
+        alert('Gagal membaca gambar. Coba file lain.');
+      } finally {
+        btnBukti.disabled = false;
+        btnBukti.textContent = 'Unggah Bukti Bayar';
+      }
+    });
+  }
 
   muatDetail();
 })();

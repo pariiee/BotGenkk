@@ -494,6 +494,9 @@ app.get('/api/billing/orders',       apiLimiter, auth.requireAuth, billing.dafta
 app.get('/api/billing/orders/:orderId', apiLimiter, auth.requireAuth, billing.detailOrder);
 app.post('/api/billing/orders/:orderId/check', apiLimiter, auth.requireAuth, billing.cekOrder);
 app.post('/api/billing/orders/:orderId/cancel', apiLimiter, auth.requireAuth, billing.batalkanOrder);
+// Bukti bayar QRIS manual: user unggah foto, admin (atau pemilik) melihatnya.
+app.post('/api/billing/orders/:orderId/bukti', apiLimiter, auth.requireAuth, billing.unggahBukti);
+app.get('/api/billing/orders/:orderId/bukti',  auth.requireAuth, billing.ambilBukti);
 
 app.get('/api/wallet',               apiLimiter,   auth.requireAuth, wallet.ringkasan);
 app.get('/api/wallet/ledger',        apiLimiter,   auth.requireAuth, wallet.riwayat);
@@ -1045,6 +1048,17 @@ cronAman.schedule('0 3 * * *', async () => {
     console.error('[Cron] Vacuum sqlite error:', e.message);
   }
 }, { timezone: 'Asia/Jakarta' });
+
+// QRIS manual: order 'pending' yang lewat batas bayar ditandai kedaluwarsa.
+// Uang yang telanjur masuk tetap bisa dilunasi admin (tandaiLunas menerima
+// status expired), jadi penjagaan ini tidak menghanguskan pembayaran.
+cronAman.schedule('* * * * *', async () => {
+  try {
+    await billing.kedaluwarsakan();
+  } catch (e) {
+    console.error('[Cron] kedaluwarsa order manual:', e.message);
+  }
+});
 
 cronAman.schedule('* * * * *', async () => {
   try {

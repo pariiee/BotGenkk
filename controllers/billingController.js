@@ -16,6 +16,8 @@
  * klik dobel, atau admin yang tidak sabar tidak akan menambah masa 2x.
  */
 const crypto = require('crypto');
+const fs     = require('fs');
+const path   = require('path');
 const { pool } = require('../config/database');
 const pricingStore = require('../config/pricingStore');
 const { TRIAL } = require('../config/plan');
@@ -394,11 +396,17 @@ async function checkout(req, res) {
 
     if (method === 'manual') {
       const qrisUrl = s.qris_static_url || defaultQris();
+      // QRIS manual punya batas bayar. Tanpa ini order menggantung pending
+      // selamanya dan halaman invoice tidak pernah berubah status.
       await pool.execute(
-        `INSERT INTO orders (order_id, user_id, plan, amount, method, status, qr_image)
-         VALUES (?, ?, ?, ?, 'manual', 'pending', ?)`,
-        [orderId, req.user.id, plan.id, plan.price, qrisUrl]
+        `INSERT INTO orders (order_id, user_id, plan, amount, method, status, qr_image, expired_at)
+         VALUES (?, ?, ?, ?, 'manual', 'pending', ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? MINUTE))`,
+        [orderId, req.user.id, plan.id, plan.price, qrisUrl, BATAS_BAYAR_MENIT]
       );
+
+      // Bonus, jangan pernah menahan pembuatan order: admin cukup dapat kabar
+      // kalau jalur notifikasinya memang hidup.
+      beritahuAdmin(`🧾 *Order QRIS manual baru*\nKode: ${orderId}\nUser: ${req.user.username}\nPaket: ${plan.name}\nNominal: ${rupiah(plan.price)}`).catch(() => {});
 
       return res.status(201).json({
         ok: true,
@@ -409,11 +417,12 @@ async function checkout(req, res) {
         plan: plan.id,
         plan_name: plan.name,
         qris_image: qrisUrl,
+        expired_at_minutes: BATAS_BAYAR_MENIT,
         instruksi: [
           `Scan QRIS di atas, bayar ${rupiah(plan.price)} (nominal harus PERSIS).`,
-          `Simpan bukti bayar, lalu kirim ke admin.`,
+          'Unggah foto bukti bayar di halaman ini (tombol Unggah Bukti Bayar).',
           `Sertakan kode order: ${orderId}`,
-          'Paket aktif setelah admin mengonfirmasi.',
+          `Batas bayar ${BATAS_BAYAR_MENIT} menit. Paket aktif setelah admin mengonfirmasi.`,
         ],
       });
     }
@@ -469,12 +478,18 @@ async function detailOrder(req, res) {
   try {
     const { orderId } = req.params;
     const [rows] = await pool.execute(
-      `SELECT order_id, plan, amount, method, status, qr_image, proof_url AS pay_url, expired_at, paid_at, created_at
+      `SELECT order_id, plan, amount, method, status, qr_image, proof_url, expired_at, paid_at, created_at
        FROM orders WHERE order_id = ? AND user_id = ?`,
       [orderId, req.user.id]
     );
     if (rows.length === 0) return sendError(res, 404, 'Order tidak ditemukan');
-    return res.json({ ok: true, order: rows[0] });
+    const o = rows[0];
+    // Gateway menyimpan tautan bayar di proof_url; manual menyimpan berkas bukti.
+    // Dua arti berbeda, jadi jangan dicampur lagi seperti sebelumnya.
+    o.pay_url = o.method === 'gateway' ? o.proof_url : null;
+    o.bukti_url = o.method === 'manual' ? `/api/billing/orders/${encodeURIComponent(o.order_id)}/bukti` : null;
+    if (o.method !== 'manual') delete o.proof_url;
+    return res.json({ ok: true, order: o });
   } catch (err) {
     console.error('[Billing] detailOrder error:', err.message);
     return sendError(res, 500, 'Gagal mengambil detail order');
@@ -1171,10 +1186,146 @@ async function beliAddon(req, res) {
   }
 }
 
+
+// ─── QRIS manual: batas bayar, bukti bayar, kabar ke admin ──────────────────
+
+const BATAS_BAYAR_MENIT = 60;
+const BUKTI_DIR         = path.join(__dirname, '..', 'data', 'bukti');
+const BUKTI_MAKS        = Math.round(1.2 * 1024 * 1024);
+
+function bersihOrderId(id) {
+  const v = String(id || '');
+  return /^[A-Za-z0-9_-]{3,64}$/.test(v) ? v : null;
+}
+
+/** Ekstensi dari magic bytes — jangan percaya Content-Type dari browser. */
+function jenisGambar(buf) {
+  if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'jpg';
+  if (buf.length > 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return 'png';
+  if (buf.length > 12 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') return 'webp';
+  return null;
+}
+
+/** Kabar ke staff: Telegram dulu, email staff sebagai cadangan. */
+async function beritahuAdmin(teks) {
+  if (!teks) return false;
+  try {
+    const { kirimKeTelegram } = require('../engine/notify');
+    if (await kirimKeTelegram(teks)) return true;
+  } catch { /* notifikasi bonus */ }
+  try {
+    const { kirimKeUser } = require('../engine/email');
+    const [rows] = await pool.execute(
+      'SELECT id FROM users WHERE role IN (?, ?) AND is_active = 1',
+      [ADMIN_ROLE, SUBADMIN_ROLE]
+    );
+    for (const r of rows) {
+      if (await kirimKeUser(r.id, 'Order QRIS manual', teks)) return true;
+    }
+  } catch (err) {
+    console.warn('[Billing] notif admin gagal:', err.message);
+  }
+  return false;
+}
+
+/** POST /api/billing/orders/:orderId/bukti — user unggah foto bukti (base64). */
+async function unggahBukti(req, res) {
+  try {
+    const orderId = bersihOrderId(req.params.orderId);
+    if (!orderId) return sendError(res, 400, 'Kode order tidak valid');
+
+    const [rows] = await pool.execute(
+      'SELECT order_id, user_id, status, method, amount FROM orders WHERE order_id = ? AND user_id = ?',
+      [orderId, req.user.id]
+    );
+    if (!rows.length) return sendError(res, 404, 'Order tidak ditemukan');
+    const o = rows[0];
+    if (o.method !== 'manual') return sendError(res, 400, 'Order ini dibayar lewat gateway, bukan manual');
+    if (o.status === 'paid') return sendError(res, 409, 'Order sudah lunas');
+    if (!['pending', 'expired'].includes(o.status))
+      return sendError(res, 409, 'Order ini sudah ditutup, buat order baru');
+
+    const mentah = String(req.body?.data || req.body?.bukti || '');
+    const b64 = mentah.replace(/^data:image\/[a-zA-Z+]+;base64,/, '').trim();
+    if (!b64) return sendError(res, 400, 'Data gambar kosong');
+
+    let buf;
+    try { buf = Buffer.from(b64, 'base64'); } catch { return sendError(res, 400, 'Data gambar tidak valid'); }
+    if (!buf.length) return sendError(res, 400, 'Data gambar tidak valid');
+    if (buf.length > BUKTI_MAKS) return sendError(res, 413, 'Ukuran gambar maksimal 1,2 MB');
+    const ext = jenisGambar(buf);
+    if (!ext) return sendError(res, 400, 'Format harus JPG, PNG, atau WEBP');
+
+    try { fs.mkdirSync(BUKTI_DIR, { recursive: true }); } catch { /* sudah ada */ }
+    const nama  = `${orderId}.${ext}`;
+    const jalur = path.join(BUKTI_DIR, nama);
+    await fs.promises.writeFile(jalur, buf);
+    for (const e of ['jpg', 'png', 'webp']) {
+      if (e === ext) continue;
+      try { await fs.promises.unlink(path.join(BUKTI_DIR, `${orderId}.${e}`)); } catch { /* tidak ada */ }
+    }
+
+    await pool.execute('UPDATE orders SET proof_url = ? WHERE order_id = ?', ['data/bukti/' + nama, orderId]);
+    beritahuAdmin(`📸 *Bukti bayar manual masuk*\\nKode: ${orderId}\\nUser: ${req.user.username}\\nNominal: ${rupiah(o.amount)}\\nPeriksa panel: https://botgenk.biz.id/kountole/orders`).catch(() => {});
+
+    return res.json({
+      ok: true,
+      message: 'Bukti bayar terkirim. Menunggu konfirmasi admin.',
+      bukti_url: `/api/billing/orders/${encodeURIComponent(orderId)}/bukti`,
+    });
+  } catch (err) {
+    console.error('[Billing] unggahBukti error:', err.message);
+    return sendError(res, 500, 'Gagal menyimpan bukti bayar');
+  }
+}
+
+/** GET /api/billing/orders/:orderId/bukti — pemilik order atau staff. */
+async function ambilBukti(req, res) {
+  try {
+    const orderId = bersihOrderId(req.params.orderId);
+    if (!orderId) return res.status(400).end();
+
+    const [rows] = await pool.execute(
+      'SELECT user_id, proof_url FROM orders WHERE order_id = ?', [orderId]
+    );
+    if (!rows.length) return res.status(404).end();
+    const o = rows[0];
+
+    let boleh = Number(o.user_id) === Number(req.user.id);
+    if (!boleh) {
+      const [u] = await pool.execute('SELECT role FROM users WHERE id = ?', [req.user.id]);
+      boleh = !!u[0] && [ADMIN_ROLE, SUBADMIN_ROLE].includes(u[0].role);
+    }
+    if (!boleh) return res.status(403).end();
+
+    const nama = path.basename(String(o.proof_url || ''));
+    if (!nama) return res.status(404).end();
+    const jalur = path.join(BUKTI_DIR, nama);
+    if (!fs.existsSync(jalur)) return res.status(404).end();
+
+    res.set('Cache-Control', 'private, no-store');
+    return res.sendFile(jalur);
+  } catch (err) {
+    console.error('[Billing] ambilBukti error:', err.message);
+    return res.status(500).end();
+  }
+}
+
+/** Dipanggil cron tiap menit: order manual yang lewat batas jadi kedaluwarsa. */
+async function kedaluwarsakan() {
+  const [r] = await pool.execute(
+    "UPDATE orders SET status = 'expired' WHERE method = 'manual' AND status = 'pending' " +
+    "AND expired_at IS NOT NULL AND expired_at <= UTC_TIMESTAMP()"
+  );
+  if (r.affectedRows) console.log('[Billing] order manual kedaluwarsa:', r.affectedRows);
+  return r.affectedRows;
+}
+
 module.exports = {
   daftarPaket, checkout, beliAddon, daftarOrder, detailOrder, cekOrder, batalkanOrder, webhook, kuota, pengumuman,
   adminOrders, adminKonfirmasi, adminTolak, adminSettings, adminSetPlans, adminSetSettings,
   adminTopupKuota, adminResetKuota,
   klaimTrial, klaimTrialSendiri, terapkanPaket, tandaiLunas,
   jalankanEfekSamping,
+  unggahBukti, ambilBukti, kedaluwarsakan, BATAS_BAYAR_MENIT,
 };

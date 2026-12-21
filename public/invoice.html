@@ -56,12 +56,22 @@
           </div>
           <div class="row-detail">
             <span>Metode</span>
-            <b>QRIS Otomatis</b>
+            <b id="inv-method">—</b>
           </div>
           <div class="row-detail">
             <span>Waktu Order</span>
             <span id="inv-created-at">—</span>
           </div>
+        </div>
+
+        <div class="inv-bukti-box" id="inv-bukti-box" style="display:none">
+          <div class="inv-sub-label">BUKTI BAYAR</div>
+          <p class="inv-qr-hint" id="inv-bukti-status">Belum ada bukti diunggah.</p>
+          <div id="inv-bukti-preview" style="display:none;margin-bottom:10px">
+            <a id="inv-bukti-link" href="#" target="_blank" rel="noopener">Lihat bukti tersimpan</a>
+          </div>
+          <input type="file" id="inv-bukti-input" accept="image/jpeg,image/png,image/webp" style="display:none" />
+          <button class="btn btn-outline" id="btn-inv-bukti" type="button">Unggah Bukti Bayar</button>
         </div>
 
         <div id="inv-actions">

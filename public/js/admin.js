@@ -1114,6 +1114,10 @@
       const badgeGagal = gagalPaket
         ? '<span class="badge" style="background:rgba(239,68,68,.14);color:var(--errTxt);margin-left:6px" title="' + (o.note || '').replace(/"/g, '&quot;') + '">paket gagal diterapkan</span>'
         : '';
+      // Tautan bukti dibuka di tab baru; endpoint-nya cek sesi + peran sendiri.
+      const tombolBukti = o.proof_url
+        ? ' <a class="btn btn-sm btn-outline" href="/api/billing/orders/' + encodeURIComponent(o.order_id) + '/bukti" target="_blank" rel="noopener">Bukti</a>'
+        : '';
       const cara = o.method === 'manual'
         ? 'QRIS Manual'
         : 'QRIS Gateway';
@@ -1128,7 +1132,7 @@
         '<td><span title="' + judulCara + '">' + cara + '</span></td>' +
         '<td><span class="badge st-' + esc(o.status) + '">' + esc(labelStatus[o.status] || o.status) + '</span>' + badgeGagal + '</td>' +
         '<td class="waktu">' + tanggalJam(o.created_at) + '</td>' +
-        '<td class="aksi">' + tombol + '</td>';
+        '<td class="aksi">' + tombol + tombolBukti + '</td>';
       tb.appendChild(tr);
     });
     if (!daftar.length) {
