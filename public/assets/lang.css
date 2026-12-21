@@ -30,7 +30,7 @@
   padding: 5px 8px;
   border-radius: 999px;
   cursor: pointer;
-  opacity: 0.55;
+  opacity: 0.75;
   transition: background 0.15s ease, opacity 0.15s ease, color 0.15s ease;
 }
 

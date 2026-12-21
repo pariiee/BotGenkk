@@ -20,7 +20,7 @@
 
   var KUNCI_SIMPAN = 'yb-lang';
   var KUNCI_KAMUS = 'yb-dict-';
-  var VERSI_KAMUS = 15;   // naikkan setiap kamus berubah agar cache localStorage ikut segar
+  var VERSI_KAMUS = 16;   // naikkan setiap kamus berubah agar cache localStorage ikut segar
   var DUKUNG = ['id', 'en'];
   var BAWAAN = 'id';
 
@@ -206,7 +206,7 @@
       } catch (e) { /* cache rusak — abaikan, ambil dari server */ }
     }
 
-    janjiMuat = fetch('/api/i18n/' + kode + '?v=' + VERSI_KAMUS, { cache: 'no-store', headers: { Accept: 'application/json' } })
+    janjiMuat = fetch('/api/i18n/' + kode + '?v=' + VERSI_KAMUS, { cache: 'default', headers: { Accept: 'application/json' } })
       .then(function (r) { return r.json(); })
       .then(function (d) {
         if (d && d.entri) {

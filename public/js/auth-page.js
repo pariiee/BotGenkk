@@ -135,8 +135,8 @@
   }
 
   // Sama seperti index.js — kalau sesi masih hidup, nggak ada gunanya lihat form.
-  fetch('/api/auth/me', { credentials: 'include' }).then(r => r.json()).then(d => {
-    if (d.ok) location.href = '/dashboard';
+  fetch('/api/auth/sesi', { credentials: 'include' }).then(r => r.json()).then(d => {
+    if (d.ok && d.user) location.href = '/dashboard';
   }).catch(() => {});
 
   async function kirim(url, body) {

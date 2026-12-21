@@ -84,14 +84,14 @@ app.use(helmet({
   contentSecurityPolicy: {
     directives: {
       defaultSrc:    ["'self'"],
-      scriptSrc:     ["'self'", 'cdn.tailwindcss.com', 'cdn.jsdelivr.net'],
+      scriptSrc:     ["'self'", 'cdn.tailwindcss.com', 'cdn.jsdelivr.net', 'https://static.cloudflareinsights.com'],
       // Block inline event handlers independently of script-src.
       scriptSrcAttr: ["'none'"],
       // Inline CSS remains necessary for existing styles and generated UI styles.
       styleSrc:      ["'self'", "'unsafe-inline'", 'cdn.tailwindcss.com', 'fonts.googleapis.com'],
       fontSrc:       ["'self'", 'fonts.gstatic.com'],
       imgSrc:        ["'self'", 'data:', 'https:'],
-      connectSrc:    ["'self'", 'ws:', 'wss:'],
+      connectSrc:    ["'self'", 'ws:', 'wss:', 'https://cloudflareinsights.com'],
     },
   },
 }));
@@ -334,7 +334,7 @@ app.use('/partials', (_, res) => res.status(404).type('txt').send('Not found'));
 app.use(compression());
 app.use(express.static(path.join(__dirname, 'public'), {
   index: false,
-  maxAge: '1d',
+  maxAge: '30d',
   etag: true,
   setHeaders(res, filePath) {
     if (filePath.endsWith('sw.js')) {
@@ -406,6 +406,8 @@ app.post('/api/auth/resend-verification', resendLimiter, auth.resendVerification
 app.post('/api/auth/forgot-password', authLimiter, auth.forgotPassword);
 app.post('/api/auth/reset-password',  authLimiter, auth.resetPassword);
 app.get('/api/auth/me',        auth.requireAuth, auth.me);
+// Halaman publik (beranda, login): selalu 200, tamu dapat user:null.
+app.get('/api/auth/sesi',      auth.requireAuthLunak, auth.me);
 app.get('/api/auth/google',          auth.googleRedirect);
 app.get('/api/auth/google/callback', auth.googleCallback);
 
@@ -465,7 +467,7 @@ app.get('/api/i18n/:lang', (req, res) => {
     const { kamus, DAFTAR } = require('./engine/i18n');
     const kode = String(req.params.lang || '').toLowerCase().slice(0, 2);
     if (!DAFTAR.includes(kode)) return res.status(404).json({ ok: false, error: 'bahasa tidak dikenal' });
-    res.set('Cache-Control', 'public, max-age=300');
+    res.set('Cache-Control', 'public, max-age=3600');
     res.json({ ok: true, bahasa: kode, entri: kamus(kode).entri });
   } catch (e) {
     res.status(500).json({ ok: false, error: e.message });
@@ -580,7 +582,8 @@ const halaman = (nama, kode = 200) => async (req, res) => {
     if (!staff) html = html.replace(BLOK_ADMIN_RE, '');
     // Penandanya pun tidak perlu ikut terkirim.
     html = html.replace(/<!--\s*ADMIN:(?:MULAI|AKHIR)\s*-->/g, '');
-    res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+    // no-cache (bukan no-store): tetap divalidasi, tapi bfcache tetap boleh.
+    res.set('Cache-Control', 'no-cache, must-revalidate');
     res.status(kode).type('html').send(html);
   } catch (e) {
     console.error('[Page]', nama, e.message);

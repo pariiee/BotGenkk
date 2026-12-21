@@ -2288,7 +2288,7 @@
       window.__mePromise = fetch('/api/auth/me', { credentials: 'include' }).then(function (r) { return r.json(); });
     }
     const d = await window.__mePromise;
-    if (!d?.ok) { location.href = '/'; return; }
+    if (!d?.ok || !d.user) { location.href = '/'; return; }
     if (!d.user.is_admin) {
       alert('Halaman ini cuma untuk Administrator (' + (d.user.role_label || d.user.role) + '). Kalau role kamu baru diubah, login ulang dulu.');
       location.href = '/dashboard';

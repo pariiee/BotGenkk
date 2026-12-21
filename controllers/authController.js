@@ -94,6 +94,14 @@ async function sesiHalaman(req) {
     return null;
   }
 }
+/** Seperti requireAuth, tapi pengunjung tanpa cookie boleh lewat (req.user=null).
+ *  Dipakai /api/auth/me supaya halaman publik tidak memicu 401 di konsol —
+ *  Lighthouse menghitungnya sebagai error, padahal itu kondisi normal tamu. */
+async function requireAuthLunak(req, res, next) {
+  if (!req.cookies?.token) { req.user = null; return next(); }
+  return requireAuth(req, res, next);
+}
+
 // ─── Middleware: izin admin tertinggi (role internal `kawula`) ──────────────
 // Satu tempat untuk cek izin admin. Kalau nama role berubah, cukup ubah
 // ADMIN_ROLE di config/plan.js — jangan sebar string 'kawula' di file lain.
@@ -558,6 +566,7 @@ function logout(req, res) {
 
 async function me(req, res) {
   try {
+    if (!req.user) return res.json({ ok: true, user: null, tamu: true });
     const [rows] = await pool.execute(
       'SELECT id, username, role, plan, plan_expired_at, plan_slots, trial_used_at, phone, email, saldo, auto_renew, auto_renew_status, avatar_url, created_at FROM users WHERE id = ?',
       [req.user.id]
@@ -1423,3 +1432,5 @@ module.exports = {
   userDetail, perpanjangUser, aksiMassal,
   requireAuth, requireKing, requireSuperAdmin, sesiHalaman,
 };
+
+module.exports.requireAuthLunak = requireAuthLunak;

@@ -153,8 +153,8 @@
   });
 
   // Cek sesi via cookie — kalau sudah login, langsung ke dashboard
-  fetch('/api/auth/me', { credentials: 'include' }).then(r => r.json()).then(d => {
-    if (d.ok) location.href = '/dashboard';
+  fetch('/api/auth/sesi', { credentials: 'include' }).then(r => r.json()).then(d => {
+    if (d.ok && d.user) location.href = '/dashboard';
   }).catch(() => {});
   // ── Floating Glass Pill Navbar on Scroll (Hysteresis Anti-Jitter) ──
   const navEl = document.querySelector('.top-nav') || document.querySelector('body.page-index > nav');
@@ -239,7 +239,7 @@
   document.addEventListener('i18n:change', function () { gambarHarga(); gambarTesti(); });
   if (window.i18n && window.i18n.siap) window.i18n.siap().then(function () { gambarHarga(); gambarTesti(); });
 
-window.toggleTheme = toggleTheme; window.openAuth = openAuth; window.closeAuth = closeAuth;
+window.openAuth = openAuth; window.closeAuth = closeAuth;
 window.switchAuth = switchAuth;
 
 })();

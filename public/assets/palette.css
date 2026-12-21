@@ -1784,7 +1784,7 @@ body.page-index .tst-stars{
   display:inline-flex;align-items:center;gap:3px;
 }
 body.page-index .tst-rating-tag{
-  font-size:11.5px;font-weight:700;color:#f59e0b;letter-spacing:.03em;
+  font-size:11.5px;font-weight:700;color:#b45309;letter-spacing:.03em;
   background:rgba(245,158,11,.1);padding:2px 8px;border-radius:999px;
 }
 :root[data-theme="dark"] body.page-index .tst-rating-tag,html.dark body.page-index .tst-rating-tag{
@@ -3548,7 +3548,7 @@ body {
   flex: 1;
 }
 .fls-info b { font-size: 13px; font-weight: 800; color: #1B1B20; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fls-info small { font-size: 11px; font-weight: 600; color: #7B7B83; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fls-info small { font-size: 11px; font-weight: 600; color: #5E5E67; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .fls-badge {
   font-size: 10.5px;
@@ -3557,7 +3557,7 @@ body {
   border-radius: 9999px;
   flex-shrink: 0;
 }
-.fls-badge.dc { background: rgba(88, 101, 242, .12); color: #5865F2; }
+.fls-badge.dc { background: rgba(88, 101, 242, .12); color: #4450C7; }
 .fls-badge.wa { background: rgba(216, 255, 122, .24); color: #1B1B20; }
 .fls-badge.tg { background: rgba(143, 179, 240, .24); color: #1B1B20; }
 
@@ -3619,6 +3619,9 @@ body {
 .ft-powered { margin: 14px 0 0; font-size: 12.5px; font-weight: 600; color: #8A8A94; }
 
 .ft-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+/* Heading footer: sebelumnya <h4>, kini <h2> demi urutan heading yang benar.
+   Gaya dipertahankan sama seperti h4 bawaan. */
+.ft-nav .ft-h { font-size: 1em; font-weight: 700; margin: 1.33em 0; }
 
 .ft-bar {
   display: flex;
@@ -3651,7 +3654,7 @@ body {
   line-height: .8;
   text-align: center;
   white-space: nowrap;
-  color: rgba(255,255,255,.07);
+  color: rgba(255,255,255,.35);
   margin: 0 0 -.16em;
   user-select: none;
   pointer-events: none;
