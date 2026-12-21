@@ -1034,14 +1034,19 @@ module.exports = async function gameHandler(ctx) {
     if (teks === jawaban || sim >= 0.85) {
       clearTimeout(session.timer);
       morseStore.delete(jid);
-      const r    = await giveReward(botData.id, sender, 150, 350);
-      const nama = ctx.pushName || sender.split('@')[0];
+      const h     = (await bagiHadiah(db, botData.id, [sender]))[0];
+      const nama  = ctx.pushName || sender.split('@')[0];
+      const hadiah = h
+        ? `💰 +${h.money} money · ⭐ +${h.xp} XP` +
+          (h.naik ? T('game.g24', { v: h.level }) : '') +
+          (h.energi ? ` · ⚡ +${h.energi}` : '')
+        : T('game.g25');
       await reply(
         '✅ *BENAR!*\n\n' +
         '👤 ' + nama + '\n' +
         '📡 `' + session.sandi + '`\n' +
         '💬 Jawaban: *' + session.kata + '*\n' +
-        r.emoji + ' +' + r.amount + ' ' + r.label
+        hadiah
       );
     } else if (sim >= 0.65) {
       await client.message.send(jid, { text: '🤏 Hampir! Hurufnya cuma beda sedikit, coba lagi.', quoted: msg });

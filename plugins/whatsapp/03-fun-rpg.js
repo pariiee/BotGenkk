@@ -449,7 +449,9 @@ function toDbTime(ms) {
   const d = new Date(ms);
   if (Number.isNaN(d.getTime())) return null;
   const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  // UTC, bukan waktu lokal: pool MySQL memakai timezone +00:00, jadi local
+  // WIB akan terbaca 7 jam di masa depan dan cooldown macet (koboy dkk).
+  return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}`;
 }
 
 /**
@@ -460,7 +462,8 @@ function toEpochMs(raw) {
   if (!raw) return 0;
   if (typeof raw === 'number') return raw > 1e12 ? raw : raw * 1000; // ms atau detik
   if (raw instanceof Date) return raw.getTime();
-  const t = Date.parse(String(raw).replace(' ', 'T'));
+  const str = String(raw).replace(' ', 'T');
+  const t = Date.parse(/Z|[+-]\d\d:?\d\d$/.test(str) ? str : str + 'Z');
   return Number.isNaN(t) ? 0 : t;
 }
 

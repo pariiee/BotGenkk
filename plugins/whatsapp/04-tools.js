@@ -201,6 +201,30 @@ async function kirimMediaPinterest({ client, jid, url, mess, T }) {
   return { judul, video: videos.length > 0, gambar: images.length };
 }
 
+const PIN_PER_BATCH = 5;
+const pinSessions = new Map();
+
+/** Kirim deretan foto hasil pencarian pin (satu per pesan). */
+async function kirimFotoPin({ client, jid, q, list, mulai, sampai, total }) {
+  const axios = require('axios');
+  for (let i = mulai; i < sampai; i++) {
+    const item = list[i];
+    const imgUrl = item?.gambar || item?.image || item?.thumbnail || item?.url;
+    if (!imgUrl || typeof imgUrl !== 'string') continue;
+    try {
+      const imgRes = await axios.get(imgUrl, { responseType: 'arraybuffer', timeout: 15000 });
+      // Banyak hasil Pinterest berformat .webp — konversi dulu supaya WA tidak menolak.
+      const { buf: imgBuf, ct } = await jpegkan(Buffer.from(imgRes.data), imgRes.headers['content-type']);
+      const thumb = await genThumbnail(imgBuf, ct);
+      await client.message.send(jid, {
+        type: 'image', media: imgBuf, mimetype: ct,
+        caption: `🖼️ *${q}* (${i + 1}/${total})`,
+        ...(thumb ? { jpegThumbnail: thumb } : {}),
+      });
+    } catch { /* satu foto gagal: lanjut ke berikutnya */ }
+  }
+}
+
 function bukaBungkus(c) {
   let isi = c;
   for (let i = 0; i < 5 && isi; i++) {
@@ -3455,20 +3479,50 @@ ${rapikanError(e)}`); }
         const raw = (res.data?.result?.value ?? res.data?.result ?? res.data?.results);
         const list = Array.isArray(raw) ? raw : (Array.isArray(raw?.value) ? raw.value : []);
         if (!list.length) throw new Error(T('tools.err.tidak_ada_hasil'));
-        // Kirim gambar pertama
-        const imgUrl = list[0]?.gambar || list[0]?.image || list[0]?.thumbnail || list[0]?.url || list[0];
-        if (imgUrl && typeof imgUrl === 'string') {
-          const imgRes = await axios.get(imgUrl, { responseType: 'arraybuffer', timeout: 15000 });
-          // Banyak hasil Pinterest berformat .webp — konversi dulu supaya WA tidak menolak.
-          const { buf: imgBuf, ct } = await jpegkan(Buffer.from(imgRes.data), imgRes.headers['content-type']);
-          const thumb  = await genThumbnail(imgBuf, ct);
-          let caption  = T('tools.pin.caption', { q: qPin, n: list.length });
-          await client.message.send(jid, {
-            type: 'image', media: imgBuf, mimetype: ct, caption,
-            ...(thumb ? { jpegThumbnail: thumb } : {}),
-          });
+        const total = list.length;
+        const tampil = Math.min(PIN_PER_BATCH, total);
+        pinSessions.set(jid, { q: qPin, list, next: tampil, expires: Date.now() + 10 * 60 * 1000 });
+        await kirimFotoPin({ client, jid, q: qPin, list, mulai: 0, sampai: tampil, total });
+        if (tampil < total) {
+          const sisa = total - tampil;
+          await reply(
+            T('tools.pin.caption', { q: qPin, n: total }) +
+            `\n\nMenampilkan ${tampil} foto. Masih ada ${sisa} foto.\n` +
+            `Ketik *${p}pinlanjut* untuk lihat ${Math.min(PIN_PER_BATCH, sisa)} foto berikutnya.`
+          );
         } else {
-          await reply(T('tools.pin.caption', { q: qPin, n: list.length }));
+          await reply(T('tools.pin.caption', { q: qPin, n: total }));
+        }
+        await react(mess.reactSuccess);
+      } catch (e) { await react(mess.reactError); await reply(`${mess.error}
+${rapikanError(e)}`); }
+      return true;
+    }
+
+    // ── pinlanjut / pinnext — foto pin berikutnya ──────────────────────────
+    case 'pinlanjut':
+    case 'pinnext': {
+      const sesi = pinSessions.get(jid);
+      if (!sesi || Date.now() > sesi.expires || sesi.next >= sesi.list.length) {
+        pinSessions.delete(jid);
+        await reply(`Tidak ada foto pin yang bisa dilanjutkan. Ketik *${p}pin <kata kunci>* untuk mulai.`);
+        return true;
+      }
+      try {
+        await react(mess.reactLoading);
+        const mulai = sesi.next;
+        const sampai = Math.min(mulai + PIN_PER_BATCH, sesi.list.length);
+        await kirimFotoPin({ client, jid, q: sesi.q, list: sesi.list, mulai, sampai, total: sesi.list.length });
+        sesi.next = sampai;
+        sesi.expires = Date.now() + 10 * 60 * 1000;
+        if (sampai < sesi.list.length) {
+          await reply(
+            `🖼️ *${sesi.q}* — ${sampai}/${sesi.list.length}\n` +
+            `Ketik *${p}pinlanjut* untuk lihat ${Math.min(PIN_PER_BATCH, sesi.list.length - sampai)} foto berikutnya.`
+          );
+        } else {
+          pinSessions.delete(jid);
+          await reply(`🖼️ Semua ${sesi.list.length} foto *${sesi.q}* sudah ditampilkan.`);
         }
         await react(mess.reactSuccess);
       } catch (e) { await react(mess.reactError); await reply(`${mess.error}
