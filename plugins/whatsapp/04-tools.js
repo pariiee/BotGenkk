@@ -201,8 +201,17 @@ async function kirimMediaPinterest({ client, jid, url, mess, T }) {
   return { judul, video: videos.length > 0, gambar: images.length };
 }
 
-const PIN_PER_BATCH = 10;
-const pinSessions = new Map();
+const PIN_PER_BATCH = 2;
+
+/** Ambil `n` item acak (tanpa duplikat) dari array. */
+function pilihAcak(arr, n) {
+  const salinan = arr.slice();
+  for (let i = salinan.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [salinan[i], salinan[j]] = [salinan[j], salinan[i]];
+  }
+  return salinan.slice(0, Math.min(n, salinan.length));
+}
 
 /** Kirim foto hasil pin: satu album (maks 10) dengan satu caption. */
 async function kirimFotoPin({ client, jid, q, list, mulai, sampai }) {
@@ -3524,47 +3533,9 @@ ${rapikanError(e)}`); }
         const raw = (res.data?.result?.value ?? res.data?.result ?? res.data?.results);
         const list = Array.isArray(raw) ? raw : (Array.isArray(raw?.value) ? raw.value : []);
         if (!list.length) throw new Error(T('tools.err.tidak_ada_hasil'));
-        const total = list.length;
-        const tampil = Math.min(PIN_PER_BATCH, total);
-        pinSessions.set(jid, { q: qPin, list, next: tampil, expires: Date.now() + 10 * 60 * 1000 });
-        await kirimFotoPin({ client, jid, q: qPin, list, mulai: 0, sampai: tampil });
-        if (tampil < total) {
-          const sisa = total - tampil;
-          await reply(
-            `Masih ada ${sisa} foto. Ketik *${p}pinlanjut* untuk lihat ` +
-            `${Math.min(PIN_PER_BATCH, sisa)} foto berikutnya.`
-          );
-        }
-        await react(mess.reactSuccess);
-      } catch (e) { await react(mess.reactError); await reply(`${mess.error}
-${rapikanError(e)}`); }
-      return true;
-    }
-
-    // ── pinlanjut / pinnext — foto pin berikutnya ──────────────────────────
-    case 'pinlanjut':
-    case 'pinnext': {
-      const sesi = pinSessions.get(jid);
-      if (!sesi || Date.now() > sesi.expires || sesi.next >= sesi.list.length) {
-        pinSessions.delete(jid);
-        await reply(`Tidak ada foto pin yang bisa dilanjutkan. Ketik *${p}pin <kata kunci>* untuk mulai.`);
-        return true;
-      }
-      try {
-        await react(mess.reactLoading);
-        const mulai = sesi.next;
-        const sampai = Math.min(mulai + PIN_PER_BATCH, sesi.list.length);
-        await kirimFotoPin({ client, jid, q: sesi.q, list: sesi.list, mulai, sampai });
-        sesi.next = sampai;
-        sesi.expires = Date.now() + 10 * 60 * 1000;
-        if (sampai < sesi.list.length) {
-          await reply(
-            `Masih ada ${sesi.list.length - sampai} foto. Ketik *${p}pinlanjut* untuk lihat ` +
-            `${Math.min(PIN_PER_BATCH, sesi.list.length - sampai)} foto berikutnya.`
-          );
-        } else {
-          pinSessions.delete(jid);
-        }
+        // Acak: tiap kali .pin dipakai, foto yang tampil bisa berbeda.
+        const pilih = pilihAcak(list, PIN_PER_BATCH);
+        await kirimFotoPin({ client, jid, q: qPin, list: pilih, mulai: 0, sampai: pilih.length });
         await react(mess.reactSuccess);
       } catch (e) { await react(mess.reactError); await reply(`${mess.error}
 ${rapikanError(e)}`); }
