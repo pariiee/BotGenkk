@@ -234,6 +234,54 @@
           </div>
         </div>
 
+        <!-- Card Customer Service -->
+        <div class="card" style="margin-bottom:20px;">
+          <div style="margin-bottom:12px;">
+            <h4 style="margin:0 0 4px;font-size:15px;font-weight:700;color:var(--ink);">Customer Service &amp; Komunitas</h4>
+            <p class="m-sub" style="margin:0;">Kontak yang tampil di halaman <b>/cs</b> milik user. Kosongkan kolom yang tidak dipakai — bagian itu otomatis disembunyikan.</p>
+          </div>
+
+          <div style="display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));margin-bottom:12px;">
+            <div>
+              <label style="font-size:12px;font-weight:600;color:var(--mute);margin-bottom:6px;display:block;">Nomor WhatsApp Admin</label>
+              <input class="inp" id="f-cs-wa" maxlength="20" inputmode="numeric" placeholder="6281234567890" style="height:38px;" />
+              <div class="hint" style="font-size:11px;color:var(--mute);margin-top:4px;">Tanpa + atau spasi.</div>
+            </div>
+            <div>
+              <label style="font-size:12px;font-weight:600;color:var(--mute);margin-bottom:6px;display:block;">Link Grup WhatsApp</label>
+              <input class="inp" id="f-cs-wagrup" maxlength="300" placeholder="https://chat.whatsapp.com/..." style="height:38px;" />
+            </div>
+            <div>
+              <label style="font-size:12px;font-weight:600;color:var(--mute);margin-bottom:6px;display:block;">Username Telegram Admin</label>
+              <input class="inp" id="f-cs-tg" maxlength="60" placeholder="adminbot" style="height:38px;" />
+              <div class="hint" style="font-size:11px;color:var(--mute);margin-top:4px;">Tanpa @.</div>
+            </div>
+            <div>
+              <label style="font-size:12px;font-weight:600;color:var(--mute);margin-bottom:6px;display:block;">Link Grup / Channel Telegram</label>
+              <input class="inp" id="f-cs-tggrup" maxlength="300" placeholder="https://t.me/..." style="height:38px;" />
+            </div>
+            <div>
+              <label style="font-size:12px;font-weight:600;color:var(--mute);margin-bottom:6px;display:block;">Username Discord Admin</label>
+              <input class="inp" id="f-cs-dc" maxlength="60" placeholder="admin#0001 atau admin" style="height:38px;" />
+            </div>
+            <div>
+              <label style="font-size:12px;font-weight:600;color:var(--mute);margin-bottom:6px;display:block;">Link Server Discord</label>
+              <input class="inp" id="f-cs-dcgrup" maxlength="300" placeholder="https://discord.gg/..." style="height:38px;" />
+            </div>
+          </div>
+
+          <div class="field" style="margin:0 0 12px;">
+            <label style="font-size:12px;font-weight:600;color:var(--mute);margin-bottom:6px;display:block;">Catatan Tambahan</label>
+            <textarea class="inp" id="f-cs-catatan" rows="3" maxlength="500" placeholder="Jam operasional, mis. Senin–Sabtu 08.00–22.00 WIB" style="padding:10px 12px;resize:vertical;"></textarea>
+          </div>
+
+          <div class="err" id="cs-error" style="margin-bottom:12px;"></div>
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+            <button class="btn btn-dark" data-act="simpanCS" style="height:36px;padding:0 20px;border-radius:10px;font-weight:700;">Simpan Customer Service</button>
+            <span class="hint" style="font-size:11.5px;color:var(--mute);">Halaman /cs otomatis aktif bila minimal satu kontak terisi.</span>
+          </div>
+        </div>
+
         <!-- Card Iklan / Promosi Bot Trial -->
         <div class="card" style="margin-bottom:20px;">
           <div style="margin-bottom:12px;">

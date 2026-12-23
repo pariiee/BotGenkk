@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Customer Service — BotGenk</title>
+<meta name="robots" content="noindex, nofollow" />
+<!-- @include head.html -->
+</head>
+<body class="page-dashboard page-cs">
+<div class="app">
+
+  <main>
+    <!-- @include topbar.html -->
+
+    <div class="content">
+      <section class="panduan-hero-banner">
+        <div class="panduan-hero-left">
+          <span class="panduan-hero-chip">PUSAT BANTUAN</span>
+          <h2>Customer Service</h2>
+          <p>Butuh bantuan cepat? Hubungi admin atau gabung komunitas kami di bawah ini.</p>
+        </div>
+        <div class="panduan-hero-stat">
+          <span class="panduan-stat-lbl">Status</span>
+          <b class="panduan-stat-val" id="cs-status">Memuat…</b>
+        </div>
+      </section>
+
+      <div id="cs-kosong" class="card" style="display:none;text-align:center;padding:40px 20px;">
+        <h3 style="margin:0 0 8px;font-size:16px;color:var(--ink);">Belum ada kontak</h3>
+        <p class="m-sub" style="margin:0;">Admin belum mengatur kontak customer service.</p>
+      </div>
+
+      <div id="cs-isi" style="display:none">
+        <div id="cs-grid" style="display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));"></div>
+        <div id="cs-catatan" class="card" style="display:none;margin-top:16px;">
+          <h4 style="margin:0 0 6px;font-size:14px;font-weight:700;color:var(--ink);">Catatan</h4>
+          <p class="m-sub" id="cs-catatan-teks" style="margin:0;white-space:pre-line;line-height:1.6;"></p>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="/js/cs.js"></script>
+</body>
+</html>

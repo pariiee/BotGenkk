@@ -15,6 +15,17 @@ const DEFAULTS = {
   qris_static_url: '',   // opsi bayar MANUAL: gambar QRIS statis buat discan user
   pay_mode: 'both',      // manual | gateway | both
   gateway_enabled: true,
+  // Halaman Customer Service. Semua opsional: yang kosong tidak ditampilkan.
+  cs: {
+    wa_admin: '',        // nomor WhatsApp admin, mis. 6281234567890
+    wa_grup: '',         // link grup WhatsApp
+    telegram_admin: '',  // username Telegram tanpa @
+    telegram_grup: '',   // link grup/channel Telegram
+    discord_admin: '',   // username Discord
+    discord_server: '',  // link server Discord
+    catatan: '',         // keterangan tambahan (jam operasional dll)
+    aktif: false,
+  },
 };
 
 let _cache = null;

@@ -828,6 +828,7 @@ async function adminSettings(req, res) {
     pay_mode: s.pay_mode,
     gateway_enabled: s.gateway_enabled,
     pengumuman: s.pengumuman || null,
+    cs: s.cs || null,
     gateway_configured: !!process.env.ALPAY_API_KEY,
   });
 }
@@ -839,6 +840,24 @@ async function adminSettings(req, res) {
  * `pricingStore` sudah nge-cache + punya `set()`. Satu baris `settings` cukup.
  * Hanya yang `aktif` yang dikirim — user nggak perlu tahu ada draft.
  */
+/** GET /api/cs — data kontak customer service untuk halaman /cs. */
+async function customerService(req, res) {
+  const c = pricingStore.all().cs || {};
+  if (!c.aktif) return res.json({ ok: true, cs: null });
+  return res.json({
+    ok: true,
+    cs: {
+      wa_admin: c.wa_admin || '',
+      wa_grup: c.wa_grup || '',
+      telegram_admin: c.telegram_admin || '',
+      telegram_grup: c.telegram_grup || '',
+      discord_admin: c.discord_admin || '',
+      discord_server: c.discord_server || '',
+      catatan: c.catatan || '',
+    },
+  });
+}
+
 async function pengumuman(req, res) {
   // Admin & sub-admin tidak perlu melihat pengumumannya sendiri — merekanya yang
   // menulis, dan popup itu mengganggu saat kerja di panel.
@@ -936,7 +955,7 @@ async function adminSetSettings(req, res) {
       trial_days, trial_slots, trial_owner_max, trial_receive_limit,
       trial_ad,
       price_per_owner, price_per_1k_quota,
-      pengumuman
+      pengumuman, cs
     } = req.body || {};
     if (qris_static_url !== undefined) {
       const url = String(qris_static_url).trim();
@@ -994,6 +1013,32 @@ async function adminSetSettings(req, res) {
         aktif: isi.length > 0,
         updated_at: new Date().toISOString(),
       });
+    }
+    if (cs !== undefined) {
+      // Semua field opsional. `aktif` diturunkan server: halaman CS hidup
+      // kalau minimal satu kontak terisi — panel tidak perlu saklar terpisah.
+      const c = cs || {};
+      const teks = (v, n) => String(v || '').trim().slice(0, n);
+      const wa = teks(c.wa_admin, 20).replace(/[^0-9]/g, '');
+      const tautan = (v, n) => {
+        const u = teks(v, n);
+        if (!u) return '';
+        // Hanya izinkan http/https supaya tidak jadi javascript: URL.
+        return /^https?:\/\//i.test(u) ? u : '';
+      };
+      const data = {
+        wa_admin: wa,
+        wa_grup: tautan(c.wa_grup, 300),
+        telegram_admin: teks(c.telegram_admin, 60).replace(/^@/, ''),
+        telegram_grup: tautan(c.telegram_grup, 300),
+        discord_admin: teks(c.discord_admin, 60),
+        discord_server: tautan(c.discord_server, 300),
+        catatan: teks(c.catatan, 500),
+      };
+      data.aktif = !!(data.wa_admin || data.wa_grup || data.telegram_admin ||
+                      data.telegram_grup || data.discord_admin || data.discord_server);
+      data.updated_at = new Date().toISOString();
+      await pricingStore.set('cs', data);
     }
     return adminSettings(req, res);
   } catch (err) {
@@ -1322,7 +1367,7 @@ async function kedaluwarsakan() {
 }
 
 module.exports = {
-  daftarPaket, checkout, beliAddon, daftarOrder, detailOrder, cekOrder, batalkanOrder, webhook, kuota, pengumuman,
+  daftarPaket, checkout, beliAddon, daftarOrder, detailOrder, cekOrder, batalkanOrder, webhook, kuota, pengumuman, customerService,
   adminOrders, adminKonfirmasi, adminTolak, adminSettings, adminSetPlans, adminSetSettings,
   adminTopupKuota, adminResetKuota,
   klaimTrial, klaimTrialSendiri, terapkanPaket, tandaiLunas,

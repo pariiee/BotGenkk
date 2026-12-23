@@ -483,6 +483,7 @@ app.get('/health', (req, res, next) => {
 app.get('/api/plans',                apiLimiter, billing.daftarPaket);
 app.get('/api/kuota',                apiLimiter, auth.requireAuth, billing.kuota);
 app.get('/api/pengumuman',           apiLimiter, auth.requireAuth, billing.pengumuman);
+app.get('/api/cs',                   apiLimiter, auth.requireAuth, billing.customerService);
 app.get('/api/command',              apiLimiter, auth.requireAuth, command.daftarCommand);
 app.post('/api/auth/password',         authLimiter, auth.requireAuth, auth.gantiPassword);
 app.post('/api/auth/phone',            authLimiter, auth.requireAuth, auth.simpanPhone);
@@ -614,6 +615,7 @@ app.get('/saldo',      halaman('saldo.html'));
 app.get('/invoice/:orderId', halaman('invoice.html'));
 app.get('/log',        halaman('log.html'));
 app.get('/panduan',    halaman('panduan.html'));
+app.get('/cs',        halaman('cs.html'));
 app.get('/profil',     halaman('profil.html'));
 app.get('/pricing',    halaman('pricing.html'));
 app.get('/langganan', (_, res) => res.redirect(301, '/pricing'));

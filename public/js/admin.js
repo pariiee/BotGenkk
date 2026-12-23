@@ -1210,6 +1210,38 @@
     const p = d.pengumuman || {};
     document.getElementById('f-peng-judul').value = p.judul || '';
     document.getElementById('f-peng-isi').value = p.isi || '';
+    const c = d.cs || {};
+    const setV = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
+    setV('f-cs-wa', c.wa_admin);
+    setV('f-cs-wagrup', c.wa_grup);
+    setV('f-cs-tg', c.telegram_admin);
+    setV('f-cs-tggrup', c.telegram_grup);
+    setV('f-cs-dc', c.discord_admin);
+    setV('f-cs-dcgrup', c.discord_server);
+    setV('f-cs-catatan', c.catatan);
+  }
+
+  /** Simpan pengaturan halaman /cs (Customer Service). */
+  async function simpanCS() {
+    const err = document.getElementById('cs-error');
+    if (err) err.textContent = '';
+    const val = (id) => (document.getElementById(id)?.value || '').trim();
+    const body = {
+      cs: {
+        wa_admin: val('f-cs-wa'),
+        wa_grup: val('f-cs-wagrup'),
+        telegram_admin: val('f-cs-tg'),
+        telegram_grup: val('f-cs-tggrup'),
+        discord_admin: val('f-cs-dc'),
+        discord_server: val('f-cs-dcgrup'),
+        catatan: val('f-cs-catatan'),
+      },
+    };
+    const d = await api('/api/admin/billing/settings', { method: 'PUT', body: JSON.stringify(body) });
+    if (!d?.ok) { if (err) err.textContent = d?.message || 'Gagal menyimpan'; return; }
+    const aktif = d.cs && d.cs.aktif;
+    showToast(aktif ? 'Customer Service disimpan' : 'Disimpan — halaman /cs nonaktif karena semua kontak kosong', aktif ? 'success' : 'info');
+    muatSetelan();
   }
 
 
@@ -2504,6 +2536,7 @@
   window.simpanPaket = simpanPaket;
   window.simpanSetelan = simpanSetelan;
   window.kirimPengumuman = kirimPengumuman;
+  window.simpanCS = simpanCS;
   window.hapusBot = hapusBot;
   window.muatSistem = muatSistem;
   window.eksporAudit = eksporAudit;
