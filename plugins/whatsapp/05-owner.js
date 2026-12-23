@@ -1710,6 +1710,9 @@ module.exports = async function ownerHandler(ctx) {
     }
 
     // ── tarikbank [jumlah|all] [@user] ───────────────────────────────────────
+    // Owner MENGHAPUS uang dari bank user sebesar nominal (atau semua).
+    // Sebelumnya perintah ini memindahkan bank -> kantong; itu keliru untuk
+    // alat owner karena uang yang seharusnya dihapus tetap bisa dipakai.
     case 'tarikbank': {
       if (!await isOwner(ctx)) { await reply(mess.ownerOnly); return true; }
       const mentioned = getMentionedFromCtx(ctx);
@@ -1734,11 +1737,15 @@ module.exports = async function ownerHandler(ctx) {
         await reply(T('owner.bank_kurang', { bank: bank.toLocaleString('id-ID') }));
         return true;
       }
-      await db.rpg.ubah(botId, row.jid, { money: wallet + n, bank_money: bank - n });
+      // Uang di bank DIHAPUS, tidak dipindah ke kantong. Mengembalikan uang ke
+      // kantong adalah urusan perintah bank milik user (`.bank tarik`), bukan
+      // alat owner — kalau digabung, saldo yang seharusnya hangus malah bisa
+      // dipakai lagi oleh user.
+      await db.rpg.ubah(botId, row.jid, { bank_money: bank - n });
       await ctx.client.message.send(ctx.jid,
         T('owner.tarikbank_berhasil', {
           jumlah: n.toLocaleString('id-ID'),
-          kantong: (wallet + n).toLocaleString('id-ID'),
+          kantong: wallet.toLocaleString('id-ID'),
           bank: (bank - n).toLocaleString('id-ID'),
         }),
         mentioned.length ? { mentions: [target] } : undefined

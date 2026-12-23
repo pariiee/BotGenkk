@@ -1098,7 +1098,7 @@ module.exports = {
   "owner.tanpa_grup": "The bot is not in any group.",
   "owner.tanpa_grup_aktif": "No active groups yet — send a message in a group first so the bot recognises it",
   "owner.target_tidak_dikenal": "❌ Unknown target: *{target}*",
-  "owner.tarikbank_berhasil": "🏦 *BANK WITHDRAWAL*\n\n✅ *{jumlah} Money* moved from the bank to your pocket\n\n👛 Pocket : *{kantong}*\n🏦 Bank   : *{bank}*",
+  "owner.tarikbank_berhasil": "🏦 *BANK BALANCE REMOVED*\n\n✅ *{jumlah} Money* removed from the user's bank\n\n👛 Pocket : *{kantong}*\n🏦 Bank   : *{bank}*",
   "owner.terpotong": "\n...[truncated]",
   "owner.test4_contoh": "Choose a Freedom Internet Daily Plan 🎉",
   "owner.testai_selesai": "I sent 3 variants in this chat 👆 which one has the AI label?",

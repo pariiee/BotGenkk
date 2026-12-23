@@ -1098,7 +1098,7 @@ module.exports = {
   "owner.tanpa_grup": "Bot tidak ada di grup mana pun.",
   "owner.tanpa_grup_aktif": "Belum ada grup aktif — kirim pesan di grup dulu agar bot mengenali grup tersebut",
   "owner.target_tidak_dikenal": "❌ Target tidak dikenal: *{target}*",
-  "owner.tarikbank_berhasil": "🏦 *TARIK BANK*\n\n✅ *{jumlah} Money* pindah dari bank ke kantong\n\n👛 Kantong : *{kantong}*\n🏦 Bank    : *{bank}*",
+  "owner.tarikbank_berhasil": "🏦 *HAPUS ISI BANK*\n\n✅ *{jumlah} Money* dihapus dari bank user\n\n👛 Kantong : *{kantong}*\n🏦 Bank    : *{bank}*",
   "owner.terpotong": "\n...[terpotong]",
   "owner.test4_contoh": "Pilih Paket Freedom Internet Harian 🎉",
   "owner.testai_selesai": "Udah gw kirim 3 varian di chat ini 👆 mana yang ada label AI-nya?",
