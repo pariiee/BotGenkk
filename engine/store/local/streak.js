@@ -47,6 +47,7 @@ function rapikan(row) {
     ...row,
     tanggal_terakhir: tgl(row.tanggal_terakhir),
     putus_pada: tgl(row.putus_pada),
+    ingat_pada: tgl(row.ingat_pada),
     dibuat: tgl(row.dibuat),
   };
 }

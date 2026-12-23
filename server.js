@@ -971,6 +971,19 @@ async function boot() {
   });
 }
 
+// Pengingat streak yang hampir putus — jam 20.00 WIB, masih 4 jam sebelum
+// reset tengah malam. Sekali sehari dan sekali per pasangan (kolom ingat_pada).
+cronAman.schedule('0 20 * * *', async () => {
+  try {
+    const r = await require('./engine/streakReminder').jalankan();
+    if (r.terkirim || r.gagal) {
+      console.log(`[Cron] Pengingat streak: dicek ${r.dicek}, terkirim ${r.terkirim}, gagal ${r.gagal}`);
+    }
+  } catch (e) {
+    console.error('[Cron] Pengingat streak error:', e.message);
+  }
+}, { timezone: 'Asia/Jakarta' });
+
 cronAman.schedule('0 17 * * *', async () => {
   try {
     const [sc, sp] = mine('id', 'AND');

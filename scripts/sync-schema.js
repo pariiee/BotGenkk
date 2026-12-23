@@ -14,6 +14,15 @@ const { pool } = require('../config/database');
 
 const TABLES = {
   // nama tabel -> kolom [nama, definisi]
+  // streak_pairs: kolom penanda pengingat harian. Tabelnya sendiri dibuat lewat
+  // CREATE_TABLES, tapi instalasi yang tabelnya sudah terlanjur dibuat (sebelum
+  // kolom ini ada) butuh ensureColumn — dan itu hanya jalan untuk tabel yang
+  // terdaftar di sini.
+  streak_pairs: [
+    ['ingat_pada', "DATE DEFAULT NULL"],
+  ],
+  streak_activity: [],
+  streak_ajakan: [],
   // Kolom langganan. Dulu cuma ada di DB produksi — DB lokal / instalasi baru
   // ketinggalan, lalu /api/auth/me dan billing mati dengan ER_BAD_FIELD_ERROR.
   users: [
@@ -161,6 +170,9 @@ const CREATE_TABLES = [
     status             ENUM('aktif','putus') NOT NULL DEFAULT 'aktif',
     putus_pada         DATE NULL,
     sisa_pulih         TINYINT UNSIGNED NOT NULL DEFAULT 3,
+    -- Penanda pengingat harian: tanggal terakhir pasangan ini diingatkan.
+    -- Dipakai agar cron yang jalan dua kali tidak mengirim pengingat ganda.
+    ingat_pada         DATE NULL,
     dibuat             DATE NOT NULL,
     updated_at         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uq_pasangan (bot_id, group_jid, jid_a, jid_b),
