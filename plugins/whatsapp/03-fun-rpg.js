@@ -13,6 +13,7 @@ const { db }   = require('../../engine/store');
 const mess = require('../../config/mess');
 const { isJlidUser, isUserJid, isLid, toPn, lidToPn, lidToPnAsync, participantJids } = require('../../engine/jid');
 const { identitas, identitasDb, catatIdentitas, nomorAsli, usernameServer } = require('../../engine/identitas');
+const { genThumbnail } = require('../../engine/thumbnail');
 
 // ─── In-memory stores ────────────────────────────────────────────────────────
 const tembakStore    = new Map(); // sender -> target jid
@@ -1355,15 +1356,20 @@ module.exports = async function funRpgHandler(ctx) {
 
           // Foto profil WA. Kualitas "image" dulu; kalau ditolak privasi,
           // coba "preview" (lebih kecil) dan bentuk jid asli (LID).
+          // Adapter engine menormalkan hasil jadi STRING url (atau null),
+          // bukan objek `{ url }`. Keduanya diterima di sini supaya tidak
+          // rusak kalau bentuknya berubah lagi.
           let avatar;
           for (const [id, tipe] of [[target, 'image'], [mentionJid, 'image'], [target, 'preview']]) {
             try {
               const pp = await client.profile.getProfilePicture(id, tipe);
-              if (!pp?.url) continue;
-              const r = await fetch(pp.url, { signal: AbortSignal.timeout(3000) });
+              const url = typeof pp === 'string' ? pp : pp?.url;
+              if (!url) continue;
+              const r = await fetch(url, { signal: AbortSignal.timeout(4000) });
               if (r.ok) { avatar = Buffer.from(await r.arrayBuffer()); break; }
             } catch { /* foto disembunyikan atau tidak ada */ }
           }
+          if (!avatar) console.log('[me] foto profil tidak tersedia, pakai inisial');
 
           const png = await renderProfile({
             avatar,
@@ -1389,11 +1395,18 @@ module.exports = async function funRpgHandler(ctx) {
             lastClaim: fmtDate(m.last_claim),
           });
 
+          // Thumbnail kecil: dipakai WhatsApp sebagai pratinjau sebelum
+          // gambar penuh selesai diunduh. Tanpa ini bubble-nya kosong abu-abu
+          // di beberapa klien. Sama seperti plugin media lain di proyek ini.
+          let thumb = null;
+          try { thumb = await genThumbnail(png, 'image/png', 72); } catch { /* opsional */ }
+
           await client.message.send(jid, {
             type: 'image',
             media: png,
             mimetype: 'image/png',
             caption: txt,          // caption tetap teks profil lama
+            ...(thumb ? { jpegThumbnail: thumb } : {}),
             ...(contextInfo ? { contextInfo } : {}),
           });
           terkirim = true;

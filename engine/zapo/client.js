@@ -868,9 +868,13 @@ function createClient({ client, botJid = null, logger = console } = {}) {
      * `pp?.url`; di engine lama itu bikin PP selalu jatuh ke default padahal grup
      * punya PP. Normalisasi di adapter, bukan di tiap call-site.
      */
-    async getProfilePicture(jid) {
+    async getProfilePicture(jid, type) {
       try {
-        const raw = await need('client.profile.getProfilePicture', client.profile?.getProfilePicture)(bareJid(jid));
+        // `type` diteruskan kalau ada: zapo menerima 'image' | 'preview'.
+        // Tanpa ini zapo memakai default 'preview' (resolusi kecil), dan
+        // permintaan 'image' dari plugin tidak pernah sampai.
+        const fn = need('client.profile.getProfilePicture', client.profile?.getProfilePicture);
+        const raw = await (type ? fn(bareJid(jid), type) : fn(bareJid(jid)));
         if (typeof raw === 'string') return raw || null;
         return raw?.url || null;
       } catch {
