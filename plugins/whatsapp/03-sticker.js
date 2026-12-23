@@ -2,7 +2,7 @@
 
 /**
  * plugins/03-sticker.js
- * Commands: tomp4, topng
+ * Commands: tomp4 (alias: tovid), topng
  * Convert sticker webp → mp4 atau png via YaPari API
  */
 
@@ -11,13 +11,17 @@ const sharp              = require('sharp');
 const { genThumbnail }   = require('../../engine/thumbnail');
 const { upload, apiGet } = require('../../engine/api');
 const { rapikanError } = require('../../engine/pesanError');
+const axios              = require('axios');
+const FormData           = require('form-data');
 
 module.exports = async function stickerConvertHandler(ctx) {
   if (!ctx.isCmd) return false;
 
   const { command, reply, react, client, jid, msg, botData, isGroup } = ctx;
 
-  if (command !== 'tomp4' && command !== 'topng') return false;
+  // .tovid = alias .tomp4 (stiker -> video)
+  const CMD = command === 'tovid' ? 'tomp4' : command;
+  if (CMD !== 'tomp4' && CMD !== 'topng') return false;
 
   const rawMsg     = msg.message || {};
   const msgType    = Object.keys(rawMsg)[0] || '';
@@ -56,42 +60,57 @@ module.exports = async function stickerConvertHandler(ctx) {
     }
 
     // ── Konversi ─────────────────────────────────────────────────────────────
-    // PNG: dikerjakan LOKAL pakai sharp. Endpoint YaPari `webptopng` sekarang
-    // sering balas 500 "Unsupported image type" (host upload v1 balikin HTML,
-    // bukan file), jadi jalur ini sengaja tidak lewat API.
-    // MP4: tetap via API (butuh encoder video), 5xx diulang maksimal 3x.
-    const mime = command === 'tomp4' ? 'video/mp4' : 'image/png';
+    // PNG: dikerjakan LOKAL pakai sharp (endpoint webptopng tidak dipakai).
+    const mime = CMD === 'tomp4' ? 'video/mp4' : 'image/png';
     let resultBuffer;
 
-    if (command === 'topng') {
+    if (CMD === 'topng') {
       resultBuffer = await sharp(buffer, { animated: false }).png().toBuffer();
     } else {
-      const fileUrl = await upload(buffer, `sticker_${Date.now()}.webp`, 'image/webp', { v2: true, timeout: 30000 });
-      console.log(`[TOMP4/TOPNG] fileUrl: ${fileUrl}`);
-
-      const endpoint = 'api/tools/webptomp4';
-      let convertRes;
-      for (let attempt = 1; ; attempt++) {
-        try {
-          convertRes = await apiGet(endpoint, {
-            params: { url: fileUrl },
-            responseType: 'arraybuffer',
-            timeout: 30000,
-          });
-          break;
-        } catch (err) {
-          const status = err?.response?.status;
-          if (attempt >= 3 || !(status >= 500)) throw err;
-          await new Promise((r) => setTimeout(r, 1000));
+      // WebP -> MP4 lewat API (POST multipart, kirim berkasnya langsung).
+      // Bentuk lama yang pakai `?url=` sudah tidak dipakai; versi ini diuji
+      // 2026-12-23 berhasil untuk stiker statis maupun animasi.
+      // Kalau API sedang gangguan, jatuh ke konversi lokal supaya fitur tetap
+      // jalan: sharp mengekstrak frame, ffmpeg menggabungkannya jadi MP4.
+      let dariApi = null;
+      try {
+        const form = new FormData();
+        form.append('file', buffer, { filename: 'stiker.webp', contentType: 'image/webp' });
+        const res = await axios.post(`${process.env.BASE_API}api/tools/webptomp4`, form, {
+          headers: { ...form.getHeaders(), 'X-API-Key': process.env.KEY_API },
+          timeout: 60000,
+          responseType: 'arraybuffer',
+          maxContentLength: 30 * 1024 * 1024,
+          validateStatus: () => true,
+        });
+        const ct = String(res.headers['content-type'] || '');
+        const isi = Buffer.from(res.data || []);
+        // API bisa membalas JSON walau statusnya 200.
+        if (res.status === 200 && !/json/i.test(ct) && isi.length > 1000
+            && isi.subarray(4, 8).toString('ascii') === 'ftyp') {
+          dariApi = isi;
+        } else {
+          const pesan = /json/i.test(ct) ? isi.toString('utf8').slice(0, 120) : `status ${res.status}`;
+          console.warn(`[TOMP4] API tidak dipakai: ${pesan}`);
         }
+      } catch (e) {
+        console.warn(`[TOMP4] API gagal: ${String(e.message).slice(0, 120)}`);
       }
-      resultBuffer = Buffer.from(convertRes.data);
+
+      if (dariApi) {
+        resultBuffer = dariApi;
+        console.log(`[TOMP4] lewat API: ${resultBuffer.length} byte`);
+      } else {
+        const { stickerKeMp4 } = require('../../engine/stickerKeVideo');
+        resultBuffer = await stickerKeMp4(buffer);
+        console.log(`[TOMP4] lewat konversi lokal: ${resultBuffer.length} byte`);
+      }
     }
 
     // ── Generate thumbnail untuk preview ────────────────────────────────────
     const jpegThumbnail = await genThumbnail(resultBuffer, mime);
 
-    if (command === 'tomp4') {
+    if (CMD === 'tomp4') {
       await client.message.send(jid, {
         type: 'video',
         media: resultBuffer,
@@ -111,7 +130,7 @@ module.exports = async function stickerConvertHandler(ctx) {
 
     await react(mess.reactSuccess);
   } catch (e) {
-    console.warn(`[TOMP4/TOPNG] ${command} gagal: status=${e?.response?.status || '-'} ${String(e.message).slice(0, 160)}`);
+    console.warn(`[TOMP4/TOPNG] ${CMD} gagal: status=${e?.response?.status || '-'} ${String(e.message).slice(0, 160)}`);
     await react(mess.reactError);
     await reply(`${mess.error}
 ${rapikanError(e)}`);
