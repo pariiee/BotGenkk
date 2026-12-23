@@ -12,6 +12,7 @@ const rpg = require('./rpg');
 const fitur = require('./fitur');
 const werewolf = require('./werewolf');
 const undercover = require('./undercover');
+const streak = require('./streak');
 
 module.exports = {
   bot: inti.bot,
@@ -31,4 +32,5 @@ module.exports = {
   gudang: fitur.gudang,
   werewolf,
   undercover,
+  streak,
 };

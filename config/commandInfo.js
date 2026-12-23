@@ -289,6 +289,7 @@ const DESKRIPSI = {
   "ssweb": "Screenshot website",
   "ml": "Stalk akun Mobile Legends",
   "stalkml": "Stalk akun Mobile Legends",
+  "streak": "Streak harian berpasangan di grup",
   "stalkgithub": "Stalk profil GitHub",
   "stalktiktok": "Stalk profil TikTok",
   "steam": "Info game di Steam",

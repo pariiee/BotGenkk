@@ -121,6 +121,72 @@ const TABLES = {
 };
 
 const CREATE_TABLES = [
+  // ── Streak pasangan (per grup) ────────────────────────────────────────────
+  // streak_activity: satu baris per (bot, grup, user, tanggal WIB). Kebenaran
+  // "user ini aktif tanggal berapa". UNIQUE membuat pemasukan kedua di tanggal
+  // yang sama tidak menambah apa pun, tanpa perlu baca-dulu.
+  // `tanggal` bertipe DATE dan dihitung di JS dengan zona Asia/Jakarta, jadi
+  // tidak kena geseran UTC vs WIB seperti kolom DATETIME `last_*` dulu.
+  `CREATE TABLE IF NOT EXISTS streak_activity (
+    id          BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    bot_id      INT UNSIGNED NOT NULL,
+    group_jid   VARCHAR(100) NOT NULL,
+    jid         VARCHAR(100) NOT NULL,
+    tanggal     DATE NOT NULL,
+    created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_aktivitas (bot_id, group_jid, jid, tanggal),
+    KEY idx_cari (bot_id, group_jid, tanggal)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+  // streak_pairs: satu baris per pasangan per grup. jid_a SELALU yang lebih
+  // kecil secara string (diurutkan saat dibuat) supaya UNIQUE benar-benar
+  // menahan pasangan ganda tanpa memandang siapa yang mengajak.
+  //
+  // hari_sebelum_putus menyimpan angka sebelum reset; pemulihan mengembalikan
+  // angka itu dan mengurangi sisa_pulih (jatah 3x, tidak pernah diisi ulang).
+  // tanggal_terakhir = tanggal terakhir yang SUDAH dihitung, dan itu yang jadi
+  // syarat WHERE saat menambah hari — penjaga agar dua pesan bersamaan tidak
+  // menambah hari dua kali.
+  `CREATE TABLE IF NOT EXISTS streak_pairs (
+    id                 INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    bot_id             INT UNSIGNED NOT NULL,
+    group_jid          VARCHAR(100) NOT NULL,
+    jid_a              VARCHAR(100) NOT NULL,
+    jid_b              VARCHAR(100) NOT NULL,
+    nama_a             VARCHAR(100) NULL,
+    nama_b             VARCHAR(100) NULL,
+    hari               INT UNSIGNED NOT NULL DEFAULT 0,
+    hari_sebelum_putus INT UNSIGNED NOT NULL DEFAULT 0,
+    tanggal_terakhir   DATE NULL,
+    status             ENUM('aktif','putus') NOT NULL DEFAULT 'aktif',
+    putus_pada         DATE NULL,
+    sisa_pulih         TINYINT UNSIGNED NOT NULL DEFAULT 3,
+    dibuat             DATE NOT NULL,
+    updated_at         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_pasangan (bot_id, group_jid, jid_a, jid_b),
+    KEY idx_cari (bot_id, group_jid, status),
+    KEY idx_jid_a (bot_id, group_jid, jid_a),
+    KEY idx_jid_b (bot_id, group_jid, jid_b)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+  // streak_ajakan: undangan yang berlaku 24 jam. Baris kedaluwarsa TIDAK
+  // dihapus, hanya ditandai, supaya riwayat tetap ada dan pemeriksaan
+  // kedaluwarsa cukup di aplikasi.
+  `CREATE TABLE IF NOT EXISTS streak_ajakan (
+    id           INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    bot_id       INT UNSIGNED NOT NULL,
+    group_jid    VARCHAR(100) NOT NULL,
+    dari_jid     VARCHAR(100) NOT NULL,
+    ke_jid       VARCHAR(100) NOT NULL,
+    nama_dari    VARCHAR(100) NULL,
+    dibuat       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    kedaluwarsa  DATETIME NOT NULL,
+    status       ENUM('menunggu','diterima','batal','kedaluwarsa') NOT NULL DEFAULT 'menunggu',
+    KEY idx_cari (bot_id, group_jid, ke_jid, status),
+    KEY idx_dari (bot_id, group_jid, dari_jid, status)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+
   // orders — lihat schema.sql. Sama persis dengan yang jalan di produksi.
   `CREATE TABLE IF NOT EXISTS orders (
     id           INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
