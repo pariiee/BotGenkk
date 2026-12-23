@@ -1303,9 +1303,16 @@ module.exports = async function funRpgHandler(ctx) {
           return `${dt.getDate().toString().padStart(2,'0')}/${(dt.getMonth()+1).toString().padStart(2,'0')}/${dt.getFullYear()}`;
         };
 
+        // Role pengguna (dev/owner/premium/user) diambil dari ctx.role yang
+        // sudah dihitung engine. Hanya ditampilkan untuk profil sendiri:
+        // menampilkan role orang lain tidak perlu.
+        const LABEL_ROLE = { dev: 'Developer', owner: 'Owner', premium: 'Premium', user: 'Free' };
+        const labelRole = LABEL_ROLE[ctx.role] || 'Free';
+
         const txt =
           `┌─⊷ PROFILE${isSelf ? '' : ` — @${resolveMentionNum(mentionJid)}`}\n` +
           `┃👤 • Name: ${m.name || (isSelf ? pushName : 'member')}\n` +
+          (isSelf ? `┃🎖️ • Role: ${labelRole}\n` : '') +
           `┃📞 • Number: ${numFmt}\n` +
           (username ? T('rpg.username', { v1: (username) }) : '') +
           (adaNomor ? `┃🔗 • Link: https://wa.me/${phone}\n` : `┃🆔 • ID WA: ${phone}\n`) +
