@@ -6605,16 +6605,24 @@ ${rapikanError(e)}`); }
         if (pr.lastLoginPht) text += `🕐 Terakhir login: ${pr.lastLoginPht}\n`;
         text = text.trim();
 
-        // Poster digambar sendiri (engine/posterML.js) karena poster dari API
-        // memakai font tanpa huruf CJK -> nama berhuruf China tampil kotak.
+        // Gambar: pungut URL asli dari halaman tmpfiles, lalu kirim sebagai foto.
         let media = null;
         try {
-          const { posterML } = require('../../engine/posterML');
-          const buf = await posterML(pr, st);
-          if (buf && buf.length > 1000) media = { buf, ct: 'image/png' };
-        } catch (e) {
-          console.warn('[ML] poster gagal dibuat:', e.message);
-        }
+          if (d.poster) {
+            const h = await axios.get(d.poster, {
+              timeout: 20000, maxRedirects: 5, headers: { 'User-Agent': 'Mozilla/5.0' },
+            });
+            const m = String(h.data).match(/https:\/\/tmpfiles\.org\/dl\/[^"' <>]+\.(?:png|jpg|jpeg|webp)/i);
+            if (m) {
+              const img = await axios.get(m[0], {
+                responseType: 'arraybuffer', timeout: 25000, maxRedirects: 5,
+                headers: { 'User-Agent': 'Mozilla/5.0', Referer: d.poster },
+              });
+              const buf = Buffer.from(img.data || []);
+              if (buf.length > 1000) media = { buf, ct: img.headers['content-type'] || 'image/png' };
+            }
+          }
+        } catch { /* poster opsional — teks tetap dikirim */ }
 
         if (media) {
           const thumb = await genThumbnail(media.buf, media.ct);
