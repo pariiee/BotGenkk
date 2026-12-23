@@ -1304,7 +1304,7 @@ module.exports = async function funRpgHandler(ctx) {
         };
 
         const txt =
-          `┌─⊷ PROFILE${isSelf ? '' : ` — ${m.name || 'member'}`}\n` +
+          `┌─⊷ PROFILE${isSelf ? '' : ` — @${resolveMentionNum(mentionJid)}`}\n` +
           `┃👤 • Name: ${m.name || (isSelf ? pushName : 'member')}\n` +
           `┃📞 • Number: ${numFmt}\n` +
           (username ? T('rpg.username', { v1: (username) }) : '') +
@@ -1339,7 +1339,14 @@ module.exports = async function funRpgHandler(ctx) {
         if (isSelf) {
           await reply(txt);
         } else {
-          await client.message.send(jid, txt, { mentions: [mentionJid] });
+          // zapo TIDAK membaca argumen ketiga (`options`) sebagai isi pesan, dan
+          // `mentions` di objek pesan juga tidak dibaca. Yang dibaca adalah
+          // `contextInfo.mentionedJids` (message/context-info.js). Sebelumnya
+          // `.me @orang` tidak benar-benar menandai orangnya — cuma teks biasa.
+          await client.message.send(jid, {
+            text: txt,
+            contextInfo: { mentionedJids: [mentionJid] },
+          });
         }
       } catch (e) {
         await reply(T('rpg.gagal_load_profil', { v1: (rapikanError(e)) }));
