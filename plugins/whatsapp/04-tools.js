@@ -6544,6 +6544,98 @@ ${rapikanError(e)}`); }
       return true;
     }
 
+    // ── ml / stalkml — Stalk akun Mobile Legends ─────────────────────────────
+    // API mengembalikan `poster` berupa tautan HALAMAN tmpfiles, bukan gambar.
+    // URL gambar aslinya harus dipungut dari HTML halaman itu dulu.
+    case 'ml':
+    case 'stalkml': {
+      const mlId = args[0], mlZone = args[1];
+      if (!mlId || !mlZone) {
+        await reply(`Gunakan: *${p}ml <roleId> <zoneId>*\nContoh: *${p}ml 774592797 12084*`);
+        return true;
+      }
+      if (!/^\d{3,20}$/.test(mlId) || !/^\d{3,10}$/.test(mlZone)) {
+        await reply(T('tools.err.format_salah'));
+        return true;
+      }
+      try {
+        await react(mess.reactLoading);
+        const axios = require('axios');
+        const { data } = await axios.get(`${process.env.BASE_API}api/stalk/ml`, {
+          params: { roleId: mlId, zoneId: mlZone },
+          headers: { 'X-API-Key': process.env.KEY_API }, timeout: 30000,
+        });
+        const d = data?.result;
+        const pr = d?.profile;
+        if (!pr) throw new Error(T('tools.err.user_tidak_ada'));
+        const st = d.stats || {};
+        const rank = pr.rank?.fullName || pr.rank?.name || '-';
+
+        let text = `🎮 *MOBILE LEGENDS — STALK*\n\n`;
+        text += `👤 Nama      : *${pr.name || '-'}*\n`;
+        text += `🆔 ID        : ${pr.roleId} (${pr.zoneId})\n`;
+        text += `⭐ Level     : ${pr.level || '-'}\n`;
+        text += `🏆 Rank      : ${rank} (${pr.rankPoints || 0} poin)\n`;
+        if (pr.highestRankPoints) text += `📈 Rank Tertinggi : ${pr.highestRankPoints} poin\n`;
+        if (Array.isArray(pr.location) && pr.location.length) {
+          text += `🌏 Lokasi    : ${pr.location.filter(Boolean).join(', ')}\n`;
+        }
+        if (st.totalMatches) {
+          text += `\n📊 *STATISTIK*\n`;
+          text += `⚔️ Total Match : ${Number(st.totalMatches).toLocaleString('id-ID')}\n`;
+          if (st.wins !== undefined) {
+            text += `✅ Menang     : ${Number(st.wins).toLocaleString('id-ID')} · `;
+            text += `❌ Kalah : ${Number(st.losses || 0).toLocaleString('id-ID')}\n`;
+          }
+          if (st.winRate !== undefined) text += `📉 Winrate    : ${st.winRate}%\n`;
+          if (st.mvp !== undefined) text += `🏅 MVP        : ${Number(st.mvp).toLocaleString('id-ID')}\n`;
+          const k = st.kills || {};
+          const pent = k.penta || 0, quad = k.quadra || 0, man = k.overFive || 0;
+          if (pent || quad || man) {
+            text += `🎯 Savage/Man : ${man} · Penta: ${pent} · Quadra: ${quad}\n`;
+          }
+          if (st.avg && st.avg.kda !== undefined) text += `⚡ Rata KDA   : ${st.avg.kda}\n`;
+        }
+        if (pr.heroCount) text += `\n🦸 Hero      : ${pr.heroCount} · Skin: ${pr.skinCount || 0}\n`;
+        if (pr.battleLikes) text += `👍 Likes     : ${Number(pr.battleLikes).toLocaleString('id-ID')}\n`;
+        if (pr.creditScore !== undefined) text += `💳 Credit    : ${pr.creditScore}\n`;
+        if (pr.lastLoginPht) text += `🕐 Terakhir login: ${pr.lastLoginPht}\n`;
+        text = text.trim();
+
+        // Gambar: pungut URL asli dari halaman tmpfiles, lalu kirim sebagai foto.
+        let media = null;
+        try {
+          if (d.poster) {
+            const h = await axios.get(d.poster, {
+              timeout: 20000, maxRedirects: 5, headers: { 'User-Agent': 'Mozilla/5.0' },
+            });
+            const m = String(h.data).match(/https:\/\/tmpfiles\.org\/dl\/[^"' <>]+\.(?:png|jpg|jpeg|webp)/i);
+            if (m) {
+              const img = await axios.get(m[0], {
+                responseType: 'arraybuffer', timeout: 25000, maxRedirects: 5,
+                headers: { 'User-Agent': 'Mozilla/5.0', Referer: d.poster },
+              });
+              const buf = Buffer.from(img.data || []);
+              if (buf.length > 1000) media = { buf, ct: img.headers['content-type'] || 'image/png' };
+            }
+          }
+        } catch { /* poster opsional — teks tetap dikirim */ }
+
+        if (media) {
+          const thumb = await genThumbnail(media.buf, media.ct);
+          await client.message.send(jid, {
+            type: 'image', media: media.buf, mimetype: media.ct, caption: text,
+            ...(thumb ? { jpegThumbnail: thumb } : {}),
+          });
+        } else {
+          await reply(text);
+        }
+        await react(mess.reactSuccess);
+      } catch (e) { await react(mess.reactError); await reply(`${mess.error}
+${rapikanError(e)}`); }
+      return true;
+    }
+
     // ── discord — Stalk Discord User ─────────────────────────────────────────
     case 'discord':
     case 'stalkdiscord': {

@@ -287,6 +287,8 @@ const DESKRIPSI = {
   "spotifydl": "Download lagu Spotify",
   "spotifylyrics": "Cari lirik lagu dari Spotify",
   "ssweb": "Screenshot website",
+  "ml": "Stalk akun Mobile Legends",
+  "stalkml": "Stalk akun Mobile Legends",
   "stalkgithub": "Stalk profil GitHub",
   "stalktiktok": "Stalk profil TikTok",
   "steam": "Info game di Steam",
