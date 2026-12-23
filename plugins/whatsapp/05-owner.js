@@ -23,6 +23,7 @@ const { markPendingSewa } = require('../../engine/pendingSewa');
 const { uploadInfo } = require('../../engine/api');
 const { genThumbnail } = require('../../engine/thumbnail');
 const { participantPhones, participantJids, isLid, lidToPn, lidToPnAsync, pnToLid, pnToLidAsync } = require('../../engine/jid');
+const { identitasDb } = require('../../engine/identitas');
 const { proto } = require('zapo-js');
 const { getRankByLevel } = require('./03-fun-rpg');
 const { ALL_COMMANDS, CATS, CAT_KEYS, catLabel } = require('./01-info');
@@ -221,7 +222,12 @@ function getWarn(botId, groupJid, memberJid) {
  */
 async function cariRpg(botId, client, jid) {
   const langsung = await db.rpg.find(botId, jid);
-  if (langsung) return langsung;
+  // Baris yang ketemu tapi BELUM TERDAFTAR jangan langsung dipakai: di grup
+  // ber-LID sering ada dua baris untuk orang yang sama — baris LID sampah
+  // (registered=0) dan baris nomor asli (registered=1). Mengembalikan yang
+  // sampah membuat perintah owner bilang "belum terdaftar" padahal membernya
+  // ada. Karena itu baris terdaftar diutamakan.
+  if (langsung && Number(langsung.registered) === 1) return langsung;
 
   const calon = new Set();
   const tambahCalon = (j) => { if (j && String(j) !== String(jid)) calon.add(String(j)); };
@@ -230,11 +236,28 @@ async function cariRpg(botId, client, jid) {
   try { tambahCalon(await lidToPnAsync(client, jid)); } catch { /* cukup cache */ }
   try { tambahCalon(await pnToLidAsync(client, jid)); } catch { /* cukup cache */ }
 
+  // Pemetaan LID<->nomor yang tersimpan di wa_identitas. Ini jalur paling andal
+  // saat WhatsApp mengirim tag sebagai LID (`@171189427265596`) sementara baris
+  // rpg_members disimpan dengan nomor telepon. Aceh/`ambilIdentitas` mencocokkan
+  // kolom jid MAUPUN lid sekaligus.
+  try {
+    const info = await identitasDb(botId, jid);
+    tambahCalon(info?.jid);
+    tambahCalon(info?.lid);
+    if (info?.jid && info.jid !== jid) {
+      // Kalau baris identitas menyimpan nomor, coba juga bentuk LID-nya.
+      tambahCalon(pnToLid(info.jid));
+    }
+  } catch { /* tabel identitas opsional */ }
+
+  let cadangan = langsung || null;
   for (const j of calon) {
     const row = await db.rpg.find(botId, j);
-    if (row) return row;
+    if (!row) continue;
+    if (Number(row.registered) === 1) return row;   // menang: baris terdaftar
+    cadangan = cadangan || row;
   }
-  return null;
+  return cadangan;
 }
 
 module.exports = async function ownerHandler(ctx) {
