@@ -6576,7 +6576,6 @@ ${rapikanError(e)}`); }
         text += `🆔 ID        : ${pr.roleId} (${pr.zoneId})\n`;
         text += `⭐ Level     : ${pr.level || '-'}\n`;
         text += `🏆 Rank      : ${rank} (${pr.rankPoints || 0} poin)\n`;
-        if (pr.highestRankPoints) text += `📈 Rank Tertinggi : ${pr.highestRankPoints} poin\n`;
         if (Array.isArray(pr.location) && pr.location.length) {
           text += `🌏 Lokasi    : ${pr.location.filter(Boolean).join(', ')}\n`;
         }
@@ -6589,16 +6588,20 @@ ${rapikanError(e)}`); }
           }
           if (st.winRate !== undefined) text += `📉 Winrate    : ${st.winRate}%\n`;
           if (st.mvp !== undefined) text += `🏅 MVP        : ${Number(st.mvp).toLocaleString('id-ID')}\n`;
+          // Pemetaan istilah MLBB: penta = Savage (5 kill tanpa mati),
+          // quadra = Maniac (4), triple = Triple Kill (3), double = Double Kill (2).
           const k = st.kills || {};
-          const pent = k.penta || 0, quad = k.quadra || 0, man = k.overFive || 0;
-          if (pent || quad || man) {
-            text += `🎯 Savage/Man : ${man} · Penta: ${pent} · Quadra: ${quad}\n`;
-          }
+          const baris = [];
+          if (k.penta)  baris.push(`Savage ${Number(k.penta).toLocaleString('id-ID')}`);
+          if (k.quadra) baris.push(`Maniac ${Number(k.quadra).toLocaleString('id-ID')}`);
+          if (k.triple) baris.push(`Triple ${Number(k.triple).toLocaleString('id-ID')}`);
+          if (k.double) baris.push(`Double ${Number(k.double).toLocaleString('id-ID')}`);
+          if (baris.length) text += `🎯 Kill beruntun : ${baris.join(' · ')}\n`;
           if (st.avg && st.avg.kda !== undefined) text += `⚡ Rata KDA   : ${st.avg.kda}\n`;
         }
         if (pr.heroCount) text += `\n🦸 Hero      : ${pr.heroCount} · Skin: ${pr.skinCount || 0}\n`;
         if (pr.battleLikes) text += `👍 Likes     : ${Number(pr.battleLikes).toLocaleString('id-ID')}\n`;
-        if (pr.creditScore !== undefined) text += `💳 Credit    : ${pr.creditScore}\n`;
+        if (pr.creditScore !== undefined) text += `💳 Skor kredit : ${pr.creditScore}/100 (penalti kalau sering AFK/leave)\n`;
         if (pr.lastLoginPht) text += `🕐 Terakhir login: ${pr.lastLoginPht}\n`;
         text = text.trim();
 
