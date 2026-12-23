@@ -71,9 +71,10 @@ async function jalankan(opsi = {}) {
         `Hari ini belum lengkap — tinggal kirim pesan sebelum tengah malam!\n\n` +
         `Yang belum aktif: ${belumTeks}`;
 
+      // zapo membaca `contextInfo.mentionedJids`, bukan `mentions` di level atas.
       await client.message.send(p.group_jid, {
         text: teks,
-        mentions: belum,
+        contextInfo: { mentionedJids: belum },
       });
 
       await tandaiIngat(p.id, tanggal);

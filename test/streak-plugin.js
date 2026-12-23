@@ -34,7 +34,10 @@ function ctx({ sender, args = [], mentioned = [], isCmd = true, pushName = 'Test
       client: {
         message: {
           send: async (_jid, isi) => {
-            balasan.push({ teks: isi.text || isi.extendedTextMessage?.text || '', mentions: isi.mentions || [] });
+            balasan.push({
+              teks: isi.text || isi.extendedTextMessage?.text || '',
+              mentions: isi.contextInfo?.mentionedJids || isi.mentions || [],
+            });
             return { id: 'x' };
           },
         },

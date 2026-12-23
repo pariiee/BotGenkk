@@ -40,13 +40,22 @@ function sebut(ctx, jid) {
   return '@' + digit(jid);
 }
 
-/** Kirim teks dengan mention yang benar-benar bisa diklik. */
+/**
+ * Kirim teks dengan mention yang benar-benar bisa diklik.
+ *
+ * zapo TIDAK membaca `mentions` di level atas — yang dibaca adalah
+ * `contextInfo.mentionedJids` (lihat message/context-info.js). Tanpa ini,
+ * "@628xxx" cuma tampil sebagai teks biasa dan tidak menandai siapa pun.
+ */
 async function balas(ctx, teks, mentions = []) {
-  const daftar = [...new Set(mentions.filter(Boolean))];
+  const daftar = [...new Set(mentions.filter(Boolean).map(String))];
   if (!daftar.length) return ctx.reply(teks);
   const full = `${teks}\n\n${ctx.botData?.footer_text || ''}`.trim();
   try {
-    return await ctx.client.message.send(ctx.jid, { text: full, mentions: daftar });
+    return await ctx.client.message.send(ctx.jid, {
+      text: full,
+      contextInfo: { mentionedJids: daftar },
+    });
   } catch {
     return ctx.reply(teks);
   }

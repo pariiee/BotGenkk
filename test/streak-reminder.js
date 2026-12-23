@@ -17,7 +17,7 @@ const terkirim = [];
 runtime.activeBots.set(BOT, {
   message: {
     send: async (jid, isi) => {
-      terkirim.push({ jid, teks: isi.text || '', mentions: isi.mentions || [] });
+      terkirim.push({ jid, teks: isi.text || '', mentions: isi.contextInfo?.mentionedJids || isi.mentions || [] });
       return { id: 'x' };
     },
   },
