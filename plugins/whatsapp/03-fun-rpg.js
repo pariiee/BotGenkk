@@ -1343,17 +1343,67 @@ module.exports = async function funRpgHandler(ctx) {
           `┃🕐 • Last Claim: ${fmtDate(m.last_claim)}\n` +
           `└──────────────`;
 
-        if (isSelf) {
-          await reply(txt);
-        } else {
-          // zapo TIDAK membaca argumen ketiga (`options`) sebagai isi pesan, dan
-          // `mentions` di objek pesan juga tidak dibaca. Yang dibaca adalah
-          // `contextInfo.mentionedJids` (message/context-info.js). Sebelumnya
-          // `.me @orang` tidak benar-benar menandai orangnya — cuma teks biasa.
-          await client.message.send(jid, {
-            text: txt,
-            contextInfo: { mentionedJids: [mentionJid] },
+        // Kirim sebagai GAMBAR kartu profil; caption tetap teks profil yang
+        // sama seperti sebelumnya. Kalau render gagal, jatuh kembali ke teks.
+        //
+        // Mention: zapo membaca `contextInfo.mentionedJids` (bukan `mentions`),
+        // dan teks harus memuat "@<nomor>" supaya tag biru tampil.
+        const contextInfo = isSelf ? undefined : { mentionedJids: [mentionJid] };
+        let terkirim = false;
+        try {
+          const { renderProfile } = await import('../../profileCard.mjs');
+
+          // Foto profil WA. Kualitas "image" dulu; kalau ditolak privasi,
+          // coba "preview" (lebih kecil) dan bentuk jid asli (LID).
+          let avatar;
+          for (const [id, tipe] of [[target, 'image'], [mentionJid, 'image'], [target, 'preview']]) {
+            try {
+              const pp = await client.profile.getProfilePicture(id, tipe);
+              if (!pp?.url) continue;
+              const r = await fetch(pp.url, { signal: AbortSignal.timeout(3000) });
+              if (r.ok) { avatar = Buffer.from(await r.arrayBuffer()); break; }
+            } catch { /* foto disembunyikan atau tidak ada */ }
+          }
+
+          const png = await renderProfile({
+            avatar,
+            name: String(m.name || (isSelf ? pushName : 'member') || 'member'),
+            number: numFmt,
+            username,
+            role: isSelf ? labelRole : undefined,   // role cuma untuk profil sendiri
+            level: m.level,
+            rank,
+            xp: Number(m.xp) || 0,
+            xpNeeded,
+            money: m.money,
+            bank: m.bank_money,
+            limit: m.lim,
+            health: Number(m.healt) || 0,
+            energy: Number(energiSekarang(m)) || 0,
+            weapon: statGear(m, 'weapon', T),
+            armor: statGear(m, 'armor', T),
+            job: m.job ? `${m.job} (${Number(m.jobexp) || 0}%)` : 'Pengangguran',
+            registered: !!m.registered,
+            premium: !!m.premium,
+            premiumExpired: fmtDate(m.premium_expired),
+            lastClaim: fmtDate(m.last_claim),
           });
+
+          await client.message.send(jid, {
+            type: 'image',
+            media: png,
+            mimetype: 'image/png',
+            caption: txt,          // caption tetap teks profil lama
+            ...(contextInfo ? { contextInfo } : {}),
+          });
+          terkirim = true;
+        } catch (e) {
+          console.warn('[me] render kartu gagal, kirim teks:', e.message);
+        }
+
+        if (!terkirim) {
+          if (isSelf) await reply(txt);
+          else await client.message.send(jid, { text: txt, contextInfo });
         }
       } catch (e) {
         await reply(T('rpg.gagal_load_profil', { v1: (rapikanError(e)) }));
