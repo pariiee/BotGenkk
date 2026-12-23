@@ -290,7 +290,7 @@ const DESKRIPSI = {
   "ml": "Stalk akun Mobile Legends",
   "stalkml": "Stalk akun Mobile Legends",
   "streak": "Streak harian berpasangan di grup",
-  "smeme": "Bikin stiker meme dari gambar",
+  "smeme": "Bikin stiker meme dari gambar atau stiker",
   "stalkgithub": "Stalk profil GitHub",
   "stalktiktok": "Stalk profil TikTok",
   "steam": "Info game di Steam",
