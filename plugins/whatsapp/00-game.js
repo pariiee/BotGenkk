@@ -32,6 +32,44 @@ const TIMEOUT_MORSE_MS = 90000; // 90 detik (morse)
 
 // Skor fisika per level
 const FISIKA_SCORE = { easy: 150, medium: 300, hard: 500 };
+
+// ─── Game tebakan berbasis API ───────────────────────────────────────────────
+// GET {BASE_API}api/game/<slug> (header X-API-Key)
+// Balasan: { success, result: { total, soal, jawaban } }
+// Satu entri = satu perintah (.tebak-tebakan, .tebakan-receh, ...).
+const GAME_API = {
+  'tebak-tebakan':       { slug: 'tebak-tebakan',       emoji: '🤣', judul: 'TEBAK-TEBAKAN' },
+  'tebak-abc5dasar':     { slug: 'tebak-abc5dasar',     emoji: '🔤', judul: 'TEBAK ABC 5 DASAR' },
+  'tebak-nama-hewan':    { slug: 'tebak-nama-hewan',    emoji: '🐾', judul: 'TEBAK NAMA HEWAN' },
+  'tebak-nama-buah':     { slug: 'tebak-nama-buah',     emoji: '🍎', judul: 'TEBAK NAMA BUAH' },
+  'tebak-profesi':       { slug: 'tebak-profesi',       emoji: '👷', judul: 'TEBAK PROFESI' },
+  'susun-kata-profesi':  { slug: 'susun-kata-profesi',  emoji: '🧩', judul: 'SUSUN KATA PROFESI' },
+  'tebak-lirik-lagu':    { slug: 'tebak-lirik-lagu',    emoji: '🎵', judul: 'TEBAK LIRIK LAGU' },
+  'tebakan-receh':       { slug: 'tebakan-receh',       emoji: '😆', judul: 'TEBAKAN RECEH' },
+};
+
+// Alias pendek → nama perintah utama (supaya `.tebakhewan` ikut jalan).
+const ALIAS_GAME_API = {
+  tebaktebakan:     'tebak-tebakan',
+  tebakabc5dasar:   'tebak-abc5dasar',
+  abc5dasar:        'tebak-abc5dasar',
+  tebakhewan:       'tebak-nama-hewan',
+  tebaknamahewan:   'tebak-nama-hewan',
+  tebakbuah:        'tebak-nama-buah',
+  tebaknamabuah:    'tebak-nama-buah',
+  tebakprofesi:     'tebak-profesi',
+  susunkataprofesi: 'susun-kata-profesi',
+  tebaklirik:       'tebak-lirik-lagu',
+  tebakliriklagu:   'tebak-lirik-lagu',
+  tebakreceh:       'tebakan-receh',
+};
+
+/** Nama perintah utama kalau `cmd` adalah game berbasis API; null kalau bukan. */
+function gameApiDari(cmd) {
+  const k = String(cmd || '').toLowerCase();
+  if (GAME_API[k]) return k;
+  return ALIAS_GAME_API[k] || null;
+}
 // ─── Bank lokal tebak artis (dipakai kalau API /api/game/tebakartis gagal) ───
 // Isi: nama artis/band, genre, asal, tahun debut/terbentuk, lagu populer.
 const BANK_ARTIS = [
@@ -1052,6 +1090,91 @@ module.exports = async function gameHandler(ctx) {
       await client.message.send(jid, { text: '🤏 Hampir! Hurufnya cuma beda sedikit, coba lagi.', quoted: msg });
     } else {
       await react('❌');
+    }
+    return true;
+  }
+
+  // ── GAME API: deteksi jawaban teks bebas ───────────────────────────────────
+  const apiGameAktif = gameApiDari(activeGame);
+  if (apiGameAktif && teksUser && !isCmd) {
+    const session = sharedStore.get(jid);
+    if (!session) return false;
+    const teksLower = teksUser.toLowerCase().replace(/\s+/g, ' ').trim();
+    const jawaban = String(session.jawaban || '').toLowerCase().trim();
+    const jawabanBersih = jawaban.replace(/\s*\(.*?\)\s*/g, '').trim();
+    const sim = Math.max(similarity(teksLower, jawaban), similarity(teksLower, jawabanBersih));
+    console.log(`[${apiGameAktif.toUpperCase()}] teks="${teksLower}" jawaban="${jawaban}" sim=${sim.toFixed(2)}`);
+    if (teksLower === jawaban || teksLower === jawabanBersih || sim >= 0.85) {
+      clearTimeout(session.timer);
+      sharedStore.delete(jid);
+      const r = await giveReward(botData.id, sender, 150, 350);
+      const nama = ctx.pushName || sender.split('@')[0];
+      await reply(
+        T('game.g18') +
+        `👤 ${nama}\n` +
+        `💬 Jawaban: *${session.jawaban}*\n` +
+        `${r.emoji} +${r.amount} ${r.label}`
+      );
+    } else if (sim >= 0.65) {
+      await client.message.send(jid, { text: T('game.g21'), quoted: msg });
+    } else {
+      await react('❌');
+    }
+    return true;
+  }
+
+  // ── GAME API: mulai game ───────────────────────────────────────────────────
+  const apiGame = gameApiDari(command);
+  if (apiGame) {
+    const cfg = GAME_API[apiGame];
+    if (activeGame === apiGame) {
+      const s = sharedStore.get(jid);
+      await reply(`❓ ${s.soal}\n\nKetik jawabanmu atau *${p}nyerah* untuk skip.`);
+      return true;
+    }
+    if (activeGame) {
+      await reply(
+        T('game.g46', { activeGame: activeGame }) +
+        (sharedStore.dbBacked(jid)
+          ? T('game.g47', { v: cmdBatal(activeGame) })
+          : T('game.g48', { p: p }))
+      );
+      return true;
+    }
+    try {
+      const axios = require('axios');
+      await react(cfg.emoji);
+      const { data } = await axios.get(`${process.env.BASE_API}api/game/${cfg.slug}`, {
+        headers: { 'X-API-Key': process.env.KEY_API },
+        timeout: 15000,
+      });
+      const soal = hasilApi(data).soal;
+      const jawaban = hasilApi(data).jawaban;
+      if (!soal || !jawaban) throw new Error(T('game.g49'));
+
+      const caption =
+        `🎮 *${cfg.judul}*\n\n` +
+        `❓ ${soal}\n\n` +
+        `┌─────────────────\n` +
+        T('game.g7', { v: TIMEOUT_MS / 1000 }) +
+        `│ 🏳️ Skip: ketik *${p}nyerah*\n` +
+        `└─────────────────`;
+
+      await reply(caption);
+
+      const timer = setTimeout(async () => {
+        if (sharedStore.has(jid) && sharedStore.get(jid).game === apiGame) {
+          sharedStore.delete(jid);
+          try {
+            await client.message.send(jid, `⏰ *Waktu habis!*\n\n💬 Jawaban: *${jawaban}*`);
+          } catch { /* non-critical */ }
+        }
+      }, TIMEOUT_MS);
+
+      sharedStore.set(jid, { game: apiGame, soal, jawaban, timer, starter: sender });
+    } catch (e) {
+      await react('❌');
+      await reply(T('game.g52', { v: rapikanError(e) }));
     }
     return true;
   }
@@ -2457,6 +2580,19 @@ module.exports = async function gameHandler(ctx) {
         return true;
       }
 
+      // Game tebakan berbasis API — tampilkan jawabannya.
+      const apiGameNyerah = gameApiDari(activeGame);
+      if (apiGameNyerah) {
+        const s = sharedStore.get(jid);
+        clearTimeout(s?.timer);
+        sharedStore.delete(jid);
+        await reply(
+          T('game.g140') +
+          T('game.g141', { v: s?.jawaban || '-' })
+        );
+        return true;
+      }
+
       if (activeGame === 'asahotak') {
         const s = asahotakStore.get(jid);
         clearTimeout(s.timer);
@@ -2740,4 +2876,6 @@ module.exports = async function gameHandler(ctx) {
 };
 
 // Command yang kena limit untuk user biasa
-module.exports.limitedCmds = new Set(['asahotak', 'clue', 'caklontong', 'family100', 'fisika', 'kuisislami', 'math', 'morse', 'tebakmorse', 'siapakahaku', 'singkatan', 'susunkata', 'tebakanime', 'tebakbendera', 'tebakchara', 'tebakgambar', 'nyerah']);
+module.exports.limitedCmds = new Set(['asahotak', 'clue', 'caklontong', 'family100', 'fisika', 'kuisislami', 'math', 'morse', 'tebakmorse', 'siapakahaku', 'singkatan', 'susunkata', 'tebakanime', 'tebakbendera', 'tebakchara', 'tebakgambar', 'nyerah',
+  'tebak-tebakan', 'tebak-abc5dasar', 'tebak-nama-hewan', 'tebak-nama-buah',
+  'tebak-profesi', 'susun-kata-profesi', 'tebak-lirik-lagu', 'tebakan-receh']);
