@@ -6864,6 +6864,129 @@ ${rapikanError(e)}`); }
       return true;
     }
 
+    // ── stalkig / igstalk — Stalk profil Instagram ─────────────────────────
+    case 'stalkig':
+    case 'igstalk': {
+      const usernameIg = String(args[0] || '').trim().replace(/^@/, '');
+      const mintaStoriesIg = args.slice(1).some((a) => ['story', 'stories', 'true'].includes(String(a).toLowerCase()));
+      if (!usernameIg) {
+        await reply(`Gunakan: *${p}stalkig username*\nContoh: *${p}stalkig cristiano*\nTambahkan *story* untuk mencoba mengambil story: *${p}stalkig cristiano story*`);
+        return true;
+      }
+      if (!/^[A-Za-z0-9._]{1,30}$/.test(usernameIg)) {
+        await reply('❌ Username Instagram tidak valid.');
+        return true;
+      }
+
+      try {
+        await react(mess.reactLoading);
+        const axios = require('axios');
+        const paramsIg = { username: usernameIg };
+        if (mintaStoriesIg) paramsIg.stories = 'true';
+        const { data } = await axios.get(`${process.env.BASE_API}api/stalker/instagram`, {
+          params: paramsIg,
+          headers: { 'X-API-Key': process.env.KEY_API },
+          timeout: mintaStoriesIg ? 60000 : 30000,
+          validateStatus: () => true,
+        });
+        const d = data?.result;
+        if (!data?.success || !d) {
+          throw new Error(data?.message || 'Profil Instagram tidak ditemukan atau akun private.');
+        }
+
+        const numIg = (v) => Number(v || 0).toLocaleString('id-ID');
+        const followersIg = d.followers_formatted || numIg(d.followers);
+        const followingIg = d.following_formatted || numIg(d.following);
+        const postsIg = d.posts_formatted || numIg(d.posts);
+
+        let textIg = `📸 *INSTAGRAM STALK*\n\n`;
+        textIg += `👤 Nama      : *${d.name || '-'}*\n`;
+        textIg += `🔗 Username  : @${d.username || usernameIg}\n`;
+        if (d.bio) textIg += `📝 Bio       : ${String(d.bio).slice(0, 300)}\n`;
+        textIg += `\n📊 *STATISTIK*\n`;
+        textIg += `👥 Followers : *${followersIg}*\n`;
+        textIg += `➡️ Following : *${followingIg}*\n`;
+        textIg += `🖼️ Posts     : *${postsIg}*\n`;
+        if (d.profile_url) textIg += `\n🔗 ${d.profile_url}`;
+
+        let avatarIg = null;
+        if (d.avatar) {
+          try {
+            // URL dari API mengandung entitasi HTML (&amp;); decode sebelum fetch.
+            const urlIg = String(d.avatar).replace(/&amp;/g, '&');
+            const resAvatarIg = await axios.get(urlIg, {
+              responseType: 'arraybuffer', timeout: 15000,
+              headers: { 'User-Agent': 'Mozilla/5.0' },
+            });
+            const buf = Buffer.from(resAvatarIg.data || []);
+            if (buf.length > 500) avatarIg = { buf, ct: resAvatarIg.headers['content-type'] || 'image/jpeg' };
+          } catch (eAvatarIg) {
+            console.warn('[stalkig] avatar dilewati:', eAvatarIg.message);
+          }
+        }
+
+        if (avatarIg) {
+          const { buf, ct } = avatarIg;
+          const { buf: mediaIg, ct: ctMediaIg } = await jpegkan(buf, ct);
+          const thumbIg = await genThumbnail(mediaIg, ctMediaIg);
+          await client.message.send(jid, {
+            type: 'image', media: mediaIg, mimetype: ctMediaIg, caption: textIg.trim(),
+            ...(thumbIg ? { jpegThumbnail: thumbIg } : {}),
+          });
+        } else {
+          await reply(textIg.trim());
+        }
+
+        // Story bersifat opsional dan dibatasi agar tidak membanjiri grup.
+        if (mintaStoriesIg) {
+          const storiesIg = Array.isArray(d.stories) ? d.stories : [];
+          if (!storiesIg.length) {
+            const statusIg = d.stories_status || 'unavailable';
+            const detailIg = d.stories_error ? ` _(${String(d.stories_error).slice(0, 100)})_` : '';
+            await reply(`ℹ️ Story @${d.username || usernameIg} tidak tersedia/status: *${statusIg}*.${detailIg}`);
+          } else {
+            await reply(`📖 Ditemukan *${storiesIg.length}* story @${d.username || usernameIg}. Mengirim maksimal 3 media.`);
+            let terkirimIg = 0;
+            for (const storyIg of storiesIg.slice(0, 3)) {
+              const urlStoryIg = storyIg?.url || storyIg?.image || storyIg?.video || storyIg?.media_url || storyIg?.download_url;
+              if (!urlStoryIg || typeof urlStoryIg !== 'string') continue;
+              const isVideoIg = storyIg?.type === 'video' || storyIg?.is_video || /\.mp4(\?|$)/i.test(urlStoryIg);
+              try {
+                const resStoryIg = await axios.get(String(urlStoryIg).replace(/&amp;/g, '&'), {
+                  responseType: 'arraybuffer', timeout: 20000,
+                  headers: { 'User-Agent': 'Mozilla/5.0' },
+                });
+                const bufStoryIg = Buffer.from(resStoryIg.data || []);
+                if (bufStoryIg.length < 500) continue;
+                const ctStoryIg = resStoryIg.headers['content-type'] || (isVideoIg ? 'video/mp4' : 'image/jpeg');
+                if (isVideoIg || /^video\//i.test(ctStoryIg)) {
+                  await client.message.send(jid, { type: 'video', media: bufStoryIg, mimetype: 'video/mp4', caption: `Story @${d.username || usernameIg}` });
+                } else {
+                  const { buf: mediaStoryIg, ct: ctMediaStoryIg } = await jpegkan(bufStoryIg, ctStoryIg);
+                  const thumbStoryIg = await genThumbnail(mediaStoryIg, ctMediaStoryIg);
+                  await client.message.send(jid, {
+                    type: 'image', media: mediaStoryIg, mimetype: ctMediaStoryIg,
+                    caption: `Story @${d.username || usernameIg}`,
+                    ...(thumbStoryIg ? { jpegThumbnail: thumbStoryIg } : {}),
+                  });
+                }
+                terkirimIg++;
+              } catch (eStoryIg) {
+                console.warn('[stalkig] story dilewati:', eStoryIg.message);
+              }
+            }
+            if (!terkirimIg) await reply('❌ Media story ditemukan, tetapi tidak bisa diunduh.');
+          }
+        }
+
+        await react(mess.reactSuccess);
+      } catch (e) {
+        await react(mess.reactError);
+        await reply(`${mess.error}\n${rapikanError(e)}`);
+      }
+      return true;
+    }
+
     // ── chess — Stalk Chess.com Profile ──────────────────────────────────────
     case 'chess':
     case 'stalkchess': {
