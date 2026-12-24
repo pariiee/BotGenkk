@@ -6870,7 +6870,7 @@ ${rapikanError(e)}`); }
       const usernameIg = String(args[0] || '').trim().replace(/^@/, '');
       const mintaStoriesIg = args.slice(1).some((a) => ['story', 'stories', 'true'].includes(String(a).toLowerCase()));
       if (!usernameIg) {
-        await reply(`Gunakan: *${p}stalkig username*\nContoh: *${p}stalkig cristiano*\nTambahkan *story* untuk mencoba mengambil story: *${p}stalkig cristiano story*`);
+        await reply(`Gunakan: *${p}stalkig username*\nContoh: *${p}stalkig cristiano*\nTambahkan *story* untuk memeriksa story: *${p}stalkig cristiano story*`);
         return true;
       }
       if (!/^[A-Za-z0-9._]{1,30}$/.test(usernameIg)) {
@@ -6881,8 +6881,7 @@ ${rapikanError(e)}`); }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
-        const paramsIg = { username: usernameIg };
-        if (mintaStoriesIg) paramsIg.stories = 'true';
+        const paramsIg = { username: usernameIg, stories: mintaStoriesIg ? 'true' : 'false' };
         const { data } = await axios.get(`${process.env.BASE_API}api/stalker/instagram`, {
           params: paramsIg,
           headers: { 'X-API-Key': process.env.KEY_API },
@@ -6899,135 +6898,77 @@ ${rapikanError(e)}`); }
         const followersIg = d.followers_formatted || metaIg.followers || numIg(d.followers);
         const followingIg = d.following_formatted || metaIg.following || numIg(d.following);
         const postsIg = d.posts_formatted || metaIg.posts || numIg(d.posts);
-        const bioIg = String(d.bio || '').replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+        const bioIg = String(d.bio || metaIg.description || '').replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
 
-        let textIg = `📸 *INSTAGRAM STALK*\n\n`;
-        textIg += `👤 *Nama*\n${d.name || '-'}\n\n`;
-        textIg += `🔗 *Username*\n@${d.username || usernameIg}\n\n`;
-        textIg += `📝 *Bio*\n${bioIg ? bioIg.slice(0, 500) : '_Tidak ada bio_'}\n\n`;
-        textIg += `┌─ *STATISTIK PROFIL* ─────────────
-`;
-        textIg += `│ 👥 Followers : *${followersIg}*\n`;
-        textIg += `│ ➡️ Following : *${followingIg}*\n`;
-        textIg += `│ 🖼️ Posts     : *${postsIg}*\n`;
-        textIg += `└──────────────────────────
-`;
-
-        // Angka mentah tetap ditampilkan supaya output tidak hanya berupa
-        // singkatan seperti 679.0M. Metadata dipakai bila tersedia.
-        textIg += `\n🔢 *ANGKA LENGKAP*\n`;
-        textIg += `• Followers: ${numIg(d.followers)}\n`;
-        textIg += `• Following: ${numIg(d.following)}\n`;
-        textIg += `• Posts: ${numIg(d.posts)}\n`;
-
-        const bedaMetaIg = [];
-        if (metaIg.followers && String(metaIg.followers) !== String(d.followers_formatted || '')) {
-          bedaMetaIg.push(`followers metadata: ${metaIg.followers}`);
-        }
-        if (metaIg.following && String(metaIg.following) !== String(d.following_formatted || '')) {
-          bedaMetaIg.push(`following metadata: ${metaIg.following}`);
-        }
-        if (metaIg.posts && String(metaIg.posts) !== String(d.posts_formatted || '')) {
-          bedaMetaIg.push(`posts metadata: ${metaIg.posts}`);
-        }
-        if (bedaMetaIg.length) textIg += `\nℹ️ _Data kedua dari metadata API: ${bedaMetaIg.join(' · ')}_`;
-
-        // Field metadata baru dari API: verifikasi, tab, dan deskripsi.
-        const infoMetaIg = [];
-        if (metaIg.is_verified !== undefined) infoMetaIg.push(`Terverifikasi: ${metaIg.is_verified ? 'Ya' : 'Tidak'}`);
-        if (metaIg.has_posts_tab !== undefined) infoMetaIg.push(`Tab posts: ${metaIg.has_posts_tab ? 'Ada' : 'Tidak ada'}`);
-        if (metaIg.has_stories_tab !== undefined) infoMetaIg.push(`Tab story: ${metaIg.has_stories_tab ? 'Ada' : 'Tidak ada'}`);
-        if (metaIg.no_new_stories !== undefined) infoMetaIg.push(`Story baru: ${metaIg.no_new_stories ? 'Tidak ada' : 'Ada'}`);
-        if (metaIg.description && !bioIg) textIg = textIg.replace('_Tidak ada bio_', String(metaIg.description).slice(0, 500));
-        if (infoMetaIg.length) textIg += `\n\n🛡️ *INFO AKUN*\n• ${infoMetaIg.join('\n• ')}`;
-        if (metaIg.viewer_profile_url && metaIg.viewer_profile_url !== d.profile_url) {
-          textIg += `\n🔗 Viewer: ${metaIg.viewer_profile_url}`;
-        }
-
-        // Post terbaru: API mengembalikan thumbnail, bukan file video aslinya.
+        // Caption tetap memuat data penting karena WhatsApp membatasi caption
+        // gambar. Poster memuat visual profil dan grid recent posts.
+        let captionIg = `📸 *${d.name || d.username || usernameIg}*\n`;
+        captionIg += `@${d.username || usernameIg}\n`;
+        if (bioIg) captionIg += `\n${bioIg.slice(0, 180)}${bioIg.length > 180 ? '…' : ''}\n`;
+        captionIg += `\n👥 ${followersIg} followers · ➡️ ${followingIg} following · 🖼️ ${postsIg} posts`;
+        captionIg += `\n🔢 ${numIg(d.followers)} / ${numIg(d.following)} / ${numIg(d.posts)}`;
+        if (metaIg.is_verified !== undefined) captionIg += `\n🛡️ Terverifikasi: ${metaIg.is_verified ? 'Ya' : 'Tidak'}`;
         const recentIg = Array.isArray(d.recent_posts) ? d.recent_posts : [];
         const jumlahRecentIg = Number(d.recent_posts_count) || recentIg.length;
-        if (recentIg.length || jumlahRecentIg) {
-          textIg += `\n\n🆕 *POST TERBARU* _(${jumlahRecentIg} ditemukan)_`;
-          recentIg.slice(0, 5).forEach((postIg, indexIg) => {
-            const jenisIg = postIg?.product_type || postIg?.type || 'post';
-            const captionIg = String(postIg?.caption || postIg?.accessibility_caption || '').replace(/\s+/g, ' ').trim();
-            textIg += `\n\n*${indexIg + 1}. ${jenisIg}*`;
-            if (captionIg) textIg += `\n_${captionIg.slice(0, 220)}${captionIg.length > 220 ? '…' : ''}_`;
-            if (postIg?.url) textIg += `\n🔗 ${postIg.url}`;
-          });
+        if (jumlahRecentIg) captionIg += `\n🆕 ${jumlahRecentIg} post terbaru ada di poster`;
+        if (d.profile_url) captionIg += `\n🔗 ${d.profile_url}`;
+
+        let posterIg = null;
+        try {
+          const { renderIg } = await import('../../igPoster.mjs');
+          posterIg = await renderIg(d);
+        } catch (ePosterIg) {
+          console.warn('[stalkig] poster gagal, pakai avatar/caption:', ePosterIg.message);
         }
 
-        if (d.profile_url) textIg += `\n\n🔗 *Profil*\n${d.profile_url}`;
-        textIg += `\n\n📡 *Story*\n`;
-        if (mintaStoriesIg) {
-          textIg += `Diminta: ya · Jumlah: ${Number(d.story_count) || (Array.isArray(d.stories) ? d.stories.length : 0)} · Status: ${d.stories_status || 'tidak diketahui'}`;
-        } else {
-          textIg += `_Tidak diminta. Tambahkan *story* di akhir perintah untuk memeriksa._`;
-        }
-
-        let avatarIg = null;
-        if (d.avatar) {
-          try {
-            // URL dari API mengandung entitasi HTML (&amp;); decode sebelum fetch.
-            const urlIg = String(d.avatar).replace(/&amp;/g, '&');
-            const resAvatarIg = await axios.get(urlIg, {
-              responseType: 'arraybuffer', timeout: 15000,
-              headers: { 'User-Agent': 'Mozilla/5.0' },
-            });
-            const buf = Buffer.from(resAvatarIg.data || []);
-            if (buf.length > 500) avatarIg = { buf, ct: resAvatarIg.headers['content-type'] || 'image/jpeg' };
-          } catch (eAvatarIg) {
-            console.warn('[stalkig] avatar dilewati:', eAvatarIg.message);
-          }
-        }
-
-        if (avatarIg) {
-          const { buf, ct } = avatarIg;
-          const { buf: mediaIg, ct: ctMediaIg } = await jpegkan(buf, ct);
-          const thumbIg = await genThumbnail(mediaIg, ctMediaIg);
+        if (posterIg) {
+          const thumbPosterIg = await genThumbnail(posterIg, 'image/png', 96);
           await client.message.send(jid, {
-            type: 'image', media: mediaIg, mimetype: ctMediaIg, caption: textIg.trim(),
-            ...(thumbIg ? { jpegThumbnail: thumbIg } : {}),
+            type: 'image', media: posterIg, mimetype: 'image/png', caption: captionIg,
+            ...(thumbPosterIg ? { jpegThumbnail: thumbPosterIg } : {}),
           });
         } else {
-          await reply(textIg.trim());
-        }
-
-        // Thumbnail post terbaru (maks 3). API hanya memberi thumbnail,
-        // bukan file video reel aslinya, jadi semua dikirim sebagai gambar.
-        const recentMediaIg = (Array.isArray(d.recent_posts) ? d.recent_posts : [])
-          .filter((postIg) => typeof postIg?.thumbnail === 'string' && postIg.thumbnail)
-          .slice(0, 3);
-        if (recentMediaIg.length) {
-          await reply(`🖼️ Mengirim thumbnail *${recentMediaIg.length}* post terbaru @${d.username || usernameIg}.`);
-          let terkirimPostIg = 0;
-          for (const [indexIg, postIg] of recentMediaIg.entries()) {
+          // Cadangan bila canvas/gambar bermasalah: avatar bila ada, otherwise teks.
+          let avatarIg = null;
+          if (d.avatar || metaIg.avatar) {
             try {
-              const resPostIg = await axios.get(String(postIg.thumbnail).replace(/&amp;/g, '&'), {
-                responseType: 'arraybuffer', timeout: 20000,
+              const urlIg = String(d.avatar || metaIg.avatar).replace(/&amp;/g, '&');
+              const resAvatarIg = await axios.get(urlIg, {
+                responseType: 'arraybuffer', timeout: 15000,
                 headers: { 'User-Agent': 'Mozilla/5.0' },
               });
-              const bufPostIg = Buffer.from(resPostIg.data || []);
-              if (bufPostIg.length < 500) continue;
-              const ctPostIg = resPostIg.headers['content-type'] || 'image/jpeg';
-              const { buf: mediaPostIg, ct: ctMediaPostIg } = await jpegkan(bufPostIg, ctPostIg);
-              const thumbPostIg = await genThumbnail(mediaPostIg, ctMediaPostIg);
-              const captionPostIg = String(postIg.caption || '').replace(/\s+/g, ' ').trim().slice(0, 180);
-              await client.message.send(jid, {
-                type: 'image', media: mediaPostIg, mimetype: ctMediaPostIg,
-                caption: `Post ${indexIg + 1} @${d.username || usernameIg}${captionPostIg ? `\n_${captionPostIg}_` : ''}\n${postIg.url || ''}`,
-                ...(thumbPostIg ? { jpegThumbnail: thumbPostIg } : {}),
-              });
-              terkirimPostIg++;
-            } catch (ePostIg) {
-              console.warn('[stalkig] thumbnail post dilewati:', ePostIg.message);
-            }
+              const buf = Buffer.from(resAvatarIg.data || []);
+              if (buf.length > 500) avatarIg = { buf, ct: resAvatarIg.headers['content-type'] || 'image/jpeg' };
+            } catch { /* fallback teks */ }
           }
-          if (!terkirimPostIg) await reply('❌ Thumbnail post ditemukan, tetapi tidak bisa diunduh.');
+          if (avatarIg) {
+            const { buf, ct } = avatarIg;
+            const { buf: mediaIg, ct: ctMediaIg } = await jpegkan(buf, ct);
+            const thumbIg = await genThumbnail(mediaIg, ctMediaIg);
+            await client.message.send(jid, {
+              type: 'image', media: mediaIg, mimetype: ctMediaIg, caption: captionIg,
+              ...(thumbIg ? { jpegThumbnail: thumbIg } : {}),
+            });
+          } else {
+            await reply(captionIg);
+          }
         }
 
-        // Story bersifat opsional dan dibatasi agar tidak membanjiri grup.
+        // Tautan setiap recent post tetap dikirim sebagai teks agar tidak hilang
+        // ketika poster digunakan. Maksimal 5 sesuai data API.
+        if (recentIg.length) {
+          let daftarPostIg = `🆕 *${jumlahRecentIg} POST TERBARU @${d.username || usernameIg}*`;
+          recentIg.slice(0, 5).forEach((postIg, indexIg) => {
+            const jenisIg = postIg?.product_type || postIg?.type || 'post';
+            const captionPostIg = String(postIg?.caption || '').replace(/\s+/g, ' ').trim();
+            daftarPostIg += `\n\n*${indexIg + 1}. ${jenisIg}*`;
+            if (captionPostIg) daftarPostIg += `\n_${captionPostIg.slice(0, 160)}${captionPostIg.length > 160 ? '…' : ''}_`;
+            if (postIg?.url) daftarPostIg += `\n🔗 ${postIg.url}`;
+          });
+          await reply(daftarPostIg);
+        }
+
+        // Story opsional, maksimal 3 media.
         if (mintaStoriesIg) {
           const storiesIg = Array.isArray(d.stories) ? d.stories : [];
           if (!storiesIg.length) {
