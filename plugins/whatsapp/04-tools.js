@@ -2158,6 +2158,71 @@ ${rapikanError(e)}`);
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
+
+        // Media opsional: gambar/stiker dari pesan langsung atau yang dibalas.
+        // thumb=URL eksplisit tetap menang. Kalau tidak ada URL, media diunggah
+        // dulu karena endpoint iqc-status menerima thumbnail sebagai URL.
+        if (!paramsIqcsw.thumb) {
+          const rawMediaIqcsw = msg.message || {};
+          const tipeLangsungIqcsw = Object.keys(rawMediaIqcsw)[0] || '';
+          const ctxMediaIqcsw = rawMediaIqcsw?.extendedTextMessage?.contextInfo
+            || rawMediaIqcsw?.imageMessage?.contextInfo
+            || rawMediaIqcsw?.stickerMessage?.contextInfo
+            || null;
+          const quotedMediaIqcsw = ctxMediaIqcsw?.quotedMessage;
+          const tipeQuotedIqcsw = quotedMediaIqcsw ? Object.keys(quotedMediaIqcsw)[0] : null;
+          const tipeMediaIqcsw = ['imageMessage', 'stickerMessage'].includes(tipeLangsungIqcsw)
+            ? tipeLangsungIqcsw
+            : (['imageMessage', 'stickerMessage'].includes(tipeQuotedIqcsw) ? tipeQuotedIqcsw : null);
+          const isiMediaIqcsw = tipeMediaIqcsw === tipeLangsungIqcsw
+            ? rawMediaIqcsw[tipeMediaIqcsw]
+            : quotedMediaIqcsw?.[tipeMediaIqcsw];
+
+          if (tipeMediaIqcsw && isiMediaIqcsw) {
+            try {
+              const fixedMediaIqcsw = Object.assign({}, isiMediaIqcsw);
+              for (const f of ['mediaKey', 'fileSha256', 'fileEncSha256']) {
+                if (typeof fixedMediaIqcsw[f] === 'string') {
+                  fixedMediaIqcsw[f] = Buffer.from(fixedMediaIqcsw[f], 'base64');
+                }
+              }
+              let mediaIqcsw = Buffer.from(
+                await client.message.downloadBytes({ [tipeMediaIqcsw]: fixedMediaIqcsw })
+              );
+
+              // Stiker (terutama animasi) diubah ke PNG statis supaya URL thumb
+              // dapat dirender oleh API. Gambar biasa tetap dikirim apa adanya.
+              let namaMediaIqcsw = 'iqcsw.jpg';
+              let ctMediaIqcsw = 'image/jpeg';
+              if (tipeMediaIqcsw === 'stickerMessage') {
+                mediaIqcsw = await sharp(mediaIqcsw, { animated: false, page: 0 })
+                  .flatten({ background: '#FFFFFF' })
+                  .png()
+                  .toBuffer();
+                namaMediaIqcsw = 'iqcsw.png';
+                ctMediaIqcsw = 'image/png';
+              }
+
+              const FormData = require('form-data');
+              const formMediaIqcsw = new FormData();
+              formMediaIqcsw.append('file', mediaIqcsw, {
+                filename: namaMediaIqcsw,
+                contentType: ctMediaIqcsw,
+              });
+              const uploadIqcsw = await axios.post(`${process.env.BASE_API}api/upload/uguu`, formMediaIqcsw, {
+                headers: { ...formMediaIqcsw.getHeaders(), 'X-API-Key': process.env.KEY_API },
+                timeout: 30000,
+              });
+              const hasilUploadIqcsw = uploadIqcsw.data?.result || {};
+              paramsIqcsw.thumb = hasilUploadIqcsw.direct_url || hasilUploadIqcsw.file_url || null;
+              if (!paramsIqcsw.thumb) console.warn('[iqcsw] upload media tidak memberi URL');
+            } catch (eMediaIqcsw) {
+              // Media opsional: kegagalan unduh/upload tidak boleh menggagalkan status teks.
+              console.warn('[iqcsw] media dilewati:', eMediaIqcsw?.response?.status || eMediaIqcsw.message);
+            }
+          }
+        }
+
         const resIqcsw = await axios.get(`${process.env.BASE_API}api/maker/iqc-status`, {
           params: paramsIqcsw,
           headers: { 'X-API-Key': process.env.KEY_API },
