@@ -1538,49 +1538,76 @@ module.exports = async function funRpgHandler(ctx) {
         const item = STORE_ITEMS.find(i => i.id === id);
         if (!item) { await reply(T('rpg.item_nomor_tidak_ada', { v1: (args[0] || '-'), v2: (p) })); return true; }
 
-        const member = await getOrCreateMember(botData.id, sender, pushName);
-        if ((Number(member.money) || 0) < item.price) {
-          await reply(T('rpg.money_tidak_cukup_nharga', { v1: (formatNum(item.price)), v2: (formatNum(member.money || 0)) }));
+        // Format baru: .beli <id> [jumlah]. Tanpa jumlah tetap beli 1.
+        // Batas 99 supaya salah ketik tidak menghabiskan seluruh saldo.
+        const jumlah = args[1] === undefined ? 1 : Number(args[1]);
+        if (!Number.isInteger(jumlah) || jumlah < 1 || jumlah > 99) {
+          await reply(`Jumlah harus angka bulat 1–99. Contoh: *${p}beli ${item.id} 10*`);
           return true;
         }
 
-        const data = bacaJson(member);
-        const inv  = bacaItem(member);
-        inv[String(item.id)] = (Number(inv[String(item.id)]) || 0) + 1;
+        const totalHarga = item.price * jumlah;
+        const botId = Number(botData.id);
 
-        const fields = { money: (Number(member.money) || 0) - item.price };
-        let info = '';
+        // Cek saldo + potong uang + tulis inventory dalam SATU transaksi.
+        // Kalau dua pesan .beli datang bersamaan, kunci member mencegah
+        // pembelian dobel melebihi saldo.
+        const hasil = await db.rpg.transaksi(botId, sender, 'money, hewan_json', async (kini, tx) => {
+          if (!kini) return { gagal: 'member' };
+          const moneyAwal = Number(kini.money) || 0;
+          if (moneyAwal < totalHarga) return { gagal: 'saldo', moneyAwal };
 
-        // Gear: langsung dipakai kalau lebih bagus ATAU gear lama udah rusak.
-        // gear lama tetap dihitung walau dur 0 — kalau nggak, beli
-        // Lv.1 pas rusak bikin "turun pangkat" dari Lv.3.
-        if (item.type === 'weapon' || item.type === 'armor') {
-          const slot   = item.type;
-          const lvLama = gearLevel(member, slot);
-          const rusak  = lvLama >= 1 && !gearAktif(member, slot);
-          const sama   = item.lv === lvLama && (gearItem(member, slot) || {}).id !== item.id;
-          if (item.lv > lvLama || rusak || sama) {
-            pasangGear(data, slot, item.lv, DUR_MAKS, item.id);
-            info = `\n\n${emojiItem(item)} *${item.name} langsung dipakai* (Lv.${item.lv}, dur ${DUR_MAKS}%).`;
-          } else {
-            info = T('rpg.disimpan_di_inventory_gear', { v1: (item.lv), v2: (lvLama) });
+          const data = bacaJson(kini);
+          const inv  = bacaItem(kini);
+          const kunci = String(item.id);
+          inv[kunci] = (Number(inv[kunci]) || 0) + jumlah;
+
+          let info = '';
+          // Gear: satu pasang dipakai; sisanya tetap masuk inventory.
+          // Aturan lama dipertahankan: pasang kalau lebih bagus/rusak/sama lv beda id.
+          if (item.type === 'weapon' || item.type === 'armor') {
+            const slot   = item.type;
+            const lvLama = gearLevel(kini, slot);
+            const rusak  = lvLama >= 1 && !gearAktif(kini, slot);
+            const sama   = item.lv === lvLama && (gearItem(kini, slot) || {}).id !== item.id;
+            if (item.lv > lvLama || rusak || sama) {
+              pasangGear(data, slot, item.lv, DUR_MAKS, item.id);
+              info = `\n\n${emojiItem(item)} *${item.name} langsung dipakai* (Lv.${item.lv}, dur ${DUR_MAKS}%). Sisa ${jumlah - 1} di inventory.`;
+            } else {
+              info = T('rpg.disimpan_di_inventory_gear', { v1: item.lv, v2: lvLama });
+            }
+          } else if (item.type === 'potion') {
+            info = T('rpg.pakai_dengan_pakai', { v1: p, v2: item.id });
+          } else if (item.type === 'drink') {
+            info = T('rpg.minum_dengan_pakai', { v1: p, v2: item.id });
           }
-        } else if (item.type === 'potion') {
-          info = T('rpg.pakai_dengan_pakai', { v1: (p), v2: (item.id) });
-        } else if (item.type === 'drink') {
-          info = T('rpg.minum_dengan_pakai', { v1: (p), v2: (item.id) });
+
+          data[KEY_ITEM] = inv;
+          const moneyAkhir = moneyAwal - totalHarga;
+          await tx.set({ money: moneyAkhir, hewan_json: JSON.stringify(data) });
+          return { moneyAwal, moneyAkhir, jumlahItem: Number(inv[kunci]) || 0, info };
+        });
+
+        const info = hasil?.ok ? hasil.hasil : null;
+        if (!info || info.gagal) {
+          if (info?.gagal === 'saldo') {
+            await reply(T('rpg.money_tidak_cukup_nharga', {
+              v1: formatNum(totalHarga), v2: formatNum(info.moneyAwal || 0),
+            }));
+          } else {
+            await reply(T('rpg.gagal_beli', { v1: 'member tidak ditemukan' }));
+          }
+          return true;
         }
 
-        data[KEY_ITEM] = inv;
-        fields.hewan_json = JSON.stringify(data);
-        await updateMember(botData.id, sender, fields);
-
         await reply(
-          T('rpg.dibeli', { v1: (item.name) }) +
-          `💸 Bayar : *${formatNum(item.price)}* 🪙\n` +
-          `💰 Money : *${formatNum(fields.money)}*` + info
+          `${T('rpg.dibeli', { v1: item.name })}${jumlah > 1 ? ` *x${jumlah}*` : ''}\n` +
+          `💸 Bayar : *${formatNum(totalHarga)}* 🪙` +
+          `${jumlah > 1 ? ` _(${formatNum(item.price)} × ${jumlah})_` : ''}\n` +
+          `💰 Money : *${formatNum(info.moneyAkhir)}*` +
+          `${jumlah > 1 ? `\n🎒 Total item: *${info.jumlahItem}*` : ''}` + info.info
         );
-      } catch (e) { await reply(T('rpg.gagal_beli', { v1: (rapikanError(e)) })); }
+      } catch (e) { await reply(T('rpg.gagal_beli', { v1: rapikanError(e) })); }
       return true;
     }
 
