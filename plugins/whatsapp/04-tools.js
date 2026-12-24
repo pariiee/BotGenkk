@@ -2195,6 +2195,7 @@ ${rapikanError(e)}`);
               let namaMediaIqcsw = 'iqcsw.jpg';
               let ctMediaIqcsw = 'image/jpeg';
               if (tipeMediaIqcsw === 'stickerMessage') {
+                const sharp = require('sharp');
                 mediaIqcsw = await sharp(mediaIqcsw, { animated: false, page: 0 })
                   .flatten({ background: '#FFFFFF' })
                   .png()
