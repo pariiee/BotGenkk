@@ -11,6 +11,7 @@ import { createCanvas, loadImage, GlobalFonts } from '@napi-rs/canvas';
  */
 
 const require = createRequire(import.meta.url);
+const { teksApi } = require('./engine/htmlText.js');
 for (const [weight, name] of [[500, 'M'], [800, 'B']]) {
   try {
     GlobalFonts.registerFromPath(require.resolve(`@fontsource/manrope/files/manrope-latin-${weight}-normal.woff2`), name);
@@ -20,7 +21,7 @@ for (const [weight, name] of [[500, 'M'], [800, 'B']]) {
 const FB = '"Noto Color Emoji", "Noto Sans CJK SC", "Noto Sans", "DejaVu Sans", sans-serif';
 const W = 1080;
 const H = 1500;
-const bersih = (v) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
+const bersih = (v) => teksApi(String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' '));
 
 const ambil = async (url) => {
   if (!url || typeof url !== 'string' || !/^https?:\/\//i.test(url.replace(/&amp;/g, '&'))) return null;
@@ -127,7 +128,7 @@ export async function renderIg(d = {}) {
   }
   text(`@${bersih(d.username || 'instagram')}`, 540, 478, 30, { color: '#77707F', align: 'center', max: 900 });
   if (d.bio || d.metadata?.description) {
-    text(bersih(d.bio || d.metadata.description).replace(/\s+/g, ' '), 540, 524, 26, { align: 'center', max: 900 });
+    text(bersih(d.bio || d.metadata?.description).replace(/\s+/g, ' '), 540, 524, 26, { align: 'center', max: 900 });
   }
 
   const stats = [

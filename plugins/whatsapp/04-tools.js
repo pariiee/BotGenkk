@@ -6893,17 +6893,20 @@ ${rapikanError(e)}`); }
           throw new Error(data?.message || 'Profil Instagram tidak ditemukan atau akun private.');
         }
 
+        const { teksApi } = require('../../engine/htmlText');
         const numIg = (v) => Number(v || 0).toLocaleString('id-ID');
         const metaIg = d.metadata && typeof d.metadata === 'object' ? d.metadata : {};
         const followersIg = d.followers_formatted || metaIg.followers || numIg(d.followers);
         const followingIg = d.following_formatted || metaIg.following || numIg(d.following);
         const postsIg = d.posts_formatted || metaIg.posts || numIg(d.posts);
-        const bioIg = String(d.bio || metaIg.description || '').replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+        const namaIg = teksApi(d.name || d.username || usernameIg);
+        const usernameTampilIg = teksApi(d.username || usernameIg);
+        const bioIg = teksApi(d.bio || metaIg.description || '');
 
         // Caption tetap memuat data penting karena WhatsApp membatasi caption
         // gambar. Poster memuat visual profil dan grid recent posts.
-        let captionIg = `📸 *${d.name || d.username || usernameIg}*\n`;
-        captionIg += `@${d.username || usernameIg}\n`;
+        let captionIg = `📸 *${namaIg}*\n`;
+        captionIg += `@${usernameTampilIg}\n`;
         if (bioIg) captionIg += `\n${bioIg.slice(0, 180)}${bioIg.length > 180 ? '…' : ''}\n`;
         captionIg += `\n👥 ${followersIg} followers · ➡️ ${followingIg} following · 🖼️ ${postsIg} posts`;
         captionIg += `\n🔢 ${numIg(d.followers)} / ${numIg(d.following)} / ${numIg(d.posts)}`;
@@ -6954,13 +6957,42 @@ ${rapikanError(e)}`); }
           }
         }
 
+        // Detail teks tetap dikirim sebagai pendamping poster: WhatsApp membatasi
+        // caption gambar, sedangkan angka lengkap/metadata/story perlu tetap terbaca.
+        let detailIg = `📋 *DETAIL PROFIL*\n\n`;
+        detailIg += `👤 *Nama*\n${namaIg}\n\n`;
+        detailIg += `🔗 *Username*\n@${usernameTampilIg}\n\n`;
+        detailIg += `📝 *Bio*\n${bioIg || '_Tidak ada bio_'}\n\n`;
+        detailIg += `┌─ *STATISTIK PROFIL* ─────────────\n`;
+        detailIg += `│ 👥 Followers : *${followersIg}*\n`;
+        detailIg += `│ ➡️ Following : *${followingIg}*\n`;
+        detailIg += `│ 🖼️ Posts     : *${postsIg}*\n`;
+        detailIg += `└──────────────────────────\n\n`;
+        detailIg += `🔢 *ANGKA LENGKAP*\n`;
+        detailIg += `• Followers: ${numIg(d.followers)}\n`;
+        detailIg += `• Following: ${numIg(d.following)}\n`;
+        detailIg += `• Posts: ${numIg(d.posts)}\n`;
+        if (metaIg.is_verified !== undefined) detailIg += `\n🛡️ *INFO AKUN*\n• Terverifikasi: ${metaIg.is_verified ? 'Ya' : 'Tidak'}\n`;
+        if (metaIg.has_posts_tab !== undefined) detailIg += `• Tab posts: ${metaIg.has_posts_tab ? 'Ada' : 'Tidak ada'}\n`;
+        if (metaIg.has_stories_tab !== undefined) detailIg += `• Tab story: ${metaIg.has_stories_tab ? 'Ada' : 'Tidak ada'}\n`;
+        if (metaIg.no_new_stories !== undefined) detailIg += `• Story baru: ${metaIg.no_new_stories ? 'Tidak ada' : 'Ada'}\n`;
+        if (metaIg.viewer_profile_url) detailIg += `🔗 Viewer: ${metaIg.viewer_profile_url}\n`;
+        if (d.profile_url) detailIg += `\n🔗 *Profil*\n${d.profile_url}\n`;
+        detailIg += `\n📡 *Story*\n`;
+        if (mintaStoriesIg) {
+          detailIg += `Diminta: ya · Jumlah: ${Number(d.story_count) || (Array.isArray(d.stories) ? d.stories.length : 0)} · Status: ${d.stories_status || 'tidak diketahui'}`;
+        } else {
+          detailIg += `_Tidak diminta. Tambahkan *story* di akhir perintah untuk memeriksa._`;
+        }
+        await reply(detailIg);
+
         // Tautan setiap recent post tetap dikirim sebagai teks agar tidak hilang
         // ketika poster digunakan. Maksimal 5 sesuai data API.
         if (recentIg.length) {
-          let daftarPostIg = `🆕 *${jumlahRecentIg} POST TERBARU @${d.username || usernameIg}*`;
+          let daftarPostIg = `🆕 *${jumlahRecentIg} POST TERBARU @${usernameTampilIg}*`;
           recentIg.slice(0, 5).forEach((postIg, indexIg) => {
             const jenisIg = postIg?.product_type || postIg?.type || 'post';
-            const captionPostIg = String(postIg?.caption || '').replace(/\s+/g, ' ').trim();
+            const captionPostIg = teksApi(postIg?.caption || '');
             daftarPostIg += `\n\n*${indexIg + 1}. ${jenisIg}*`;
             if (captionPostIg) daftarPostIg += `\n_${captionPostIg.slice(0, 160)}${captionPostIg.length > 160 ? '…' : ''}_`;
             if (postIg?.url) daftarPostIg += `\n🔗 ${postIg.url}`;
@@ -6974,9 +7006,9 @@ ${rapikanError(e)}`); }
           if (!storiesIg.length) {
             const statusIg = d.stories_status || 'unavailable';
             const detailIg = d.stories_error ? ` _(${String(d.stories_error).slice(0, 100)})_` : '';
-            await reply(`ℹ️ Story @${d.username || usernameIg} tidak tersedia/status: *${statusIg}*.${detailIg}`);
+            await reply(`ℹ️ Story @${usernameTampilIg} tidak tersedia/status: *${statusIg}*.${detailIg}`);
           } else {
-            await reply(`📖 Ditemukan *${storiesIg.length}* story @${d.username || usernameIg}. Mengirim maksimal 3 media.`);
+            await reply(`📖 Ditemukan *${storiesIg.length}* story @${usernameTampilIg}. Mengirim maksimal 3 media.`);
             let terkirimIg = 0;
             for (const storyIg of storiesIg.slice(0, 3)) {
               const urlStoryIg = storyIg?.url || storyIg?.image || storyIg?.video || storyIg?.media_url || storyIg?.download_url;
@@ -6991,13 +7023,13 @@ ${rapikanError(e)}`); }
                 if (bufStoryIg.length < 500) continue;
                 const ctStoryIg = resStoryIg.headers['content-type'] || (isVideoIg ? 'video/mp4' : 'image/jpeg');
                 if (isVideoIg || /^video\//i.test(ctStoryIg)) {
-                  await client.message.send(jid, { type: 'video', media: bufStoryIg, mimetype: 'video/mp4', caption: `Story @${d.username || usernameIg}` });
+                  await client.message.send(jid, { type: 'video', media: bufStoryIg, mimetype: 'video/mp4', caption: `Story @${usernameTampilIg}` });
                 } else {
                   const { buf: mediaStoryIg, ct: ctMediaStoryIg } = await jpegkan(bufStoryIg, ctStoryIg);
                   const thumbStoryIg = await genThumbnail(mediaStoryIg, ctMediaStoryIg);
                   await client.message.send(jid, {
                     type: 'image', media: mediaStoryIg, mimetype: ctMediaStoryIg,
-                    caption: `Story @${d.username || usernameIg}`,
+                    caption: `Story @${usernameTampilIg}`,
                     ...(thumbStoryIg ? { jpegThumbnail: thumbStoryIg } : {}),
                   });
                 }
