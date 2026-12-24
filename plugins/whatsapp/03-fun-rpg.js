@@ -1304,11 +1304,11 @@ module.exports = async function funRpgHandler(ctx) {
           return `${dt.getDate().toString().padStart(2,'0')}/${(dt.getMonth()+1).toString().padStart(2,'0')}/${dt.getFullYear()}`;
         };
 
-        // Role pengguna (dev/owner/premium/user) diambil dari ctx.role yang
-        // sudah dihitung engine. Hanya ditampilkan untuk profil sendiri:
-        // menampilkan role orang lain tidak perlu.
-        const LABEL_ROLE = { dev: 'Developer', owner: 'Owner', premium: 'Premium', user: 'Free' };
-        const labelRole = LABEL_ROLE[ctx.role] || 'Free';
+        // Label role diambil dari SATU sumber yang sama dengan `.limit` dan
+        // `.menu` (config/mess.js roleLabel: Developer/Owner/Unreal/Basic).
+        // Dulu `.me` punya peta sendiri (Premium/Free) sehingga tampil beda
+        // dengan `.limit` untuk user yang sama.
+        const labelRole = mess.roleLabel[ctx.role] || mess.roleLabel.user;
 
         const txt =
           `┌─⊷ PROFILE${isSelf ? '' : ` — @${resolveMentionNum(mentionJid)}`}\n` +
