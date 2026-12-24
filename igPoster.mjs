@@ -39,10 +39,13 @@ const ambil = async (url) => {
 };
 
 export async function renderIg(d = {}) {
-  const posts = (Array.isArray(d.recent_posts) ? d.recent_posts : []).slice(0, 6);
+  const recentPosts = Array.isArray(d.recent_posts)
+    ? d.recent_posts
+    : (Array.isArray(d.posts) && typeof d.posts !== 'number' ? d.posts : []);
+  const posts = recentPosts.slice(0, 6);
   const [avatar, ...thumbs] = await Promise.all([
     ambil(d.avatar || d.metadata?.avatar),
-    ...posts.map((p) => ambil(p?.thumbnail)),
+    ...posts.map((p) => ambil(p?.thumbnail || p?.image || p?.display_url || p?.media_url)),
   ]);
 
   const cv = createCanvas(W, H);

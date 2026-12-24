@@ -6888,7 +6888,7 @@ ${rapikanError(e)}`); }
           timeout: mintaStoriesIg ? 60000 : 30000,
           validateStatus: () => true,
         });
-        const d = data?.result;
+        const d = data?.result ?? data?.results;
         if (!data?.success || !d) {
           throw new Error(data?.message || 'Profil Instagram tidak ditemukan atau akun private.');
         }
