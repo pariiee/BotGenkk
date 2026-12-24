@@ -2108,6 +2108,90 @@ ${rapikanError(e)}`);
       return true;
     }
 
+    // ── iqcsw / isw — IQC untuk status WhatsApp ────────────────────────────
+    // Bentuk: .iqcsw teks | .iqcsw teks | time=23.45 | thumb=https://...
+    // `message` dan `text` dari API sama-sama diterima; di sini dipakai message.
+    case 'iqcsw':
+    case 'isw': {
+      const rawIqcsw = args.join(' ').trim();
+      if (!rawIqcsw) {
+        await reply(`Gunakan: *${p}iqcsw teks*\nContoh: *${p}iqcsw Halo genk | time=23.45*\nTambahkan *| thumb=URL* untuk gambar.`);
+        return true;
+      }
+
+      // Pemisah parameter memakai "|" di luar teks. Teks bisa berisi baris baru.
+      const bagianIqcsw = rawIqcsw.split('|').map((x) => x.trim());
+      const messageIqcsw = (bagianIqcsw.shift() || '').trim();
+      if (!messageIqcsw) {
+        await reply(`Teks status tidak boleh kosong. Contoh: *${p}iqcsw Halo genk*`);
+        return true;
+      }
+      if (messageIqcsw.length > 400) {
+        await reply('❌ Teks maksimal 400 karakter.');
+        return true;
+      }
+
+      const paramsIqcsw = { message: messageIqcsw };
+      for (const bagian of bagianIqcsw) {
+        if (!bagian) continue;
+        const samaDengan = bagian.indexOf('=');
+        if (samaDengan < 1) continue;
+        const kunci = bagian.slice(0, samaDengan).trim().toLowerCase();
+        const nilai = bagian.slice(samaDengan + 1).trim();
+        if (!nilai) continue;
+
+        if (kunci === 'time') {
+          if (!/^([01]\d|2[0-3])\.[0-5]\d$/.test(nilai)) {
+            await reply('❌ Format time harus HH.mm, misalnya *23.45*.');
+            return true;
+          }
+          paramsIqcsw.time = nilai;
+        } else if (kunci === 'thumb') {
+          if (!/^https?:\/\//i.test(nilai)) {
+            await reply('❌ thumb harus berupa URL http/https.');
+            return true;
+          }
+          paramsIqcsw.thumb = nilai;
+        }
+      }
+
+      try {
+        await react(mess.reactLoading);
+        const axios = require('axios');
+        const resIqcsw = await axios.get(`${process.env.BASE_API}api/maker/iqc-status`, {
+          params: paramsIqcsw,
+          headers: { 'X-API-Key': process.env.KEY_API },
+          responseType: 'arraybuffer',
+          timeout: 45000,
+          maxContentLength: 20 * 1024 * 1024,
+          validateStatus: () => true,
+        });
+
+        const ctIqcsw = String(resIqcsw.headers['content-type'] || '');
+        const bufIqcsw = Buffer.from(resIqcsw.data || []);
+        if (resIqcsw.status !== 200 || /json/i.test(ctIqcsw) || bufIqcsw.length < 1000) {
+          const detailIqcsw = /json/i.test(ctIqcsw)
+            ? bufIqcsw.toString('utf8').slice(0, 180)
+            : `HTTP ${resIqcsw.status}`;
+          throw new Error(detailIqcsw);
+        }
+
+        const thumbIqcsw = await genThumbnail(bufIqcsw, ctIqcsw || 'image/png', 96);
+        await client.message.send(jid, {
+          type: 'image',
+          media: bufIqcsw,
+          mimetype: ctIqcsw || 'image/png',
+          caption: '',
+          ...(thumbIqcsw ? { jpegThumbnail: thumbIqcsw } : {}),
+        });
+        await react(mess.reactSuccess);
+      } catch (e) {
+        await react(mess.reactError);
+        await reply(`${mess.error}\n${rapikanError(e)}`);
+      }
+      return true;
+    }
+
     // ── ttqc — TikTok-style Quote Card ───────────────────────────────────
     case 'ttqc': {
       const textTtqc = args.join(' ').trim();
