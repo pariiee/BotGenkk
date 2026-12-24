@@ -48,6 +48,18 @@ const C = {
 
 const FALLBACK = '"Noto Sans CJK SC", "Noto Sans", "DejaVu Sans", "Noto Color Emoji", sans-serif';
 const num = (v) => Number(v || 0).toLocaleString('id-ID');
+
+/**
+ * Seperti `num`, tapi nilai yang memang BUKAN angka dikembalikan apa adanya.
+ * Limit untuk role selain user dikirim sebagai "∞" (tak terbatas); memaksakan
+ * Number("∞") menghasilkan NaN, dan itulah yang dulu tampil di kartu.
+ */
+const numAtauTeks = (v) => {
+  const s = String(v ?? '').trim();
+  if (!s) return '0';
+  const n = Number(s);
+  return Number.isFinite(n) ? n.toLocaleString('id-ID') : s;
+};
 const bersih = (s) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
 
 const W = 1400;
@@ -177,7 +189,7 @@ export async function renderProfile(d = {}) {
   if (xpW > 0) box(376, 508, Math.max(26, xpW), 26, C.yellow, 13, C.ink);
 
   // ── Saldo ──────────────────────────────────────────────────────────────
-  [['Money', num(d.money)], ['Bank', num(d.bank)], ['Limit', num(d.limit)]].forEach(([l, v], i) => {
+  [['Money', num(d.money)], ['Bank', num(d.bank)], ['Limit', numAtauTeks(d.limit)]].forEach(([l, v], i) => {
     const x = 100 + i * 405;
     box(x, 580, 390, 130, C.white, 24, C.ink);
     text(l, x + 30, 620, 22, { color: C.mute });
