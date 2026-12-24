@@ -1309,6 +1309,11 @@ module.exports = async function funRpgHandler(ctx) {
         // Dulu `.me` punya peta sendiri (Premium/Free) sehingga tampil beda
         // dengan `.limit` untuk user yang sama.
         const labelRole = mess.roleLabel[ctx.role] || mess.roleLabel.user;
+        // Sama seperti `.limit`: role selain user tidak dipotong limit, jadi
+        // tampilkan tak terbatas. Tanpa ini `.me` menunjukkan angka mentah
+        // dari DB (mis. 20) padahal `.limit` bilang tak terbatas.
+        const skipLim = ctx.role !== 'user';
+        const labelLimit = skipLim ? '∞' : String(m.lim ?? 0);
 
         const txt =
           `┌─⊷ PROFILE${isSelf ? '' : ` — @${resolveMentionNum(mentionJid)}`}\n` +
@@ -1323,7 +1328,7 @@ module.exports = async function funRpgHandler(ctx) {
           `┃🔰 • Rank: ${rank}\n` +
           `┃✨ • XP: ${formatNum(m.xp)} / ${formatNum(xpNeeded)}\n` +
           `┃💰 • Money: ${formatNum(m.money)}\n` +
-          `┃💎 • Limit: ${m.lim}\n` +
+          `┃💎 • Limit: ${labelLimit}\n` +
           `└──────────────\n\n` +
           `┌─⊷ STAT & GEAR\n` +
           T('rpg.health_100', { v1: (Number(m.healt) || 0) }) +
@@ -1383,7 +1388,7 @@ module.exports = async function funRpgHandler(ctx) {
             xpNeeded,
             money: m.money,
             bank: m.bank_money,
-            limit: m.lim,
+            limit: labelLimit,
             health: Number(m.healt) || 0,
             energy: Number(energiSekarang(m)) || 0,
             weapon: statGear(m, 'weapon', T),
