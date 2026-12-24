@@ -6895,19 +6895,50 @@ ${rapikanError(e)}`); }
         }
 
         const numIg = (v) => Number(v || 0).toLocaleString('id-ID');
-        const followersIg = d.followers_formatted || numIg(d.followers);
-        const followingIg = d.following_formatted || numIg(d.following);
-        const postsIg = d.posts_formatted || numIg(d.posts);
+        const metaIg = d.metadata && typeof d.metadata === 'object' ? d.metadata : {};
+        const followersIg = d.followers_formatted || metaIg.followers || numIg(d.followers);
+        const followingIg = d.following_formatted || metaIg.following || numIg(d.following);
+        const postsIg = d.posts_formatted || metaIg.posts || numIg(d.posts);
+        const bioIg = String(d.bio || '').replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
 
         let textIg = `📸 *INSTAGRAM STALK*\n\n`;
-        textIg += `👤 Nama      : *${d.name || '-'}*\n`;
-        textIg += `🔗 Username  : @${d.username || usernameIg}\n`;
-        if (d.bio) textIg += `📝 Bio       : ${String(d.bio).slice(0, 300)}\n`;
-        textIg += `\n📊 *STATISTIK*\n`;
-        textIg += `👥 Followers : *${followersIg}*\n`;
-        textIg += `➡️ Following : *${followingIg}*\n`;
-        textIg += `🖼️ Posts     : *${postsIg}*\n`;
-        if (d.profile_url) textIg += `\n🔗 ${d.profile_url}`;
+        textIg += `👤 *Nama*\n${d.name || '-'}\n\n`;
+        textIg += `🔗 *Username*\n@${d.username || usernameIg}\n\n`;
+        textIg += `📝 *Bio*\n${bioIg ? bioIg.slice(0, 500) : '_Tidak ada bio_'}\n\n`;
+        textIg += `┌─ *STATISTIK PROFIL* ─────────────
+`;
+        textIg += `│ 👥 Followers : *${followersIg}*\n`;
+        textIg += `│ ➡️ Following : *${followingIg}*\n`;
+        textIg += `│ 🖼️ Posts     : *${postsIg}*\n`;
+        textIg += `└──────────────────────────
+`;
+
+        // Angka mentah tetap ditampilkan supaya output tidak hanya berupa
+        // singkatan seperti 679.0M. Metadata dipakai bila tersedia.
+        textIg += `\n🔢 *ANGKA LENGKAP*\n`;
+        textIg += `• Followers: ${numIg(d.followers)}\n`;
+        textIg += `• Following: ${numIg(d.following)}\n`;
+        textIg += `• Posts: ${numIg(d.posts)}\n`;
+
+        const bedaMetaIg = [];
+        if (metaIg.followers && String(metaIg.followers) !== String(d.followers_formatted || '')) {
+          bedaMetaIg.push(`followers metadata: ${metaIg.followers}`);
+        }
+        if (metaIg.following && String(metaIg.following) !== String(d.following_formatted || '')) {
+          bedaMetaIg.push(`following metadata: ${metaIg.following}`);
+        }
+        if (metaIg.posts && String(metaIg.posts) !== String(d.posts_formatted || '')) {
+          bedaMetaIg.push(`posts metadata: ${metaIg.posts}`);
+        }
+        if (bedaMetaIg.length) textIg += `\nℹ️ _Data kedua dari metadata API: ${bedaMetaIg.join(' · ')}_`;
+
+        if (d.profile_url) textIg += `\n\n🔗 *Profil*\n${d.profile_url}`;
+        textIg += `\n\n📡 *Story*\n`;
+        if (mintaStoriesIg) {
+          textIg += `Diminta: ya · Jumlah: ${Number(d.story_count) || (Array.isArray(d.stories) ? d.stories.length : 0)} · Status: ${d.stories_status || 'tidak diketahui'}`;
+        } else {
+          textIg += `_Tidak diminta. Tambahkan *story* di akhir perintah untuk memeriksa._`;
+        }
 
         let avatarIg = null;
         if (d.avatar) {
