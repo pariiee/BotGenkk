@@ -2025,85 +2025,176 @@ ${rapikanError(e)}`);
     }
 
     // ── iqc — Fake iMessage Quote Chat ───────────────────────────────────
+    // .iqc teks | theme=dark|light | battery=67 | time=12.30
+    // Gambar/stiker dari pesan atau reply dipakai sebagai image.
     case 'iqc': {
-      const text = args.join(' ').trim();
-      if (!text) {
-        await reply(T('tools.iqc.pakai', { p }));
+      const rawIqc = args.join(' ').trim();
+      if (!rawIqc) {
+        await reply(`Gunakan: *${p}iqc teks*\nContoh: *${p}iqc Halo genk | theme=dark | battery=67 | time=12.30*`);
         return true;
       }
 
-      const rawMsgIqc     = msg.message || {};
-      const msgTypeIqc    = Object.keys(rawMsgIqc)[0] || '';
-      const quotedIqc     = rawMsgIqc?.extendedTextMessage?.contextInfo?.quotedMessage;
-      const quotedTypeIqc = quotedIqc ? Object.keys(quotedIqc)[0] : null;
-      const isDirectIqc   = msgTypeIqc === 'imageMessage';
-      const isQuotedIqc   = quotedTypeIqc === 'imageMessage';
+      const bagianIqc = rawIqc.split('|').map((x) => x.trim());
+      const textIqc = (bagianIqc.shift() || '').trim();
+      if (!textIqc) {
+        await reply(`Teks tidak boleh kosong. Contoh: *${p}iqc Halo genk*`);
+        return true;
+      }
 
-      const nowIqc  = new Date();
-      const timeIqc = `${String(nowIqc.getHours()).padStart(2, '0')}.${String(nowIqc.getMinutes()).padStart(2, '0')}`;
+      const paramsIqc = { text: textIqc };
+      for (const bagian of bagianIqc) {
+        if (!bagian) continue;
+        const samaDengan = bagian.indexOf('=');
+        if (samaDengan < 1) continue;
+        const kunci = bagian.slice(0, samaDengan).trim().toLowerCase();
+        const nilai = bagian.slice(samaDengan + 1).trim();
+        if (!nilai) continue;
+
+        if (kunci === 'theme') {
+          const tema = nilai.toLowerCase();
+          if (!['dark', 'light'].includes(tema)) {
+            await reply('❌ theme harus *dark* atau *light*.');
+            return true;
+          }
+          paramsIqc.theme = tema;
+        } else if (kunci === 'battery') {
+          const baterai = Number(nilai);
+          if (!Number.isInteger(baterai) || baterai < 0 || baterai > 100) {
+            await reply('❌ battery harus angka bulat 0–100.');
+            return true;
+          }
+          paramsIqc.battery = String(baterai);
+        } else if (kunci === 'time') {
+          if (!/^([01]\d|2[0-3])\.[0-5]\d$/.test(nilai)) {
+            await reply('❌ Format time harus HH.mm, misalnya *12.30*.');
+            return true;
+          }
+          paramsIqc.time = nilai;
+        }
+      }
 
       try {
         await react(mess.reactLoading);
-        const axios    = require('axios');
-        const FormData = require('form-data');
+        const axios = require('axios');
+        const { ambilMediaIqc, unggahMediaIqc } = require('../../engine/iqcMedia');
 
-        // foto opsional — kalau ada upload, kalau tidak param image tidak dikirim
-        let imageUrlIqc = null;
-        if (isDirectIqc || isQuotedIqc) {
-          try {
-          let imgBuffer;
-          if (isDirectIqc) {
-            const content = rawMsgIqc.imageMessage;
-            const fixed   = Object.assign({}, content);
-            for (const f of ['mediaKey', 'fileSha256', 'fileEncSha256']) {
-              if (typeof fixed[f] === 'string') fixed[f] = Buffer.from(fixed[f], 'base64');
-            }
-            imgBuffer = Buffer.from(await client.message.downloadBytes({ imageMessage: fixed }));
-          } else {
-            const content = quotedIqc.imageMessage;
-            const fixed   = Object.assign({}, content);
-            for (const f of ['mediaKey', 'fileSha256', 'fileEncSha256']) {
-              if (typeof fixed[f] === 'string') fixed[f] = Buffer.from(fixed[f], 'base64');
-            }
-            imgBuffer = Buffer.from(await client.message.downloadBytes({ imageMessage: fixed }));
+        // Media opsional; kegagalan unduh/upload tidak menggagalkan kartu teks.
+        try {
+          const mediaIqc = await ambilMediaIqc(ctx);
+          if (mediaIqc) {
+            const FormData = require('form-data');
+            const url = await unggahMediaIqc(axios, FormData, mediaIqc, 'iqc');
+            if (url) paramsIqc.image = url;
           }
-          const formIqc = new FormData();
-          formIqc.append('file', imgBuffer, { filename: `iqc_${Date.now()}.jpg`, contentType: 'image/jpeg' });
-          const uploadResIqc = await axios.post(`${process.env.BASE_API}api/upload/uguu`, formIqc, {
-            headers: { ...formIqc.getHeaders(), 'X-API-Key': process.env.KEY_API },
-            timeout: 20000,
-          });
-          imageUrlIqc = uploadResIqc.data?.result?.direct_url || uploadResIqc.data?.result?.file_url || null;
-          } catch (eUnduh) {
-            // foto gagal diunduh/diunggah: lanjut bikin kartu tanpa foto, jangan bikin command gagal
-            console.log('[iqc] foto dilewati:', eUnduh?.response?.status || '', eUnduh?.message || eUnduh);
-            imageUrlIqc = null;
-          }
+        } catch (eMediaIqc) {
+          console.warn('[iqc] media dilewati:', eMediaIqc?.response?.status || eMediaIqc.message);
         }
-
-        const paramsIqc = { text, time: timeIqc };
-        if (imageUrlIqc) paramsIqc.image = imageUrlIqc;
 
         const resIqc = await axios.get(`${process.env.BASE_API}api/maker/iqc`, {
           params: paramsIqc,
           headers: { 'X-API-Key': process.env.KEY_API },
           responseType: 'arraybuffer',
-          timeout: 30000,
+          timeout: 45000,
+          maxContentLength: 20 * 1024 * 1024,
+          validateStatus: () => true,
         });
-        const resultBufferIqc  = Buffer.from(resIqc.data);
-        const jpegThumbnailIqc = await genThumbnail(resultBufferIqc, 'image/png');
+        const ctIqc = String(resIqc.headers['content-type'] || '');
+        const resultBufferIqc = Buffer.from(resIqc.data || []);
+        if (resIqc.status !== 200 || /json/i.test(ctIqc) || resultBufferIqc.length < 1000) {
+          throw new Error(/json/i.test(ctIqc) ? resultBufferIqc.toString('utf8').slice(0, 180) : `HTTP ${resIqc.status}`);
+        }
+
+        const jpegThumbnailIqc = await genThumbnail(resultBufferIqc, ctIqc || 'image/png');
         await client.message.send(jid, {
           type: 'image',
           media: resultBufferIqc,
-          mimetype: 'image/png',
+          mimetype: ctIqc || 'image/png',
           caption: '',
           ...(jpegThumbnailIqc ? { jpegThumbnail: jpegThumbnailIqc } : {}),
         });
         await react(mess.reactSuccess);
       } catch (e) {
         await react(mess.reactError);
-        await reply(`${mess.error}
-${rapikanError(e)}`);
+        await reply(`${mess.error}\n${rapikanError(e)}`);
+      }
+      return true;
+    }
+
+    // ── iqcchat — Fake iMessage chat card ─────────────────────────────────
+    // .iqcchat pesan | theme=dark|light
+    // Gambar/stiker dari pesan atau reply dipakai sebagai image.
+    case 'iqcchat': {
+      const rawIqcchat = args.join(' ').trim();
+      if (!rawIqcchat) {
+        await reply(`Gunakan: *${p}iqcchat pesan*\nContoh: *${p}iqcchat Halo genk | theme=dark*`);
+        return true;
+      }
+
+      const bagianIqcchat = rawIqcchat.split('|').map((x) => x.trim());
+      const messageIqcchat = (bagianIqcchat.shift() || '').trim();
+      if (!messageIqcchat) {
+        await reply(`Pesan tidak boleh kosong. Contoh: *${p}iqcchat Halo genk*`);
+        return true;
+      }
+
+      const paramsIqcchat = { message: messageIqcchat };
+      for (const bagian of bagianIqcchat) {
+        if (!bagian) continue;
+        const samaDengan = bagian.indexOf('=');
+        if (samaDengan < 1) continue;
+        const kunci = bagian.slice(0, samaDengan).trim().toLowerCase();
+        const nilai = bagian.slice(samaDengan + 1).trim();
+        if (kunci !== 'theme' || !nilai) continue;
+        const tema = nilai.toLowerCase();
+        if (!['dark', 'light'].includes(tema)) {
+          await reply('❌ theme harus *dark* atau *light*.');
+          return true;
+        }
+        paramsIqcchat.theme = tema;
+      }
+
+      try {
+        await react(mess.reactLoading);
+        const axios = require('axios');
+        const { ambilMediaIqc, unggahMediaIqc } = require('../../engine/iqcMedia');
+
+        try {
+          const mediaIqcchat = await ambilMediaIqc(ctx);
+          if (mediaIqcchat) {
+            const FormData = require('form-data');
+            const url = await unggahMediaIqc(axios, FormData, mediaIqcchat, 'iqcchat');
+            if (url) paramsIqcchat.image = url;
+          }
+        } catch (eMediaIqcchat) {
+          console.warn('[iqcchat] media dilewati:', eMediaIqcchat?.response?.status || eMediaIqcchat.message);
+        }
+
+        const resIqcchat = await axios.get(`${process.env.BASE_API}api/maker/iqc-chat`, {
+          params: paramsIqcchat,
+          headers: { 'X-API-Key': process.env.KEY_API },
+          responseType: 'arraybuffer',
+          timeout: 45000,
+          maxContentLength: 20 * 1024 * 1024,
+          validateStatus: () => true,
+        });
+        const ctIqcchat = String(resIqcchat.headers['content-type'] || '');
+        const bufIqcchat = Buffer.from(resIqcchat.data || []);
+        if (resIqcchat.status !== 200 || /json/i.test(ctIqcchat) || bufIqcchat.length < 1000) {
+          throw new Error(/json/i.test(ctIqcchat) ? bufIqcchat.toString('utf8').slice(0, 180) : `HTTP ${resIqcchat.status}`);
+        }
+
+        const thumbIqcchat = await genThumbnail(bufIqcchat, ctIqcchat || 'image/png');
+        await client.message.send(jid, {
+          type: 'image',
+          media: bufIqcchat,
+          mimetype: ctIqcchat || 'image/png',
+          caption: '',
+          ...(thumbIqcchat ? { jpegThumbnail: thumbIqcchat } : {}),
+        });
+        await react(mess.reactSuccess);
+      } catch (e) {
+        await react(mess.reactError);
+        await reply(`${mess.error}\n${rapikanError(e)}`);
       }
       return true;
     }
@@ -2160,67 +2251,20 @@ ${rapikanError(e)}`);
         const axios = require('axios');
 
         // Media opsional: gambar/stiker dari pesan langsung atau yang dibalas.
-        // thumb=URL eksplisit tetap menang. Kalau tidak ada URL, media diunggah
-        // dulu karena endpoint iqc-status menerima thumbnail sebagai URL.
+        // thumb=URL eksplisit tetap menang. Helper dipakai bersama .iqc/.iqcchat
+        // supaya perilaku gambar dan stiker konsisten.
         if (!paramsIqcsw.thumb) {
-          const rawMediaIqcsw = msg.message || {};
-          const tipeLangsungIqcsw = Object.keys(rawMediaIqcsw)[0] || '';
-          const ctxMediaIqcsw = rawMediaIqcsw?.extendedTextMessage?.contextInfo
-            || rawMediaIqcsw?.imageMessage?.contextInfo
-            || rawMediaIqcsw?.stickerMessage?.contextInfo
-            || null;
-          const quotedMediaIqcsw = ctxMediaIqcsw?.quotedMessage;
-          const tipeQuotedIqcsw = quotedMediaIqcsw ? Object.keys(quotedMediaIqcsw)[0] : null;
-          const tipeMediaIqcsw = ['imageMessage', 'stickerMessage'].includes(tipeLangsungIqcsw)
-            ? tipeLangsungIqcsw
-            : (['imageMessage', 'stickerMessage'].includes(tipeQuotedIqcsw) ? tipeQuotedIqcsw : null);
-          const isiMediaIqcsw = tipeMediaIqcsw === tipeLangsungIqcsw
-            ? rawMediaIqcsw[tipeMediaIqcsw]
-            : quotedMediaIqcsw?.[tipeMediaIqcsw];
-
-          if (tipeMediaIqcsw && isiMediaIqcsw) {
-            try {
-              const fixedMediaIqcsw = Object.assign({}, isiMediaIqcsw);
-              for (const f of ['mediaKey', 'fileSha256', 'fileEncSha256']) {
-                if (typeof fixedMediaIqcsw[f] === 'string') {
-                  fixedMediaIqcsw[f] = Buffer.from(fixedMediaIqcsw[f], 'base64');
-                }
-              }
-              let mediaIqcsw = Buffer.from(
-                await client.message.downloadBytes({ [tipeMediaIqcsw]: fixedMediaIqcsw })
-              );
-
-              // Stiker (terutama animasi) diubah ke PNG statis supaya URL thumb
-              // dapat dirender oleh API. Gambar biasa tetap dikirim apa adanya.
-              let namaMediaIqcsw = 'iqcsw.jpg';
-              let ctMediaIqcsw = 'image/jpeg';
-              if (tipeMediaIqcsw === 'stickerMessage') {
-                const sharp = require('sharp');
-                mediaIqcsw = await sharp(mediaIqcsw, { animated: false, page: 0 })
-                  .flatten({ background: '#FFFFFF' })
-                  .png()
-                  .toBuffer();
-                namaMediaIqcsw = 'iqcsw.png';
-                ctMediaIqcsw = 'image/png';
-              }
-
-              const FormData = require('form-data');
-              const formMediaIqcsw = new FormData();
-              formMediaIqcsw.append('file', mediaIqcsw, {
-                filename: namaMediaIqcsw,
-                contentType: ctMediaIqcsw,
-              });
-              const uploadIqcsw = await axios.post(`${process.env.BASE_API}api/upload/uguu`, formMediaIqcsw, {
-                headers: { ...formMediaIqcsw.getHeaders(), 'X-API-Key': process.env.KEY_API },
-                timeout: 30000,
-              });
-              const hasilUploadIqcsw = uploadIqcsw.data?.result || {};
-              paramsIqcsw.thumb = hasilUploadIqcsw.direct_url || hasilUploadIqcsw.file_url || null;
-              if (!paramsIqcsw.thumb) console.warn('[iqcsw] upload media tidak memberi URL');
-            } catch (eMediaIqcsw) {
-              // Media opsional: kegagalan unduh/upload tidak boleh menggagalkan status teks.
-              console.warn('[iqcsw] media dilewati:', eMediaIqcsw?.response?.status || eMediaIqcsw.message);
+          try {
+            const { ambilMediaIqc, unggahMediaIqc } = require('../../engine/iqcMedia');
+            const FormData = require('form-data');
+            const mediaIqcsw = await ambilMediaIqc(ctx);
+            if (mediaIqcsw) {
+              const url = await unggahMediaIqc(axios, FormData, mediaIqcsw, 'iqcsw');
+              if (url) paramsIqcsw.thumb = url;
             }
+          } catch (eMediaIqcsw) {
+            // Media opsional: kegagalan unduh/upload tidak boleh menggagalkan status teks.
+            console.warn('[iqcsw] media dilewati:', eMediaIqcsw?.response?.status || eMediaIqcsw.message);
           }
         }
 

@@ -309,6 +309,7 @@ const DESKRIPSI = {
   "stalkml": "Stalk akun Mobile Legends",
   "streak": "Streak harian berpasangan di grup",
   "smeme": "Bikin stiker meme dari gambar atau stiker",
+  "iqcchat": "Buat kartu chat ala iMessage",
   "iqcsw": "Buat gambar status WhatsApp ala iQC",
   "stalkgithub": "Stalk profil GitHub",
   "stalktiktok": "Stalk profil TikTok",
