@@ -27,6 +27,7 @@ const WAKTU = {
   SUIT: 45_000,
   TTT: 120_000, // giliran 2 menit: grup ramai sering kesela chat lain
   ANTONIM: 20_000,
+  UNDANGAN_KUIS: 60_000, // lawan punya 1 menit untuk menerima/menolak
 };
 
 const TARUHAN_DEFAULT = 50;
@@ -58,7 +59,12 @@ async function kirim(ctx, teks, mentions = []) {
   const footer = ctx.botData?.footer_text || '';
   const isi = footer ? `${teks}\n\n${footer}` : teks;
   try {
-    if (mentions.length) return await ctx.client.message.send(ctx.jid, { text: isi, mentions });
+    if (mentions.length) {
+      return await ctx.client.message.send(ctx.jid, {
+        text: isi,
+        contextInfo: { mentionedJids: [...new Set(mentions.map(String))] },
+      });
+    }
     return await ctx.client.message.send(ctx.jid, isi);
   } catch {
     try { return await ctx.reply(teks); } catch { return null; }
@@ -70,7 +76,12 @@ async function kirimJid(ctx, jid, teks, mentions = []) {
   const footer = ctx.botData?.footer_text || '';
   const isi = footer ? `${teks}\n\n${footer}` : teks;
   try {
-    if (mentions.length) return await ctx.client.message.send(jid, { text: isi, mentions });
+    if (mentions.length) {
+      return await ctx.client.message.send(jid, {
+        text: isi,
+        contextInfo: { mentionedJids: [...new Set(mentions.map(String))] },
+      });
+    }
     return await ctx.client.message.send(jid, isi);
   } catch { return null; }
 }
@@ -1138,7 +1149,7 @@ module.exports = async function arenaHandler(ctx) {
     if (sesi.game === 'sambung' && sesi.mulai && sesi.pemain[sesi.giliran] === sender) {
       return jawabSambung(ctx, kunci, sesi);
     }
-    if (sesi.game === 'kuis' && sesi.pemain.includes(sender)) {
+    if (sesi.game === 'kuis' && sesi.fase === 'main' && sesi.pemain.includes(sender)) {
       return jawabKuis(ctx, kunci, sesi);
     }
     if (sesi.game === 'antonim') {
@@ -1216,10 +1227,50 @@ module.exports = async function arenaHandler(ctx) {
   }
 
   // ── .kuis @lawan ──────────────────────────────────────────────────────────
+  // Tantangan tidak langsung mulai: lawan harus menerima dulu.
   if (CMD_KUIS.has(command)) {
     if (!isGroup) { await ctx.reply(T('arena.quiz_1v1_played_group')); return true; }
-    if (sesi && String(ctx.args[0] || '').toLowerCase() === 'stop') {
-      if (sesi.host !== sender) { await ctx.reply(T('arena.only_host_can_stop2')); return true; }
+    const sub = String(ctx.args[0] || '').toLowerCase();
+
+    // Menerima/menolak undangan hanya bisa dilakukan oleh lawan yang ditag.
+    if (sub === 'terima' || sub === 'accept' || sub === 'tolak' || sub === 'decline') {
+      if (!sesi || sesi.game !== 'kuis' || sesi.fase !== 'undangan') {
+        await ctx.reply(T('arena.quiz_no_pending_invitation'));
+        return true;
+      }
+      const lawan = sesi.pemain[1];
+      if (sender !== lawan) {
+        await kirim(ctx, T('arena.quiz_only_invited_can_respond'), [lawan]);
+        return true;
+      }
+      if (sesi.timer) { clearTimeout(sesi.timer); sesi.timer = null; }
+
+      if (sub === 'tolak' || sub === 'decline') {
+        bubar(kunci, sesi);
+        await kirim(ctx, T('arena.quiz_invitation_declined', { mention: nomor(sender), }), [sesi.host, lawan]);
+        return true;
+      }
+
+      sesi.fase = 'main';
+      await kirim(
+        ctx,
+        T('arena.quiz_invitation_accepted', { mention: nomor(sender), }) +
+        T('arena.quiz_1v1_n_mention', { mention: nomor(sesi.host), mention2: nomor(lawan), }) +
+        T('arena.5_questions_fastest_answer', { n: rupiah(HADIAH_KUIS), }) +
+        T('arena.answer_with_b_c'),
+        [sesi.host, lawan],
+      );
+      setTimeout(() => {
+        if (SESI.get(kunci) === sesi && sesi.fase === 'main') kirimSoal(ctx, kunci, sesi);
+      }, 1500);
+      return true;
+    }
+
+    if (sesi && sub === 'stop') {
+      if (sesi.host !== sender && sesi.pemain?.[1] !== sender) {
+        await ctx.reply(T('arena.only_host_can_stop2'));
+        return true;
+      }
       bubar(kunci, sesi);
       await ctx.reply(T('arena.game_x_stopped', { x: sesi.game }));
       return true;
@@ -1235,6 +1286,7 @@ module.exports = async function arenaHandler(ctx) {
 
     const baru = {
       game: 'kuis',
+      fase: 'undangan',
       botId: ctx.botData.id,
       jid: ctx.jid,
       host: sender,
@@ -1248,14 +1300,16 @@ module.exports = async function arenaHandler(ctx) {
     SESI.set(kunci, baru);
     await kirim(
       ctx,
-      T('arena.quiz_1v1_n_mention', { mention: nomor(sender), mention2: nomor(lawan), }) +
-      T('arena.5_questions_fastest_answer', { n: rupiah(HADIAH_KUIS), }) +
-      T('arena.answer_with_b_c'),
+        T('arena.quiz_invitation_sent', { mention: nomor(sender), mention2: nomor(lawan), }) +
+        T('arena.quiz_invitation_how_to_respond', { p: ctx.prefix, mention2: nomor(lawan), detik: WAKTU.UNDANGAN_KUIS / 1000, }),
       [sender, lawan],
     );
-    setTimeout(() => {
-      if (SESI.get(kunci) === baru) kirimSoal(ctx, kunci, baru);
-    }, 1500);
+    baru.timer = setTimeout(() => {
+      baru.timer = null;
+      if (SESI.get(kunci) !== baru || baru.fase !== 'undangan') return;
+      bubar(kunci, baru);
+      kirim(ctx, T('arena.quiz_invitation_expired', { mention: nomor(lawan), }), [sender, lawan]);
+    }, WAKTU.UNDANGAN_KUIS);
     return true;
   }
 
