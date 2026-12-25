@@ -130,6 +130,22 @@ const TABLES = {
 };
 
 const CREATE_TABLES = [
+  // Pemakaian fitur berbatas per user per tanggal WIB. UNIQUE mencegah
+  // pencatatan ganda; klaim kenaikan jumlah dilakukan atomik di store.
+  `CREATE TABLE IF NOT EXISTS feature_usage (
+    id          BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    bot_id      INT UNSIGNED NOT NULL,
+    jid         VARCHAR(100) NOT NULL,
+    feature     VARCHAR(64) NOT NULL,
+    tanggal     DATE NOT NULL,
+    jumlah      INT UNSIGNED NOT NULL DEFAULT 0,
+    last_allowed TINYINT NOT NULL DEFAULT 0,
+    updated_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_usage (bot_id, jid, feature, tanggal),
+    KEY idx_feature_tanggal (feature, tanggal)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+
   // ── Streak pasangan (per grup) ────────────────────────────────────────────
   // streak_activity: satu baris per (bot, grup, user, tanggal WIB). Kebenaran
   // "user ini aktif tanggal berapa". UNIQUE membuat pemasukan kedua di tanggal

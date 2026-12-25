@@ -13,6 +13,7 @@ const fitur = require('./fitur');
 const werewolf = require('./werewolf');
 const undercover = require('./undercover');
 const streak = require('./streak');
+const usage = require('./usage');
 
 module.exports = {
   bot: inti.bot,
@@ -33,4 +34,5 @@ module.exports = {
   werewolf,
   undercover,
   streak,
+  usage,
 };

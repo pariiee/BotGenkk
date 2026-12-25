@@ -1059,6 +1059,23 @@ module.exports = async function funRpgHandler(ctx) {
     case 'jodoh': {
       if (!isGroup) { await reply(mess.OnlyGroup); return true; }
       try {
+        // Batas harian per user: owner/dev bebas, premium 5x, user biasa 3x.
+        // Pencatatan disimpan di DB sehingga restart tidak memberi kuota gratis.
+        // Klaim dilakukan SEBELUM memilih pasangan agar percobaan yang melewati
+        // batas tidak menghabiskan kuota maupun mengirim mention.
+        if (!ctx.isOwner && !ctx.isDev) {
+          const batasJodoh = ctx.isPremium ? 5 : 3;
+          const pemakaianJodoh = await db.usage.klaim(botData.id, sender, 'jodoh', batasJodoh);
+          if (!pemakaianJodoh.ok) {
+            await reply(
+              `⏳ Batas *.jodoh* harian habis.\n` +
+              `Pemakaian: *${pemakaianJodoh.jumlah}/${batasJodoh}x* · sisa *${pemakaianJodoh.sisa}x*.\n` +
+              `Kuota direset pukul 00.00 WIB.${ctx.isPremium ? '' : '\nPremium mendapat 5x sehari.'}`
+            );
+            return true;
+          }
+        }
+
         const meta    = await client.group.queryGroupMetadata(jid);
         const others  = meta.participants.filter(m => {
           const num = m.phoneNumber || m.jid || '';
