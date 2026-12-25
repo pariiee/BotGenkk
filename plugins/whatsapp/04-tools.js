@@ -183,6 +183,10 @@ async function kirimMediaPinterest({ client, jid, url, mess, T }) {
   const images = (Array.isArray(d.images) ? d.images : [])
     .map(i => i.url || i.download_url || i)
     .filter(u => typeof u === 'string' && u);
+  // API Pinterest mengembalikan variants ukuran untuk SATU gambar yang sama
+  // (original/1200x/736x/...), bukan beberapa gambar berbeda. Ambil hanya
+  // kualitas terbaik agar satu pin tidak terkirim berulang kali.
+  const gambarTerbaik = images.find(u => /\/originals\//i.test(u)) || images[0];
   if (!videos.length && !images.length) throw new Error(T('tools.err.media_pin_kosong'));
   const judul = String(d.title || '').split('|')[0].trim().slice(0, 80) || 'Pinterest';
   const caption = T('tools.pin.caption_satu', { judul });
@@ -192,13 +196,13 @@ async function kirimMediaPinterest({ client, jid, url, mess, T }) {
     const thumb = await genThumbnail(buf, 'video/mp4');
     await client.message.send(jid, { type: 'video', media: buf, mimetype: 'video/mp4', caption, ...(thumb ? { jpegThumbnail: thumb } : {}) });
   }
-  for (const iu of (videos.length ? [] : images.slice(0, 4))) {
+  for (const iu of (videos.length ? [] : (gambarTerbaik ? [gambarTerbaik] : []))) {
     const res = await axios.get(iu, { responseType: 'arraybuffer', timeout: 30000 });
     const { buf, ct } = await jpegkan(Buffer.from(res.data), res.headers['content-type']);
     const thumb = await genThumbnail(buf, ct);
     await client.message.send(jid, { type: 'image', media: buf, mimetype: ct, caption, ...(thumb ? { jpegThumbnail: thumb } : {}) });
   }
-  return { judul, video: videos.length > 0, gambar: images.length };
+  return { judul, video: videos.length > 0, gambar: videos.length ? 0 : (gambarTerbaik ? 1 : 0) };
 }
 
 const PIN_PER_BATCH = 2;
