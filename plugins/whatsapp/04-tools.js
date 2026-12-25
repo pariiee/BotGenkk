@@ -4879,10 +4879,12 @@ ${rapikanError(e)}`);
         const axios = require('axios');
         await react(mess.reactLoading);
 
+        // poster=true membuat API mengembalikan poster_url berisi profil,
+        // groups, games, dan inventory dalam satu gambar.
         const { data } = await axios.get(`${process.env.BASE_API}api/stalker/roblox`, {
-          params: { username },
+          params: { username, poster: 'true' },
           headers: { 'X-API-Key': process.env.KEY_API },
-          timeout: 45000,
+          timeout: 60000,
           validateStatus: () => true,
         });
 
@@ -4895,7 +4897,14 @@ ${rapikanError(e)}`);
         const yaTidak = (v) => v ? T('tools.umum.ya') : T('tools.umum.tidak');
         const usernameTampil = teksApi(r.username || username);
         const displayTampil = teksApi(r.display_name || r.username || username);
+        const groupsRb = Array.isArray(r.groups) ? r.groups : [];
+        const gamesRb = Array.isArray(r.games) ? r.games : [];
+        const badgesRb = Array.isArray(r.badges) ? r.badges : [];
+        const historyRb = Array.isArray(r.username_history) ? r.username_history : [];
+        const inventoryRb = Array.isArray(r.inventory) ? r.inventory : [];
+        const inventoryCountRb = Number(r.inventory_count) || inventoryRb.length;
 
+        // Teks sengaja singkat karena detail visual sudah ada di poster API.
         const caption = [
           T('tools.roblox.judul'),
           ``,
@@ -4912,109 +4921,91 @@ ${rapikanError(e)}`);
           ``,
           `🟢 Presence    : ${teksApi(r.presence || r.presence_status || '-')}`,
           r.last_location ? `📍 Last Seen   : ${teksApi(r.last_location)}` : '',
+          `👥 Groups      : ${groupsRb.length}`,
+          `🎮 Games       : ${gamesRb.length}`,
+          `🎖️ Badges      : ${badgesRb.length}`,
+          `📜 History     : ${historyRb.length}`,
+          `🎒 Inventory   : ${num(inventoryCountRb)}${r.inventory_status ? ` · ${teksApi(r.inventory_status)}` : ''}`,
           `🔗 Profile     : ${r.profile_url || '-'}`,
         ].filter((baris) => baris !== '').join('\n');
 
-        // Data tambahan endpoint baru. Semua dibatasi agar pesan tetap nyaman dibaca.
-        const groupsRb = Array.isArray(r.groups) ? r.groups : [];
-        const gamesRb = Array.isArray(r.games) ? r.games : [];
-        const badgesRb = Array.isArray(r.badges) ? r.badges : [];
-        const historyRb = Array.isArray(r.username_history) ? r.username_history : [];
-        const inventoryRb = Array.isArray(r.inventory) ? r.inventory : [];
-        let detailRb = '';
-
-        if (groupsRb.length) {
-          detailRb += `\n\n👥 *GROUPS* _(${groupsRb.length})_`;
-          groupsRb.slice(0, 5).forEach((g) => {
-            detailRb += `\n• *${teksApi(g.name || '-')}* — ${teksApi(g.role || '-')}`;
-            if (g.member_count !== undefined) detailRb += ` · ${num(g.member_count)} member`;
-            if (g.url) detailRb += `\n  ${g.url}`;
+        // Poster API adalah sumber visual utama. Jika URL berupa halaman
+        // tmpfiles, pungut URL gambar langsung dari HTML-nya.
+        const unduhGambarRb = async (urlRb) => {
+          let resRb = await axios.get(String(urlRb).replace(/&amp;/g, '&'), {
+            responseType: 'arraybuffer', timeout: 30000,
+            headers: { 'User-Agent': 'Mozilla/5.0' }, validateStatus: () => true,
           });
-        }
+          let ctRb = String(resRb.headers['content-type'] || '');
+          let bufRb = Buffer.from(resRb.data || []);
+          if (!/^image\//i.test(ctRb) && /tmpfiles\.org/.test(String(urlRb))) {
+            const htmlRb = bufRb.toString('utf8');
+            const cocokRb = htmlRb.match(/https:\/\/tmpfiles\.org\/dl\/[^"' <>]+\.(?:png|jpg|jpeg|webp)/i);
+            if (cocokRb) {
+              resRb = await axios.get(cocokRb[0], {
+                responseType: 'arraybuffer', timeout: 30000,
+                headers: { 'User-Agent': 'Mozilla/5.0', Referer: String(urlRb) },
+              });
+              ctRb = String(resRb.headers['content-type'] || '');
+              bufRb = Buffer.from(resRb.data || []);
+            }
+          }
+          return /^image\//i.test(ctRb) && bufRb.length > 500 ? { buf: bufRb, ct: ctRb } : null;
+        };
 
-        if (gamesRb.length) {
-          detailRb += `\n\n🎮 *GAMES* _(${gamesRb.length})_`;
-          gamesRb.slice(0, 5).forEach((g) => {
-            detailRb += `\n• *${teksApi(g.name || '-')}*`;
-            if (g.place_visits !== undefined) detailRb += ` · ${num(g.place_visits)} kunjungan`;
-            if (g.url) detailRb += `\n  ${g.url}`;
-          });
-        }
-
-        if (badgesRb.length) {
-          detailRb += `\n\n🎖️ *BADGES* _(${badgesRb.length})_`;
-          badgesRb.slice(0, 8).forEach((b) => {
-            detailRb += `\n• ${teksApi(b.name || b.title || JSON.stringify(b))}`;
-          });
-        }
-
-        if (historyRb.length) {
-          detailRb += `\n\n📜 *USERNAME HISTORY* _(${historyRb.length})_`;
-          historyRb.slice(0, 8).forEach((h) => {
-            detailRb += `\n• ${teksApi(typeof h === 'string' ? h : (h.username || h.name || h.old_username || JSON.stringify(h)))}`;
-          });
-        }
-
-        const inventoryCountRb = Number(r.inventory_count) || inventoryRb.length;
-        if (inventoryCountRb || r.inventory_status) {
-          detailRb += `\n\n🎒 *INVENTORY* _(${num(inventoryCountRb)}${r.inventory_status ? ` · ${teksApi(r.inventory_status)}` : ''})_`;
-          inventoryRb.slice(0, 8).forEach((item) => {
-            detailRb += `\n• *${teksApi(item.name || item.assetId || '-')}*`;
-            if (item.assetType) detailRb += ` _(${teksApi(item.assetType)})_`;
-            if (item.url) detailRb += `\n  ${item.url}`;
-          });
-          if (inventoryCountRb > inventoryRb.slice(0, 8).length) {
-            detailRb += `\n_…dan ${num(Math.max(0, inventoryCountRb - 8))} item lainnya_`;
+        let terkirimRb = false;
+        if (r.poster_url) {
+          try {
+            const posterRb = await unduhGambarRb(r.poster_url);
+            if (posterRb) {
+              const { buf: mediaRb, ct: ctRb } = await jpegkan(posterRb.buf, posterRb.ct);
+              const thumbRb = await genThumbnail(mediaRb, ctRb, 96);
+              await client.message.send(jid, {
+                type: 'image', media: mediaRb, mimetype: ctRb, caption,
+                ...(thumbRb ? { jpegThumbnail: thumbRb } : {}),
+              });
+              terkirimRb = true;
+              console.log(`[stalkroblox] poster API terkirim: ${mediaRb.length} byte`);
+            }
+          } catch (ePosterRb) {
+            console.warn('[stalkroblox] poster API dilewati:', ePosterRb.message);
           }
         }
 
-        // Caption gambar dibatasi agar tidak melebihi 1024 karakter WhatsApp.
-        // Groups/games/inventory dikirim sebagai pesan detail terpisah.
-        if (detailRb) await reply(detailRb.trim());
+        // Cadangan bila poster tidak tersedia/gagal: avatar headshot.
+        if (!terkirimRb) {
+          const avatarUtamaRb = r.avatar_headshot || r.avatar_full;
+          if (avatarUtamaRb) {
+            try {
+              const avatarRb = await unduhGambarRb(avatarUtamaRb);
+              if (avatarRb) {
+                const { buf: mediaRb, ct: ctRb } = await jpegkan(avatarRb.buf, avatarRb.ct);
+                const thumbRb = await genThumbnail(mediaRb, ctRb);
+                await client.message.send(jid, {
+                  type: 'image', media: mediaRb, mimetype: ctRb, caption,
+                  ...(thumbRb ? { jpegThumbnail: thumbRb } : {}),
+                });
+                terkirimRb = true;
+              }
+            } catch (eAvatarRb) {
+              console.warn('[stalkroblox] avatar dilewati:', eAvatarRb.message);
+            }
+          }
+        }
 
-        // Avatar: pakai headshot untuk caption, avatar penuh sebagai gambar kedua bila ada.
-        const avatarUtamaRb = r.avatar_headshot || r.avatar_full;
-        if (avatarUtamaRb) {
+        if (!terkirimRb) await reply(caption);
+
+        // Avatar penuh hanya dikirim bila poster API tidak dipakai, supaya tidak dobel gambar.
+        if (!terkirimRb && r.avatar_full && r.avatar_full !== r.avatar_headshot) {
           try {
-            const imgRes = await axios.get(String(avatarUtamaRb).replace(/&amp;/g, '&'), {
-              responseType: 'arraybuffer', timeout: 20000,
-              headers: { 'User-Agent': 'Mozilla/5.0' },
-            });
-            const imgBuf = Buffer.from(imgRes.data || []);
-            if (imgBuf.length > 500) {
-              const { buf: mediaRb, ct: ctRb } = await jpegkan(imgBuf, imgRes.headers['content-type'] || 'image/png');
+            const fullRb = await unduhGambarRb(r.avatar_full);
+            if (fullRb) {
+              const { buf: mediaRb, ct: ctRb } = await jpegkan(fullRb.buf, fullRb.ct);
               const thumbRb = await genThumbnail(mediaRb, ctRb);
               await client.message.send(jid, {
                 type: 'image', media: mediaRb, mimetype: ctRb,
-                caption,
-                ...(thumbRb ? { jpegThumbnail: thumbRb } : {}),
-              });
-            } else {
-              await reply(caption);
-            }
-          } catch (eAvatarRb) {
-            console.warn('[stalkroblox] avatar dilewati:', eAvatarRb.message);
-            await reply(caption);
-          }
-        } else {
-          await reply(caption);
-        }
-
-        // Avatar penuh opsional sebagai gambar terpisah, bukan menggantikan headshot.
-        if (r.avatar_full && r.avatar_full !== avatarUtamaRb) {
-          try {
-            const fullResRb = await axios.get(String(r.avatar_full).replace(/&amp;/g, '&'), {
-              responseType: 'arraybuffer', timeout: 20000,
-              headers: { 'User-Agent': 'Mozilla/5.0' },
-            });
-            const fullBufRb = Buffer.from(fullResRb.data || []);
-            if (fullBufRb.length > 500) {
-              const { buf: mediaFullRb, ct: ctFullRb } = await jpegkan(fullBufRb, fullResRb.headers['content-type'] || 'image/png');
-              const thumbFullRb = await genThumbnail(mediaFullRb, ctFullRb);
-              await client.message.send(jid, {
-                type: 'image', media: mediaFullRb, mimetype: ctFullRb,
                 caption: `Avatar penuh @${usernameTampil}`,
-                ...(thumbFullRb ? { jpegThumbnail: thumbFullRb } : {}),
+                ...(thumbRb ? { jpegThumbnail: thumbRb } : {}),
               });
             }
           } catch (eFullRb) {
