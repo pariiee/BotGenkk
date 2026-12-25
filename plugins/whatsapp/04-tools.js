@@ -4357,7 +4357,13 @@ ${rapikanError(e)}`);
         const loadingSent = await client.message.send(jid, mess.loading);
         const loadingId   = loadingSent?.key?.id || loadingSent?.id || null;
 
-        const { url: fileUrl, expires, size } = await uploadInfo(buffer, filename, mime);
+        // .tourl memakai tmpfiles sesuai permintaan owner. Endpoint ini
+        // menerima gambar/stiker dan mengembalikan result.file_url dengan
+        // masa berlaku 3600 detik. tourl2 tetap memakai top4top permanen.
+        const { url: fileUrl, expires, size } = await uploadInfo(buffer, filename, mime, {
+          endpoint: 'api/upload/tmpfiles',
+          timeout: 45000,
+        });
 
         const typeEmoji = {
           imageMessage:    T('tools.tourl.gambar'),
