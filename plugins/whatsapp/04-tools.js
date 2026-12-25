@@ -1095,16 +1095,31 @@ module.exports = async function toolsHandler(ctx) {
       const mauMp3   = command === 'tomp3';
       const rawMsg   = msg.message || {};
       const msgType  = Object.keys(rawMsg)[0] || '';
-      const quoted   = rawMsg?.extendedTextMessage?.contextInfo?.quotedMessage;
+      const contextInfoTovn = rawMsg?.extendedTextMessage?.contextInfo
+        || rawMsg?.audioMessage?.contextInfo
+        || rawMsg?.videoMessage?.contextInfo
+        || rawMsg?.stickerMessage?.contextInfo
+        || rawMsg?.audioStickerMessage?.contextInfo
+        || null;
+      const quoted   = contextInfoTovn?.quotedMessage;
       const quotedType = quoted ? Object.keys(quoted)[0] : null;
 
-      // Hasil .sa = stickerMessage dengan audioMessage di dalamnya. Ambil
-      // audio tempelannya, bukan gambar stikernya.
-      const audioStikerLangsung = rawMsg?.stickerMessage?.audioMessage;
-      const audioStikerQuoted   = quoted?.stickerMessage?.audioMessage;
+      // Stiker audio dapat datang sebagai stickerMessage.audioMessage ataupun
+      // dibungkus audioStickerMessage.message.stickerMessage. Salinan quote WA
+      // sering tidak membawa audioMessage, jadi cocokkan fileSha256 stiker ke
+      // cache stikerAudioCache yang sudah ada.
+      const audioCacheTovn = require('../../engine/stikerAudioCache');
+      const stikerDariWadah = (wadah) => audioCacheTovn.dariKonten(wadah) || wadah?.stickerMessage || null;
+      const stikerLangsungTovn = stikerDariWadah(rawMsg?.audioStickerMessage) || stikerDariWadah(rawMsg);
+      const stikerQuotedTovn = stikerDariWadah(quoted?.audioStickerMessage) || stikerDariWadah(quoted);
+      let audioStikerLangsung = stikerLangsungTovn?.audioMessage || null;
+      let audioStikerQuoted = stikerQuotedTovn?.audioMessage || null;
+      if (!audioStikerLangsung && stikerLangsungTovn) audioStikerLangsung = audioCacheTovn.ambil(stikerLangsungTovn);
+      if (!audioStikerQuoted && stikerQuotedTovn) audioStikerQuoted = audioCacheTovn.ambil(stikerQuotedTovn);
+
       const allowed  = ['audioMessage', 'videoMessage', 'documentMessage'];
-      const isDirect = allowed.includes(msgType) || Boolean(audioStikerLangsung);
-      const isQuoted = allowed.includes(quotedType) || Boolean(audioStikerQuoted);
+      const isDirect = allowed.includes(msgType) || msgType === 'audioStickerMessage' || Boolean(audioStikerLangsung);
+      const isQuoted = allowed.includes(quotedType) || quotedType === 'audioStickerMessage' || Boolean(audioStikerQuoted);
 
       if (!isDirect && !isQuoted) {
         await reply(T('tools.tovn.butuh_media', { p, cmd: command, jenis: mauMp3 ? 'MP3' : T('tools.istilah.voice_note') }));
@@ -1120,13 +1135,18 @@ module.exports = async function toolsHandler(ctx) {
         const { spawn } = require('child_process');
 
         let srcType, srcContent;
-        if (isDirect) {
+        const pakaiQuotedTovn = Boolean(quoted) && (isQuoted && (!isDirect || msgType === 'extendedTextMessage'));
+        if (pakaiQuotedTovn) {
+          srcType    = audioStikerQuoted ? 'audioMessage' : quotedType;
+          srcContent = audioStikerQuoted || quoted?.[srcType];
+        } else if (isDirect) {
           srcType    = audioStikerLangsung ? 'audioMessage' : msgType;
           srcContent = audioStikerLangsung || rawMsg[srcType];
         } else {
           srcType    = audioStikerQuoted ? 'audioMessage' : quotedType;
-          srcContent = audioStikerQuoted || quoted[srcType];
+          srcContent = audioStikerQuoted || quoted?.[srcType];
         }
+        if (!srcContent) throw new Error(T('tools.tovn.butuh_media', { p, cmd: command, jenis: mauMp3 ? 'MP3' : T('tools.istilah.voice_note') }));
         const fixed = Object.assign({}, srcContent);
         for (const f of ['mediaKey','fileSha256','fileEncSha256']) {
           if (typeof fixed[f] === 'string') fixed[f] = Buffer.from(fixed[f], 'base64');
