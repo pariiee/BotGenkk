@@ -6831,8 +6831,8 @@ ${rapikanError(e)}`); }
     }
 
     // ── ml / stalkml — Stalk akun Mobile Legends ─────────────────────────────
-    // API mengembalikan `poster` berupa tautan HALAMAN tmpfiles, bukan gambar.
-    // URL gambar aslinya harus dipungut dari HTML halaman itu dulu.
+    // Gambar utama diambil dari result.poster. Caption hanya ringkasan akun;
+    // detail statistik lengkap sudah divisualkan oleh poster API.
     case 'ml':
     case 'stalkml': {
       const mlId = args[0], mlZone = args[1];
@@ -6848,80 +6848,104 @@ ${rapikanError(e)}`); }
         await react(mess.reactLoading);
         const axios = require('axios');
         const { data } = await axios.get(`${process.env.BASE_API}api/stalk/ml`, {
-          params: { roleId: mlId, zoneId: mlZone },
-          headers: { 'X-API-Key': process.env.KEY_API }, timeout: 30000,
+          params: { roleId: mlId, zoneId: mlZone, battles: '0' },
+          headers: { 'X-API-Key': process.env.KEY_API }, timeout: 60000,
+          validateStatus: () => true,
         });
-        const d = data?.result;
+        const d = data?.result ?? data?.results;
         const pr = d?.profile;
-        if (!pr) throw new Error(T('tools.err.user_tidak_ada'));
+        if (!data?.success || !pr) throw new Error(data?.message || T('tools.err.user_tidak_ada'));
         const st = d.stats || {};
-        const rank = pr.rank?.fullName || pr.rank?.name || '-';
+        const { teksApi } = require('../../engine/htmlText');
+        const namaMl = teksApi(pr.name || st.name || '-');
+        const rank = teksApi(pr.rank?.fullName || pr.rank?.name || '-');
+        const numMl = (v) => Number(v || 0).toLocaleString('id-ID');
 
-        let text = `🎮 *MOBILE LEGENDS — STALK*\n\n`;
-        text += `👤 Nama      : *${pr.name || '-'}*\n`;
-        text += `🆔 ID        : ${pr.roleId} (${pr.zoneId})\n`;
-        text += `⭐ Level     : ${pr.level || '-'}\n`;
-        text += `🏆 Rank      : ${rank} (${pr.rankPoints || 0} poin)\n`;
-        if (Array.isArray(pr.location) && pr.location.length) {
-          text += `🌏 Lokasi    : ${pr.location.filter(Boolean).join(', ')}\n`;
+        let text = `🎮 *MOBILE LEGENDS*\n\n`;
+        text += `👤 *${namaMl}*\n`;
+        text += `🆔 ${pr.roleId} (${pr.zoneId}) · ⭐ Level ${pr.level || '-'}\n`;
+        text += `🏆 ${rank}${pr.rankPoints !== undefined ? ` · ${numMl(pr.rankPoints)} poin` : ''}\n`;
+        if (Array.isArray(pr.location) && pr.location.filter(Boolean).length) {
+          text += `🌏 ${teksApi(pr.location.filter(Boolean).join(', '))}\n`;
         }
-        if (st.totalMatches) {
-          text += `\n📊 *STATISTIK*\n`;
-          text += `⚔️ Total Match : ${Number(st.totalMatches).toLocaleString('id-ID')}\n`;
-          if (st.wins !== undefined) {
-            text += `✅ Menang     : ${Number(st.wins).toLocaleString('id-ID')} · `;
-            text += `❌ Kalah : ${Number(st.losses || 0).toLocaleString('id-ID')}\n`;
-          }
-          if (st.winRate !== undefined) text += `📉 Winrate    : ${st.winRate}%\n`;
-          if (st.mvp !== undefined) text += `🏅 MVP        : ${Number(st.mvp).toLocaleString('id-ID')}\n`;
-          // Pemetaan istilah MLBB: penta = Savage (5 kill tanpa mati),
-          // quadra = Maniac (4), triple = Triple Kill (3), double = Double Kill (2).
-          const k = st.kills || {};
-          const baris = [];
-          if (k.penta)  baris.push(`Savage ${Number(k.penta).toLocaleString('id-ID')}`);
-          if (k.quadra) baris.push(`Maniac ${Number(k.quadra).toLocaleString('id-ID')}`);
-          if (k.triple) baris.push(`Triple ${Number(k.triple).toLocaleString('id-ID')}`);
-          if (k.double) baris.push(`Double ${Number(k.double).toLocaleString('id-ID')}`);
-          if (baris.length) text += `🎯 Kill beruntun : ${baris.join(' · ')}\n`;
-          if (st.avg && st.avg.kda !== undefined) text += `⚡ Rata KDA   : ${st.avg.kda}\n`;
+        text += `\n⚔️ ${numMl(st.totalMatches ?? pr.totalMatches)} match`;
+        if (st.winRate !== undefined) text += ` · 📉 ${st.winRate}% winrate`;
+        text += `\n`;
+        if (st.wins !== undefined || st.losses !== undefined) {
+          text += `✅ ${numMl(st.wins)} menang · ❌ ${numMl(st.losses)} kalah\n`;
         }
-        if (pr.heroCount) text += `\n🦸 Hero      : ${pr.heroCount} · Skin: ${pr.skinCount || 0}\n`;
-        if (pr.battleLikes) text += `👍 Likes     : ${Number(pr.battleLikes).toLocaleString('id-ID')}\n`;
-        if (pr.creditScore !== undefined) text += `💳 Skor kredit : ${pr.creditScore}/100 (penalti kalau sering AFK/leave)\n`;
-        if (pr.lastLoginPht) text += `🕐 Terakhir login: ${pr.lastLoginPht}\n`;
-        text = text.trim();
+        if (st.mvp !== undefined) text += `🏅 ${numMl(st.mvp)} MVP`;
+        if (st.avg?.kda !== undefined) text += ` · ⚡ KDA ${st.avg.kda}`;
+        text += `\n`;
+        if (pr.heroCount !== undefined || pr.skinCount !== undefined) {
+          text += `🦸 ${numMl(pr.heroCount)} hero · 🎨 ${numMl(pr.skinCount)} skin\n`;
+        }
+        if (pr.followers !== undefined || pr.battleLikes !== undefined) {
+          text += `👥 ${numMl(pr.followers)} followers · 👍 ${numMl(pr.battleLikes ?? pr.likes)} likes\n`;
+        }
+        if (pr.creditScore !== undefined) text += `💳 Skor kredit: ${pr.creditScore}\n`;
+        if (pr.lastLoginPht) text += `🕐 Login terakhir: ${teksApi(pr.lastLoginPht)}`;
 
-        // Gambar: pungut URL asli dari halaman tmpfiles, lalu kirim sebagai foto.
-        let media = null;
-        try {
-          if (d.poster) {
-            const h = await axios.get(d.poster, {
-              timeout: 20000, maxRedirects: 5, headers: { 'User-Agent': 'Mozilla/5.0' },
-            });
-            const m = String(h.data).match(/https:\/\/tmpfiles\.org\/dl\/[^"' <>]+\.(?:png|jpg|jpeg|webp)/i);
-            if (m) {
-              const img = await axios.get(m[0], {
-                responseType: 'arraybuffer', timeout: 25000, maxRedirects: 5,
-                headers: { 'User-Agent': 'Mozilla/5.0', Referer: d.poster },
+        // Unduh gambar dengan dukungan URL langsung maupun halaman tmpfiles.
+        const unduhMl = async (urlMl) => {
+          if (!urlMl || typeof urlMl !== 'string') return null;
+          let resMl = await axios.get(urlMl.replace(/&amp;/g, '&'), {
+            responseType: 'arraybuffer', timeout: 30000, maxRedirects: 5,
+            headers: { 'User-Agent': 'Mozilla/5.0' }, validateStatus: () => true,
+          });
+          let ctMl = String(resMl.headers['content-type'] || '');
+          let bufMl = Buffer.from(resMl.data || []);
+          if (!/^image\//i.test(ctMl) && /tmpfiles\.org/.test(urlMl)) {
+            const htmlMl = bufMl.toString('utf8');
+            const cocokMl = htmlMl.match(/https:\/\/tmpfiles\.org\/dl\/[^"' <>]+\.(?:png|jpg|jpeg|webp)/i);
+            if (cocokMl) {
+              resMl = await axios.get(cocokMl[0], {
+                responseType: 'arraybuffer', timeout: 30000, maxRedirects: 5,
+                headers: { 'User-Agent': 'Mozilla/5.0', Referer: urlMl },
               });
-              const buf = Buffer.from(img.data || []);
-              if (buf.length > 1000) media = { buf, ct: img.headers['content-type'] || 'image/png' };
+              ctMl = String(resMl.headers['content-type'] || '');
+              bufMl = Buffer.from(resMl.data || []);
             }
           }
-        } catch { /* poster opsional — teks tetap dikirim */ }
+          return /^image\//i.test(ctMl) && bufMl.length > 1000 ? { buf: bufMl, ct: ctMl } : null;
+        };
 
-        if (media) {
-          const thumb = await genThumbnail(media.buf, media.ct);
+        let mediaMl = null;
+        if (d.poster) {
+          try {
+            mediaMl = await unduhMl(d.poster);
+            if (mediaMl) console.log(`[ml] poster API diterima: ${mediaMl.buf.length} byte`);
+            else console.warn('[ml] result.poster tidak menghasilkan gambar');
+          } catch (ePosterMl) {
+            console.warn('[ml] poster gagal:', ePosterMl.message);
+          }
+        } else {
+          console.warn('[ml] result.poster tidak ada');
+        }
+
+        // Cadangan: avatar akun bila poster tidak tersedia.
+        if (!mediaMl) {
+          const avatarMl = d.avatarUrlHd || d.avatarUrl || pr.faceUrlHd || pr.faceUrl;
+          if (avatarMl) {
+            try { mediaMl = await unduhMl(avatarMl); } catch { /* fallback teks */ }
+          }
+        }
+
+        if (mediaMl) {
+          const { buf: mediaFixMl, ct: ctFixMl } = await jpegkan(mediaMl.buf, mediaMl.ct);
+          const thumbMl = await genThumbnail(mediaFixMl, ctFixMl, 96);
           await client.message.send(jid, {
-            type: 'image', media: media.buf, mimetype: media.ct, caption: text,
-            ...(thumb ? { jpegThumbnail: thumb } : {}),
+            type: 'image', media: mediaFixMl, mimetype: ctFixMl, caption: text.trim(),
+            ...(thumbMl ? { jpegThumbnail: thumbMl } : {}),
           });
         } else {
-          await reply(text);
+          await reply(text.trim());
         }
         await react(mess.reactSuccess);
-      } catch (e) { await react(mess.reactError); await reply(`${mess.error}
-${rapikanError(e)}`); }
+      } catch (e) {
+        await react(mess.reactError);
+        await reply(`${mess.error}\n${rapikanError(e)}`);
+      }
       return true;
     }
 
