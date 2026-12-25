@@ -3732,7 +3732,7 @@ ${rapikanError(e)}`); }
       if (/^https?:\/\//i.test(qPin) && /pin\.it|pinterest\./i.test(qPin)) {
         try {
           await react(mess.reactLoading);
-          await kirimMediaPinterest({ client, jid, url: qPin, mess });
+          await kirimMediaPinterest({ client, jid, url: qPin, mess, T });
           await react(mess.reactSuccess);
         } catch (e) { await react(mess.reactError); await reply(T('tools.err.pin_download_gagal', { err: rapikanError(e) })); }
         return true;
