@@ -126,6 +126,7 @@ const TABLES = {
     ['last_koboy',     "DATETIME DEFAULT NULL"],
     ['last_airdrop',   "DATETIME DEFAULT NULL"],
     ['last_maling',    "DATETIME DEFAULT NULL"],
+    ['last_hadiah',   "DATETIME DEFAULT NULL"],
   ],
 };
 

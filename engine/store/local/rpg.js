@@ -18,7 +18,7 @@ const KOLOM_RPG = new Set([
   'hewan_json', 'registered', 'premium', 'premium_expired', 'serial',
   'last_claim', 'last_daily', 'last_hourly', 'last_weekly', 'last_dailymisi',
   'last_kerja', 'last_gajian', 'last_mancing', 'last_berburu', 'last_dungeon',
-  'last_adventure', 'last_koboy', 'last_airdrop', 'last_maling', 'last_bertarung',
+  'last_adventure', 'last_koboy', 'last_airdrop', 'last_maling', 'last_hadiah', 'last_bertarung',
   'energi', 'last_energi', 'bank', 'koin', 'sword', 'armor',
 ]);
 

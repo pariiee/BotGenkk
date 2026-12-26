@@ -178,6 +178,7 @@ const DESKRIPSI = {
   "jarak": "Hitung jarak antara dua tempat",
   "jawa": "Pepatah bahasa Jawa",
   "job": "Lihat pekerjaan kamu sekarang",
+  "hadiah": "Pilih 1 dari 3 kotak hadiah, cooldown 1 jam",
   "jodoh": "Cek kecocokan kamu sama orang lain",
   "kalendershalat": "Jadwal shalat satu bulan penuh",
   "kalkulator": "Hitung ekspresi matematika",

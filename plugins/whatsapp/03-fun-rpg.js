@@ -23,11 +23,14 @@ const tictactoeGames = new Map(); // roomId -> game object
 const dungeonRooms   = new Map(); // roomId -> dungeon room object
 const koboyStore     = new Map(); // sender -> { penjahat, botId, expires }
 const airdropStore   = new Map(); // sender -> { angka, botId, expires }
+const hadiahStore    = new Map(); // `${botId}:${sender}` -> sesi 3 kotak
 
 const DAILY_COOLDOWN  = 86400 * 1000;
 const DAILY_REWARD    = 500;
 const KERJA_COOLDOWN  = 3600 * 1000;       // 1 jam
 const MANCING_COOLDOWN = 30 * 60 * 1000;  // 30 menit
+const HADIAH_COOLDOWN = 60 * 60 * 1000;   // 1 jam
+const HADIAH_SELESAI  = 2 * 60 * 1000;    // sesi pilihan kedaluwarsa
 
 const IKAN_TABLE = [
   { nama: 'Ikan Mas',       tier: 'Kecil',  min: 30,   max: 80,   emoji: '🐟', xp: 3  },
@@ -1056,6 +1059,135 @@ module.exports = async function funRpgHandler(ctx) {
   switch (command) {
 
     // ── jodoh ──────────────────────────────────────────────────────────────
+    case 'hadiah': {
+      const kunciHadiah = `${botData.id}:${sender}`;
+      const subHadiah = String(args[0] || '').trim().toLowerCase();
+      const sesiLama = hadiahStore.get(kunciHadiah);
+      if (sesiLama && sesiLama.expires < Date.now()) hadiahStore.delete(kunciHadiah);
+      const sesi = hadiahStore.get(kunciHadiah);
+
+      try {
+        // Memilih kotak hanya untuk pemilik sesi yang masih aktif.
+        if (/^[123]$/.test(subHadiah)) {
+          if (!sesi) {
+            await reply(`❌ Tidak ada kotak hadiah aktif. Ketik *${p}hadiah* untuk mulai.`);
+            return true;
+          }
+          hadiahStore.delete(kunciHadiah);
+          const m = await getOrCreateMember(botData.id, sender, pushName);
+          if (!m || Number(m.registered) !== 1) {
+            await reply(`❌ Daftar RPG dulu dengan *${p}daftar* sebelum membuka hadiah.`);
+            return true;
+          }
+
+          const pilihan = Number(subHadiah) - 1;
+          const jackpot = sesi.pilihan[pilihan].jackpot;
+
+          // Klaim cooldown SEBELUM menghitung/memberi hadiah. Hanya satu request
+          // yang menang bila user mengklik beberapa kotak secara bersamaan.
+          const klaimHadiah = await klaimBerkala(botData.id, sender, 'last_hadiah', HADIAH_COOLDOWN);
+          if (!klaimHadiah) {
+            await reply('⏳ Hadiah ini sudah diklaim atau cooldown 1 jam masih berjalan.');
+            return true;
+          }
+
+          const dataHadiah = bacaJson(m);
+          const fieldsHadiah = {};
+          let teksHadiah;
+
+          if (jackpot) {
+            // Jackpot selalu gabungan money + XP besar.
+            const money = 10000 + Math.floor(Math.random() * 10001); // 10.000–20.000
+            const xp = 500 + Math.floor(Math.random() * 501);        // 500–1.000
+            const xpBaru = calcXpLevel(m.xp, m.level || 1, xp);
+            fieldsHadiah.money = (Number(m.money) || 0) + money;
+            fieldsHadiah.xp = xpBaru.xp;
+            fieldsHadiah.level = xpBaru.level;
+            teksHadiah = `🎉 *JACKPOT!*\n🪙 +${formatNum(money)} money\n✨ +${formatNum(xp)} XP`;
+            if (xpBaru.level > (Number(m.level) || 1)) teksHadiah += `\n🆙 Naik ke level *${xpBaru.level}*!`;
+          } else {
+            // Dua kotak lain: money/XP kecil atau item toko harga terjangkau.
+            const roll = Math.random();
+            if (roll < 0.45) {
+              const money = 250 + Math.floor(Math.random() * 751); // 250–1.000
+              fieldsHadiah.money = (Number(m.money) || 0) + money;
+              teksHadiah = `🎁 Hadiah biasa: 🪙 +${formatNum(money)} money`;
+            } else if (roll < 0.8) {
+              const xp = 25 + Math.floor(Math.random() * 76);      // 25–100
+              const xpBaru = calcXpLevel(m.xp, m.level || 1, xp);
+              fieldsHadiah.xp = xpBaru.xp;
+              fieldsHadiah.level = xpBaru.level;
+              teksHadiah = `🎁 Hadiah biasa: ✨ +${formatNum(xp)} XP`;
+              if (xpBaru.level > (Number(m.level) || 1)) teksHadiah += `\n🆙 Naik ke level *${xpBaru.level}*!`;
+            } else {
+              const kandidat = STORE_ITEMS.filter(i => i.type !== 'special' && i.type !== 'magic' && Number(i.price) <= 1000);
+              const item = kandidat[Math.floor(Math.random() * kandidat.length)];
+              const inv = bacaItem(m);
+              inv[String(item.id)] = (Number(inv[String(item.id)]) || 0) + 1;
+              dataHadiah[KEY_ITEM] = inv;
+              teksHadiah = `🎁 Hadiah biasa: ${emojiItem(item)} *${item.name}* ×1`;
+            }
+          }
+
+          // Cooldown sudah diklaim atomik di last_hadiah sebelum hadiah dihitung.
+          fieldsHadiah.hewan_json = JSON.stringify(dataHadiah);
+          await updateMember(botData.id, sender, fieldsHadiah);
+
+          await client.message.send(jid,
+            `📦 *Kotak ${pilihan + 1} dibuka!*\n\n${teksHadiah}\n\n⏳ Bisa main lagi 1 jam lagi.`,
+            { mentions: [sender] }
+          );
+          return true;
+        }
+
+        if (subHadiah && subHadiah !== 'main' && subHadiah !== 'buka') {
+          await reply(`Gunakan *${p}hadiah* untuk mulai, lalu *${p}hadiah 1*, *${p}hadiah 2*, atau *${p}hadiah 3*.`);
+          return true;
+        }
+
+        if (sesi) {
+          await reply(`📦 Kotakmu masih aktif. Pilih *${p}hadiah 1*, *${p}hadiah 2*, atau *${p}hadiah 3*.`);
+          return true;
+        }
+
+        const m = await getOrCreateMember(botData.id, sender, pushName);
+        if (!m || Number(m.registered) !== 1) {
+          await reply(`❌ Daftar RPG dulu dengan *${p}daftar* sebelum main hadiah.`);
+          return true;
+        }
+        const sisaHadiah = Math.max(0, cdRemain(m.last_hadiah, HADIAH_COOLDOWN));
+        if (sisaHadiah > 0) {
+          const menit = Math.floor(sisaHadiah / 60000);
+          const detik = Math.floor((sisaHadiah % 60000) / 1000);
+          await reply(`⏳ Cooldown *.hadiah* masih *${menit} menit ${detik} detik*. Coba lagi nanti.`);
+          return true;
+        }
+
+        // Satu dari tiga kotak adalah jackpot; posisinya diacak per sesi.
+        const posisiJackpot = Math.floor(Math.random() * 3);
+        hadiahStore.set(kunciHadiah, {
+          botId: botData.id,
+          jid,
+          sender,
+          pilihan: [0, 1, 2].map(i => ({ jackpot: i === posisiJackpot })),
+          expires: Date.now() + HADIAH_SELESAI,
+        });
+        await client.message.send(jid,
+          `🎁 *PILIH HADIAHmu!*\n\n` +
+          `1️⃣ 📦\n2️⃣ 📦\n3️⃣ 📦\n\n` +
+          `Ada *2 hadiah random* dan *1 JACKPOT* money + XP besar!\n` +
+          `Pilih dengan *${p}hadiah 1*, *${p}hadiah 2*, atau *${p}hadiah 3*.\n` +
+          `_Sesi berakhir dalam 2 menit. Cooldown 1 jam setelah dibuka._`,
+          { mentions: [sender] }
+        );
+        return true;
+      } catch (e) {
+        hadiahStore.delete(kunciHadiah);
+        await reply(T('rpg.gagal', { v1: rapikanError(e) }));
+        return true;
+      }
+    }
+
     case 'jodoh': {
       if (!isGroup) { await reply(mess.OnlyGroup); return true; }
       try {
