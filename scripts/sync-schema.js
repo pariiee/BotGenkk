@@ -23,6 +23,10 @@ const TABLES = {
   ],
   streak_activity: [],
   streak_ajakan: [],
+  group_settings: [
+    ['antikudeta', "TINYINT(1) NOT NULL DEFAULT 0"],
+    ['antikudeta_owner', "VARCHAR(100) DEFAULT NULL"],
+  ],
   // Kolom langganan. Dulu cuma ada di DB produksi — DB lokal / instalasi baru
   // ketinggalan, lalu /api/auth/me dan billing mati dengan ER_BAD_FIELD_ERROR.
   users: [
@@ -268,6 +272,8 @@ const CREATE_TABLES = [
     welcome_msg  TEXT DEFAULT NULL,
     bye_msg      TEXT DEFAULT NULL,
     detect       TINYINT(1) NOT NULL DEFAULT 0,
+    antikudeta   TINYINT(1) NOT NULL DEFAULT 0,
+    antikudeta_owner VARCHAR(100) DEFAULT NULL,
     autoacc      TINYINT(1) NOT NULL DEFAULT 0,
     document     TINYINT(1) NOT NULL DEFAULT 0,
     open_time    VARCHAR(5) DEFAULT NULL,

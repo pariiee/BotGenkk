@@ -34,6 +34,7 @@ const KOLOM_BOT = [
 
 const KOLOM_GRUP = [
   'welcome_msg', 'bye_msg', 'detect', 'autoacc', 'document', 'open_time', 'close_time',
+  'antikudeta', 'antikudeta_owner',
   'limit_daily', 'welcome_on', 'bye_on', 'open_msg', 'close_msg', 'left_at',
 ];
 

@@ -156,6 +156,7 @@ const FITUR_INFO = {
   detect:      { emoji: '🔔', label: 'Detect',      desc: 'Notifikasi perubahan grup (nama, icon, dll)',   scope: 'db' },
   autoacc:     { emoji: '✅', label: 'Autoacc',     desc: 'Auto approve join request grup',               scope: 'db' },
   document:    { emoji: '📄', label: 'Document',    desc: 'Kirim ulang dokumen sebagai file biasa',        scope: 'db' },
+  antikudeta:  { emoji: '🛡️', label: 'Anti-kudeta', desc: 'Jadikan admin/masukkan lagi owner yang di-demote/dikeluarkan admin lain', scope: 'db', col: 'antikudeta' },
   // welcome/bye: saklar disimpan di kolom sendiri (welcome_on/bye_on), teksnya
   // nggak kesentuh — jadi off/on bolak-balik nggak ngehapus teks custom.
   welcome:     { emoji: '👋', label: 'Welcome',     desc: 'Sambutan otomatis saat member masuk grup',      scope: 'db', col: 'welcome_on' },
@@ -176,12 +177,12 @@ const FITUR_INFO = {
 
 // ─── Helper: get DB group setting ─────────────────────────────────────────────
 async function getDbGroupSetting(botId, groupJid) {
-  const kosong = { detect: 0, autoacc: 0, document: 0, welcome_on: 1, bye_on: 1 };
+  const kosong = { detect: 0, autoacc: 0, document: 0, antikudeta: 0, welcome_on: 1, bye_on: 1 };
   try {
     const row = await db.groupSettings.get(botId, groupJid);
     if (!row) return kosong;
-    const { detect, autoacc, document, welcome_on, bye_on } = row;
-    return { detect, autoacc, document, welcome_on, bye_on };
+    const { detect, autoacc, document, antikudeta, welcome_on, bye_on } = row;
+    return { detect, autoacc, document, antikudeta, welcome_on, bye_on };
   } catch { return kosong; }
 }
 
@@ -461,6 +462,46 @@ module.exports = async function proteksiHandler(ctx) {
       return true;
     }
 
+    // Anti-kudeta hanya boleh diaktifkan oleh superadmin/owner grup.
+    // Admin biasa tidak boleh menunjuk diri sendiri sebagai owner yang dilindungi.
+    if (fitur === 'antikudeta') {
+      let meta = null;
+      try { meta = await client.group.queryGroupMetadata(jid); } catch (e) {
+        await reply('❌ Metadata grup tidak dapat dibaca. Coba lagi nanti.');
+        return true;
+      }
+      const saya = (meta?.participants || []).find((x) => {
+        const kandidat = [x.jid, x.id, x.phoneNumber, x.phoneJid, x.lidJid].filter(Boolean);
+        return kandidat.some((k) => String(k).split('@')[0].split(':')[0] === String(sender).split('@')[0].split(':')[0]);
+      });
+      const superadmin = Boolean(saya?.isSuperAdmin || saya?.admin === 'superadmin');
+      if (!superadmin) {
+        await reply('❌ *Anti-kudeta* hanya bisa diatur oleh *owner/superadmin grup*, bukan admin biasa.');
+        return true;
+      }
+
+      const dbNow = await getDbGroupSetting(botData.id, jid);
+      const current = Boolean(dbNow.antikudeta);
+      if (enable && current) {
+        await reply(T('prot.sudah_aktif', { emoji, label, p, fitur }));
+        return true;
+      }
+      if (!enable && !current) {
+        await reply(T('prot.sudah_mati', { emoji, label, p, fitur }));
+        return true;
+      }
+
+      await db.groupSettings.pastikan(botData.id, jid);
+      await db.groupSettings.set(botData.id, jid, enable
+        ? { antikudeta: 1, antikudeta_owner: sender }
+        : { antikudeta: 0, antikudeta_owner: null });
+      await reply(enable
+        ? `🛡️ *Anti-kudeta diaktifkan* untuk @${sender.split('@')[0]}.\nBot akan menjadikannya admin lagi/memasukkannya lagi jika diturunkan/dikeluarkan admin lain. Gelar owner grup hanya dapat dikembalikan via WhatsApp. Pastikan bot tetap admin.`
+        : `🛡️ *Anti-kudeta dinonaktifkan*.`,
+        { mentions: enable ? [sender] : [] });
+      return true;
+    }
+
     // DB scope (detect, autoacc, document, welcome, left)
     if (info.scope === 'db') {
       const dbNow = await getDbGroupSetting(botData.id, jid);
@@ -595,6 +636,7 @@ module.exports.statusFitur = async function statusFitur(botId, jid, T) {
     baris('detect',      dbCfg.detect) +
     baris('autoacc',     dbCfg.autoacc) +
     baris('document',    dbCfg.document) +
+    baris('antikudeta',  dbCfg.antikudeta) +
     baris('welcome',     dbCfg.welcome_on) +
     baris('left',        dbCfg.bye_on) +
     '\n' + tr2('prot.sek_global', '*── Global (bot) ──*') + '\n' +

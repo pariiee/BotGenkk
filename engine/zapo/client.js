@@ -1061,6 +1061,8 @@ function createClient({ client, botJid = null, logger = console } = {}) {
     const action = aksi === 'add' ? 'add'
       : aksi === 'remove' || aksi === 'leave' ? 'remove'
       : aksi === 'request' || aksi === 'membership_request' ? 'request'
+      : aksi === 'promote' ? 'promote'
+      : aksi === 'demote' ? 'demote'
       : null;
     if (!action) return null;
     const kolom = (arr) => (arr || []).map((p) => p.jid || p.lidJid || p.phoneJid).filter(Boolean).map(bareJid);
