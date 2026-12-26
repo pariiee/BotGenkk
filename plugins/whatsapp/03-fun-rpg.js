@@ -1044,6 +1044,19 @@ module.exports = async function funRpgHandler(ctx) {
     }
   }
 
+  // Pilihan hadiah bisa berupa angka polos: setelah .hadiah, user cukup ketik
+  // 1 / 2 / 3. Hanya pemilik sesi aktif yang pesannya dialihkan ke case hadiah;
+  // angka dari user lain atau di luar sesi tetap diproses plugin/game lain.
+  if (!isCmd && isGroup && /^[123]$/.test(String(body || '').trim())) {
+    const kunciAngkaHadiah = `${botData.id}:${sender}`;
+    const sesiAngka = hadiahStore.get(kunciAngkaHadiah);
+    if (sesiAngka?.expires > Date.now() && sesiAngka.jid === jid) {
+      ctx = { ...ctx, isCmd: true, command: 'hadiah', args: [String(body).trim()] };
+      return funRpgHandler(ctx);
+    }
+    if (sesiAngka) hadiahStore.delete(kunciAngkaHadiah);
+  }
+
   if (!isCmd) return false;
 
   // Satu gerbang penjara: cuma command yang ngasih duit/bahan yang diblokir.
@@ -1141,12 +1154,12 @@ module.exports = async function funRpgHandler(ctx) {
         }
 
         if (subHadiah && subHadiah !== 'main' && subHadiah !== 'buka') {
-          await reply(`Gunakan *${p}hadiah* untuk mulai, lalu *${p}hadiah 1*, *${p}hadiah 2*, atau *${p}hadiah 3*.`);
+          await reply(`Gunakan *${p}hadiah* untuk mulai, lalu ketik *1*, *2*, atau *3*.`);
           return true;
         }
 
         if (sesi) {
-          await reply(`📦 Kotakmu masih aktif. Pilih *${p}hadiah 1*, *${p}hadiah 2*, atau *${p}hadiah 3*.`);
+          await reply(`📦 Kotakmu masih aktif. Ketik *1*, *2*, atau *3* untuk memilih.`);
           return true;
         }
 
@@ -1176,7 +1189,7 @@ module.exports = async function funRpgHandler(ctx) {
           `🎁 *PILIH HADIAHmu!*\n\n` +
           `1️⃣ 📦\n2️⃣ 📦\n3️⃣ 📦\n\n` +
           `Ada *2 hadiah random* dan *1 JACKPOT* money + XP besar!\n` +
-          `Pilih dengan *${p}hadiah 1*, *${p}hadiah 2*, atau *${p}hadiah 3*.\n` +
+          `Ketik *1*, *2*, atau *3* untuk memilih.\n` +
           `_Sesi berakhir dalam 2 menit. Cooldown 1 jam setelah dibuka._`,
           { mentions: [sender] }
         );
