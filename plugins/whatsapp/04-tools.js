@@ -384,14 +384,28 @@ module.exports = async function toolsHandler(ctx) {
     };
     const top = [...list].sort((a, b) => skor(b) - skor(a))[0];
     const tid = top.tid || String(top.url || top.link || '').split('/track/')[1] || '';
+    const trackUrl = top.url || top.link || (tid ? `https://open.spotify.com/track/${tid}` : '');
+    let cover = top.cover || top.image || top.thumbnail || top.thumbnail_url || top.artwork || '';
+
+    // Field cover search terkadang kosong. oEmbed resmi Spotify tetap memberi
+    // thumbnail_url tanpa mengganti sumber lagu ke platform lain.
+    if (!cover && trackUrl) {
+      try {
+        const oembed = await axios.get('https://open.spotify.com/oembed', {
+          params: { url: trackUrl }, timeout: 15000, validateStatus: () => true,
+        });
+        if (oembed.status === 200) cover = oembed.data?.thumbnail_url || '';
+      } catch { /* cover opsional; audio tetap diproses */ }
+    }
+
     return {
       title: top.name || kueri,
       artist: top.artist || '',
       album: top.album || '',
-      cover: top.cover || '',
+      cover,
       dur: top.duration || '',
       tid,
-      url: top.url || top.link || (tid ? `https://open.spotify.com/track/${tid}` : ''),
+      url: trackUrl,
     };
   }
 
@@ -406,6 +420,7 @@ module.exports = async function toolsHandler(ctx) {
 
     // unduh audionya (base64 di dalam JSON)
     let hasil = null;
+    let errorDownloadSpotify = null;
     for (let coba = 0; coba < 2 && !hasil; coba++) {
       try {
         const res = await axios.get(`${base}api/download/spotify`, {
@@ -416,13 +431,27 @@ module.exports = async function toolsHandler(ctx) {
           maxBodyLength: 64 * 1024 * 1024,
         });
         const d = res.data?.result;
-        if (d?.downloadUrl) hasil = d;
+        if (d?.downloadUrl) {
+          hasil = d;
+        } else if (res.status !== 200 || res.data?.success === false) {
+          // Beberapa HTTP client/mock mengembalikan 500 sebagai response normal.
+          errorDownloadSpotify = { response: res };
+          if (res.data?.error?.code === 'tsd_daily_limit_reached') break;
+        }
       } catch (e) {
+        errorDownloadSpotify = e;
         // kuota harian downloader habis → percuma diulang
         if (e?.response?.data?.error?.code === 'tsd_daily_limit_reached') break;
       }
     }
-    if (!hasil) return { ok: false, alasan: T('tools.play.spotify_down'), meta };
+    if (!hasil) {
+      const kode = errorDownloadSpotify?.response?.data?.error?.code;
+      const pesan = errorDownloadSpotify?.response?.data?.message;
+      const alasan = kode === 'tsd_daily_limit_reached'
+        ? 'Kuota harian download Spotify API habis. Coba lagi besok atau gunakan .play.'
+        : (pesan || T('tools.play.spotify_down'));
+      return { ok: false, alasan, meta, kodeError: kode || null };
+    }
 
     const url = String(hasil.downloadUrl);
     const koma = url.indexOf(',');
@@ -3882,40 +3911,76 @@ ${rapikanError(e)}`); }
       if (!qSpot) { await reply(T('tools.spotify.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
-        const axios = require('axios');
-        // BE-nya suka 500 sekali (scrape gagal) → coba 2x sebelum nyerah
-        let list = [], errTerakhir = null;
-        for (let coba = 0; coba < 2 && !list.length; coba++) {
-          try {
-            const res = await axios.get(`${process.env.BASE_API}api/search/spotify`, {
-              params: { query: qSpot }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 25000,
-            });
-            const d = (res.data?.result ?? res.data?.results);
-            list = Array.isArray(d) ? d : (d?.tracks || []);
-          } catch (e) { errTerakhir = e; }
-        }
-        if (!list.length) throw new Error(errTerakhir?.response?.data?.message || T('tools.err.lagu_tidak_ditemukan'));
-        let text = T('tools.spotify.judul', { q: qSpot });
-        list.slice(0, 5).forEach((s, i) => {
-          const nm = s.name || s.judul || s.title || '-';
-          const ar = s.artist || s.artis || '';
-          text += `*${i + 1}. ${nm}*\n`;
-          if (ar)  text += `👤 ${ar}\n`;
-          if (s.album)   text += `💿 ${s.album}\n`;
-          if (s.duration || s.durasi) text += `⏱️ ${s.duration || s.durasi}\n`;
-          const tid = s.tid || (s.url || s.link || '').split('/track/')[1];
-          if (tid) text += `🔗 https://open.spotify.com/track/${tid}\n`;
-          else if (s.url || s.link) text += `🔗 ${s.url || s.link}\n`;
-          text += '\n';
-        });
-        text += T('tools.spotify.hint', { p });
-        await reply(text);
 
-        // Rekomendasi #1 langsung dikirim jadi audio (artis+judul dari Spotify)
-        const top  = list[0];
-        const lagu = await ambilAudioLagu(`${top.name || qSpot} ${(top.artist || '').split(',')[0]}`.trim());
-        if (!lagu.ok) { await react(mess.reactError); await reply(T('tools.spotify.gagal_audio') + `\n_${lagu.alasan || T('tools.umum.coba_lagi')}_`); return true; }
-        await client.message.send(jid, { type: 'audio', media: lagu.buf, mimetype: lagu.mime });
+        // Sumber tetap Spotify: helper ini mengambil metadata + cover + audio
+        // dari api/search/spotify dan api/download/spotify, sama seperti .play.
+        let lagu = await ambilAudioSpotify(qSpot);
+        let catatanAudio = '';
+        if (!lagu.ok) {
+          const metaGagal = lagu.meta;
+          // Metadata/cover Spotify tetap bisa ditampilkan bila search berhasil.
+          // Audio dicoba melalui helper cadangan yang sudah dipakai .play.
+          const cadangan = await ambilAudioLagu(metaGagal
+            ? `${metaGagal.title} ${String(metaGagal.artist || '').split(',')[0]}`.trim()
+            : qSpot);
+          if (!cadangan.ok) {
+            const detail = lagu.alasan || T('tools.play.spotify_down');
+            await react(mess.reactError);
+            await reply(T('tools.spotify.gagal_cari') + `\n_${detail}_`);
+            return true;
+          }
+          catatanAudio = `\n\nℹ️ _Audio Spotify: ${lagu.alasan} Audio dikirim melalui sumber cadangan._`;
+          lagu = {
+            ok: true,
+            buf: cadangan.buf,
+            mime: cadangan.mime,
+            title: metaGagal?.title || cadangan.title || qSpot,
+            artist: metaGagal?.artist || cadangan.artist || '',
+            album: metaGagal?.album || '',
+            cover: metaGagal?.cover || '',
+            dur: metaGagal?.dur || cadangan.dur || '',
+            url: metaGagal?.url || '',
+          };
+        }
+
+        const caption =
+          T('tools.play.judul', { judul: lagu.title || qSpot, dur: lagu.dur ? ` [${lagu.dur}]` : '' }) +
+          `👤 *Artis:* ${lagu.artist || '-'}` +
+          (lagu.album ? `\n💿 *Album:* ${lagu.album}` : '') +
+          (lagu.url ? `\n🔗 ${lagu.url}` : '') +
+          catatanAudio +
+          `\n\n_${T('tools.spotify.hint', { p })}_`;
+
+        // Format kartu lagu: thumbnail/cover dengan caption rapi, kemudian audio.
+        // Jika cover gagal diunduh, caption tetap dikirim sebagai teks agar info
+        // lagu tidak hilang; audio tetap diproses setelahnya.
+        let detailTerkirim = false;
+        if (lagu.cover) {
+          try {
+            const axios = require('axios');
+            const resCover = await axios.get(lagu.cover, {
+              responseType: 'arraybuffer', timeout: 20000,
+              headers: { 'User-Agent': 'Mozilla/5.0' },
+            });
+            const coverBuf = Buffer.from(resCover.data || []);
+            if (coverBuf.length > 500) {
+              const { buf: coverFix, ct: coverCt } = await jpegkan(coverBuf, resCover.headers['content-type'] || 'image/jpeg');
+              const thumbCover = await genThumbnail(coverFix, coverCt);
+              await client.message.send(jid, {
+                type: 'image', media: coverFix, mimetype: coverCt, caption,
+                ...(thumbCover ? { jpegThumbnail: thumbCover } : {}),
+              });
+              detailTerkirim = true;
+            }
+          } catch (eCover) {
+            console.warn('[spotify] cover gagal:', eCover.message);
+          }
+        }
+        if (!detailTerkirim) await reply(caption);
+
+        await client.message.send(jid, {
+          type: 'audio', media: lagu.buf, mimetype: lagu.mime || 'audio/mp4',
+        });
         await react(mess.reactSuccess);
       } catch (e) {
         await react(mess.reactError);
@@ -3923,6 +3988,7 @@ ${rapikanError(e)}`); }
       }
       return true;
     }
+
     // ── spotifylyrics — Lirik dari Spotify ────────────────────────────────
     case 'spotifylyrics':
     case 'slyrics': {
