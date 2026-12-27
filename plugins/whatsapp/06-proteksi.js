@@ -12,7 +12,7 @@
 const fs   = require('fs');
 const path = require('path');
 const { db }   = require('../../engine/store');
-const { daftarOwner, nomorOwner } = require('../../engine/owner');
+const { daftarOwner } = require('../../engine/owner');
 const { getBotGlobalSetting, setBotGlobalSetting } = require('../../config/globalSettings');
 
 const SETTINGS_FILE = path.join(__dirname, '..', 'sessions', 'proteksi-settings.json');
@@ -456,14 +456,15 @@ module.exports = async function proteksiHandler(ctx) {
       return true;
     }
 
-    // Anti-kudeta diperiksa sebagai owner BOT sebelum gerbang admin grup.
+    // Anti-kudeta diperiksa sebagai owner BOT/developer sebelum gerbang admin grup.
     // Fitur grup lain tetap membutuhkan admin/owner seperti sebelumnya.
-    // Anti-kudeta adalah pengaturan owner BOT, bukan owner/superadmin grup.
-    // Owner bot yang mengaktifkan sekaligus menjadi akun yang dilindungi di grup ini.
+    // Anti-kudeta adalah pengaturan owner BOT atau developer, bukan owner/superadmin grup.
+    // Akun owner bot/developer yang mengaktifkan menjadi akun yang dilindungi di grup ini.
     if (fitur === 'antikudeta') {
-      const senderNum = String(sender || '').split('@')[0].split(':')[0].replace(/\D/g, '');
-      if (!nomorOwner(botData, senderNum)) {
-        await reply('❌ *Anti-kudeta* hanya bisa diatur oleh *owner bot*, bukan owner grup/admin grup.');
+      // Role ditetapkan engine: owner bot (termasuk owner tambahan) dan developer.
+      // Jangan hanya memeriksa admin grup; owner grup biasa tetap tidak berhak.
+      if (!ctx.isOwner && !ctx.isDev) {
+        await reply('❌ *Anti-kudeta* hanya bisa diatur oleh *owner bot atau developer*, bukan owner grup/admin grup.');
         return true;
       }
 
@@ -483,8 +484,8 @@ module.exports = async function proteksiHandler(ctx) {
         ? { antikudeta: 1, antikudeta_owner: sender }
         : { antikudeta: 0, antikudeta_owner: null });
       await reply(enable
-        ? `🛡️ *Anti-kudeta diaktifkan oleh owner bot*.\nAkun owner bot yang mengaktifkan akan dilindungi di grup ini. Bot akan menjadikannya admin lagi/memasukkannya lagi jika diturunkan/dikeluarkan admin lain. Gelar owner grup hanya dapat dikembalikan via WhatsApp. Pastikan bot tetap admin.`
-        : `🛡️ *Anti-kudeta dinonaktifkan oleh owner bot*.`,
+        ? `🛡️ *Anti-kudeta diaktifkan oleh owner bot/developer*.\nAkun owner bot/developer yang mengaktifkan akan dilindungi di grup ini. Bot akan menjadikannya admin lagi/memasukkannya lagi jika diturunkan/dikeluarkan admin lain. Gelar owner grup hanya dapat dikembalikan via WhatsApp. Pastikan bot tetap admin.`
+        : `🛡️ *Anti-kudeta dinonaktifkan oleh owner bot/developer*.`,
         { mentions: enable ? [sender] : [] });
       return true;
     }
