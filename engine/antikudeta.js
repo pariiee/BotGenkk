@@ -10,6 +10,7 @@
 
 const { db } = require('./store');
 const { identitas } = require('./identitas');
+const { lidToPn, pnToLid } = require('./jid');
 
 const bare = (jid) => String(jid || '').split('@')[0].split(':')[0];
 const Domain = (jid) => String(jid || '').split('@')[1] || '';
@@ -33,6 +34,36 @@ function sama(botId, a, b) {
   const kb = kandidatIdentitas(botId, b);
   for (const x of ka) if (kb.has(x)) return true;
   return false;
+}
+
+function namaTampilan(meta, botId, jid) {
+  const targetBare = bare(jid);
+  const peserta = (meta?.participants || []).find((p) => {
+    const kandidat = [p.jid, p.id, p.phoneJid, p.phoneNumber, p.lidJid].filter(Boolean);
+    return kandidat.some((k) => bare(k) === targetBare)
+      || kandidat.some((k) => bare(lidToPn(k)) === targetBare)
+      || kandidat.some((k) => bare(pnToLid(k)) === targetBare);
+  });
+  const dariMeta = peserta?.displayName || peserta?.notify || peserta?.name || peserta?.pushName;
+  if (fromMetaValid(dariMeta)) return String(dariMeta).trim();
+  try {
+    const id = identitas(botId, jid);
+    if (fromMetaValid(id?.nama)) return String(id.nama).trim();
+  } catch { /* fallback nomor */ }
+  return targetBare;
+}
+
+function fromMetaValid(v) {
+  return typeof v === 'string' && v.trim() && !/^\d{5,}$/.test(v.trim());
+}
+
+async function namaPeserta(client, botId, jid, target, author) {
+  let meta = null;
+  try { meta = await client.group.queryGroupMetadata(jid); } catch { /* fallback identitas */ }
+  return {
+    target: namaTampilan(meta, botId, target),
+    author: author ? namaTampilan(meta, botId, author) : 'admin lain',
+  };
 }
 
 // Dedupe singkat karena adapter dan listener mentah dapat meneruskan event yang
@@ -80,17 +111,19 @@ async function tangani({ botId, client, event, logBot }) {
   if (action === 'remove' && sama(botId, author, target)) return false;
   if (duplikat(botId, jid, action, target, author)) return false;
 
+  const nama = await namaPeserta(client, botId, jid, target, author);
+
   try {
     if (action === 'demote') {
       await client.group.promoteParticipants(jid, [sebagaiJid(target)]);
       await client.message.send(jid,
-        `🛡️ *Anti-kudeta aktif*\n@${bare(target)} dikembalikan sebagai admin karena diturunkan oleh @${bare(author) || 'admin lain'}.`,
+        `🛡️ *Anti-kudeta aktif*\n*${nama.target}* dikembalikan sebagai admin karena diturunkan oleh *${nama.author}*.`,
         { mentions: [sebagaiJid(target), ...(author ? [sebagaiJid(author)] : [])] }
       );
     } else {
       await client.group.addParticipants(jid, [sebagaiJid(target)]);
       await client.message.send(jid,
-        `🛡️ *Anti-kudeta aktif*\n@${bare(target)} dikeluarkan oleh @${bare(author) || 'admin lain'}, lalu dimasukkan kembali oleh bot.`,
+        `🛡️ *Anti-kudeta aktif*\n*${nama.target}* dikeluarkan oleh *${nama.author}*, lalu dimasukkan kembali oleh bot.`,
         { mentions: [sebagaiJid(target), ...(author ? [sebagaiJid(author)] : [])] }
       );
     }
@@ -100,7 +133,7 @@ async function tangani({ botId, client, event, logBot }) {
     console.error(`[Bot ${botId}] antikudeta gagal memulihkan ${bare(target)}: ${e.message}`);
     try {
       await client.message.send(jid,
-        `⚠️ Anti-kudeta mendeteksi @${bare(target)} ${action === 'demote' ? 'diturunkan' : 'dikeluarkan'}, tetapi bot gagal memulihkan. Pastikan bot masih admin dan punya izin mengelola peserta.`,
+        `⚠️ Anti-kudeta mendeteksi *${nama.target}* ${action === 'demote' ? 'diturunkan' : 'dikeluarkan'}, tetapi bot gagal memulihkan. Pastikan bot masih admin dan punya izin mengelola peserta.`,
         { mentions: [sebagaiJid(target)] }
       );
     } catch { /* grup mungkin sudah tidak dapat diakses */ }
@@ -108,4 +141,4 @@ async function tangani({ botId, client, event, logBot }) {
   }
 }
 
-module.exports = { tangani, bare, sama, kandidatIdentitas };
+module.exports = { tangani, bare, sama, kandidatIdentitas, namaTampilan };

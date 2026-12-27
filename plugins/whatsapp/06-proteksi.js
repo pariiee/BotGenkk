@@ -12,7 +12,7 @@
 const fs   = require('fs');
 const path = require('path');
 const { db }   = require('../../engine/store');
-const { daftarOwner } = require('../../engine/owner');
+const { daftarOwner, nomorOwner } = require('../../engine/owner');
 const { getBotGlobalSetting, setBotGlobalSetting } = require('../../config/globalSettings');
 
 const SETTINGS_FILE = path.join(__dirname, '..', 'sessions', 'proteksi-settings.json');
@@ -456,27 +456,14 @@ module.exports = async function proteksiHandler(ctx) {
       return true;
     }
 
-    // Cek permission: fitur group hanya admin/owner
-    if (!ctx.isAdmin && !ctx.isOwner) {
-      await reply(T('prot.hanya_admin'));
-      return true;
-    }
-
-    // Anti-kudeta hanya boleh diaktifkan oleh superadmin/owner grup.
-    // Admin biasa tidak boleh menunjuk diri sendiri sebagai owner yang dilindungi.
+    // Anti-kudeta diperiksa sebagai owner BOT sebelum gerbang admin grup.
+    // Fitur grup lain tetap membutuhkan admin/owner seperti sebelumnya.
+    // Anti-kudeta adalah pengaturan owner BOT, bukan owner/superadmin grup.
+    // Owner bot yang mengaktifkan sekaligus menjadi akun yang dilindungi di grup ini.
     if (fitur === 'antikudeta') {
-      let meta = null;
-      try { meta = await client.group.queryGroupMetadata(jid); } catch (e) {
-        await reply('❌ Metadata grup tidak dapat dibaca. Coba lagi nanti.');
-        return true;
-      }
-      const saya = (meta?.participants || []).find((x) => {
-        const kandidat = [x.jid, x.id, x.phoneNumber, x.phoneJid, x.lidJid].filter(Boolean);
-        return kandidat.some((k) => String(k).split('@')[0].split(':')[0] === String(sender).split('@')[0].split(':')[0]);
-      });
-      const superadmin = Boolean(saya?.isSuperAdmin || saya?.admin === 'superadmin');
-      if (!superadmin) {
-        await reply('❌ *Anti-kudeta* hanya bisa diatur oleh *owner/superadmin grup*, bukan admin biasa.');
+      const senderNum = String(sender || '').split('@')[0].split(':')[0].replace(/\D/g, '');
+      if (!nomorOwner(botData, senderNum)) {
+        await reply('❌ *Anti-kudeta* hanya bisa diatur oleh *owner bot*, bukan owner grup/admin grup.');
         return true;
       }
 
@@ -496,9 +483,15 @@ module.exports = async function proteksiHandler(ctx) {
         ? { antikudeta: 1, antikudeta_owner: sender }
         : { antikudeta: 0, antikudeta_owner: null });
       await reply(enable
-        ? `🛡️ *Anti-kudeta diaktifkan* untuk @${sender.split('@')[0]}.\nBot akan menjadikannya admin lagi/memasukkannya lagi jika diturunkan/dikeluarkan admin lain. Gelar owner grup hanya dapat dikembalikan via WhatsApp. Pastikan bot tetap admin.`
-        : `🛡️ *Anti-kudeta dinonaktifkan*.`,
+        ? `🛡️ *Anti-kudeta diaktifkan oleh owner bot*.\nAkun owner bot yang mengaktifkan akan dilindungi di grup ini. Bot akan menjadikannya admin lagi/memasukkannya lagi jika diturunkan/dikeluarkan admin lain. Gelar owner grup hanya dapat dikembalikan via WhatsApp. Pastikan bot tetap admin.`
+        : `🛡️ *Anti-kudeta dinonaktifkan oleh owner bot*.`,
         { mentions: enable ? [sender] : [] });
+      return true;
+    }
+
+    // Cek permission: fitur group hanya admin/owner (anti-kudeta sudah returned di atas).
+    if (!ctx.isAdmin && !ctx.isOwner) {
+      await reply(T('prot.hanya_admin'));
       return true;
     }
 
