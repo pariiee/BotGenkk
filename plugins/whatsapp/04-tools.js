@@ -1473,7 +1473,7 @@ ${rapikanError(e)}`);
         // upload foto → dapat URL publik
         const form = new FormData();
         form.append('file', imgBuffer, { filename: `fakech_${Date.now()}.jpg`, contentType: 'image/jpeg' });
-        const uploadRes = await axios.post(`${process.env.BASE_API}api/upload/uguu`, form, {
+        const uploadRes = await axios.post(`${process.env.BASE_API}api/upload/tmpfiles`, form, {
           headers: { ...form.getHeaders(), 'X-API-Key': process.env.KEY_API },
           timeout: 20000,
         });
@@ -1555,7 +1555,7 @@ ${rapikanError(e)}`);
         // upload foto → dapat URL publik
         const form2 = new FormData();
         form2.append('file', imgBuffer, { filename: `fakecall_${Date.now()}.jpg`, contentType: 'image/jpeg' });
-        const uploadRes2 = await axios.post(`${process.env.BASE_API}api/upload/uguu`, form2, {
+        const uploadRes2 = await axios.post(`${process.env.BASE_API}api/upload/tmpfiles`, form2, {
           headers: { ...form2.getHeaders(), 'X-API-Key': process.env.KEY_API },
           timeout: 20000,
         });
@@ -1635,7 +1635,7 @@ ${rapikanError(e)}`);
 
         const form3 = new FormData();
         form3.append('file', imgBuffer, { filename: `fakecallip_${Date.now()}.jpg`, contentType: 'image/jpeg' });
-        const uploadRes3 = await axios.post(`${process.env.BASE_API}api/upload/uguu`, form3, {
+        const uploadRes3 = await axios.post(`${process.env.BASE_API}api/upload/tmpfiles`, form3, {
           headers: { ...form3.getHeaders(), 'X-API-Key': process.env.KEY_API },
           timeout: 20000,
         });
@@ -1776,7 +1776,7 @@ ${rapikanError(e)}`);
 
         const formGc = new FormData();
         formGc.append('file', imgBuffer, { filename: `fakegcios_${Date.now()}.jpg`, contentType: 'image/jpeg' });
-        const uploadResGc = await axios.post(`${process.env.BASE_API}api/upload/uguu`, formGc, {
+        const uploadResGc = await axios.post(`${process.env.BASE_API}api/upload/tmpfiles`, formGc, {
           headers: { ...formGc.getHeaders(), 'X-API-Key': process.env.KEY_API },
           timeout: 20000,
         });
@@ -1861,7 +1861,7 @@ ${rapikanError(e)}`);
 
         const formTele = new FormData();
         formTele.append('file', imgBuffer, { filename: `fakepptele_${Date.now()}.jpg`, contentType: 'image/jpeg' });
-        const uploadResTele = await axios.post(`${process.env.BASE_API}api/upload/uguu`, formTele, {
+        const uploadResTele = await axios.post(`${process.env.BASE_API}api/upload/tmpfiles`, formTele, {
           headers: { ...formTele.getHeaders(), 'X-API-Key': process.env.KEY_API },
           timeout: 20000,
         });
@@ -1928,7 +1928,7 @@ ${rapikanError(e)}`);
           const imgBuffer = Buffer.from(await client.message.downloadBytes({ imageMessage: fixed }));
           const formIg = new FormData();
           formIg.append('file', imgBuffer, { filename: `igqc_${Date.now()}.jpg`, contentType: 'image/jpeg' });
-          const uploadResIg = await axios.post(`${process.env.BASE_API}api/upload/uguu`, formIg, {
+          const uploadResIg = await axios.post(`${process.env.BASE_API}api/upload/tmpfiles`, formIg, {
             headers: { ...formIg.getHeaders(), 'X-API-Key': process.env.KEY_API },
             timeout: 20000,
           });
@@ -2010,7 +2010,7 @@ ${rapikanError(e)}`);
 
         const formIs = new FormData();
         formIs.append('file', imgBuffer, { filename: `igstory_${Date.now()}.jpg`, contentType: 'image/jpeg' });
-        const uploadResIs = await axios.post(`${process.env.BASE_API}api/upload/uguu`, formIs, {
+        const uploadResIs = await axios.post(`${process.env.BASE_API}api/upload/tmpfiles`, formIs, {
           headers: { ...formIs.getHeaders(), 'X-API-Key': process.env.KEY_API },
           timeout: 20000,
         });
@@ -2929,7 +2929,7 @@ ${rapikanError(e)}`); }
         const FormData = require('form-data');
         const form = new FormData();
         form.append('file', media.buffer, { filename: 'qr.png', contentType: media.mime || 'image/png' });
-        const upload = await axios.post(`${process.env.BASE_API}api/upload/uguu`, form, {
+        const upload = await axios.post(`${process.env.BASE_API}api/upload/tmpfiles`, form, {
           headers: { ...form.getHeaders(), 'X-API-Key': process.env.KEY_API }, timeout: 30000,
         });
         const imgUrl = await urlGambar(upload);
@@ -2960,7 +2960,7 @@ ${rapikanError(e)}`); }
           const FormData = require('form-data');
           const form = new FormData();
           form.append('file', media.buffer, { filename: 'ocr.jpg', contentType: media.mime || 'image/jpeg' });
-          const upload = await axios.post(`${process.env.BASE_API}api/upload/uguu`, form, {
+          const upload = await axios.post(`${process.env.BASE_API}api/upload/tmpfiles`, form, {
             headers: { ...form.getHeaders(), 'X-API-Key': process.env.KEY_API }, timeout: 30000,
           });
           imgUrl = await urlGambar(upload);
@@ -2993,7 +2993,7 @@ ${rapikanError(e)}`); }
           const FormData = require('form-data');
           const form = new FormData();
           form.append('file', media.buffer, { filename: 'img.jpg', contentType: media.mime || 'image/jpeg' });
-          const upload = await axios.post(`${process.env.BASE_API}api/upload/uguu`, form, {
+          const upload = await axios.post(`${process.env.BASE_API}api/upload/tmpfiles`, form, {
             headers: { ...form.getHeaders(), 'X-API-Key': process.env.KEY_API }, timeout: 30000,
           });
           // Upstream enhance (Ihancer) cuma bisa mengambil host direct_url.
@@ -4345,7 +4345,7 @@ ${rapikanError(e)}`);
           filename = namaFileAman(content.fileName, mime);
         }
 
-        // Cek ukuran file max 50MB (uguu.se max 100MB)
+        // Cek ukuran file max 50MB (tmpfiles max 100MB)
         const MAX_TOURL_MB = 50;
         if (buffer.length > MAX_TOURL_MB * 1024 * 1024) {
           await reply(T('tools.tourl.terlalu_besar', { mb: MAX_TOURL_MB }));
@@ -5307,7 +5307,7 @@ ${rapikanError(e)}`);
 
           const form = new FormData();
           form.append('file', buffer, { filename, contentType: mime });
-          const uploadRes = await axios.post(`${process.env.BASE_API}api/upload/uguu`, form, {
+          const uploadRes = await axios.post(`${process.env.BASE_API}api/upload/tmpfiles`, form, {
             headers: { ...form.getHeaders(), 'X-API-Key': process.env.KEY_API },
             timeout: 20000,
           });
@@ -5429,7 +5429,7 @@ ${rapikanError(e)}`);
         // Upload gambar ke YaPari untuk dapat URL publik
         const form = new FormData();
         form.append('file', buffer, { filename, contentType: mime });
-        const uploadRes = await axios.post(`${process.env.BASE_API}api/upload/uguu`, form, {
+        const uploadRes = await axios.post(`${process.env.BASE_API}api/upload/tmpfiles`, form, {
           headers: { ...form.getHeaders(), 'X-API-Key': process.env.KEY_API },
           timeout: 20000,
         });
@@ -5578,7 +5578,7 @@ ${rapikanError(e)}`);
         // Upload gambar ke YaPari untuk dapat URL publik
         const form = new FormData();
         form.append('file', buffer, { filename, contentType: mime });
-        const uploadRes = await axios.post(`${process.env.BASE_API}api/upload/uguu`, form, {
+        const uploadRes = await axios.post(`${process.env.BASE_API}api/upload/tmpfiles`, form, {
           headers: { ...form.getHeaders(), 'X-API-Key': process.env.KEY_API },
           timeout: 20000,
         });

@@ -34,7 +34,7 @@ const url = (path) => `${base()}/${String(path || '').replace(/^\/+/, '')}`;
  * Upload buffer media -> URL publik YaPari.
  *
  * DUA endpoint, beda umur URL (dan beda bentuk response!):
- *   v1  `api/upload/uguu`     → cepat, `expires`: "24 jam"      → untuk yang URL-nya dipakai SEKARANG
+ *   v1  `api/upload/tmpfiles`  → cepat, `expires` mengikuti respons API      → untuk yang URL-nya dipakai SEKARANG
  *                                (tourl, stiker, topng/tomp4, decode-qr, ocr, upscale, hasil maker)
  *   v2  `api/upload/top4top`  → `expires`: "Permanen"           → untuk URL yang DISIMPAN
  *                                (tourl2, setqris, banner, apa pun yang ditulis ke DB/web)
@@ -58,7 +58,7 @@ async function upload(buffer, filename, mimetype, opts = {}) {
  * @return {Promise<{url:string, expires:string|null, size:number|null, provider:string|null}>}
  */
 async function uploadInfo(buffer, filename, mimetype, opts = {}) {
-  const endpoint = opts.endpoint || (opts.v2 ? 'api/upload/top4top' : 'api/upload/uguu');
+  const endpoint = opts.endpoint || (opts.v2 ? 'api/upload/top4top' : 'api/upload/tmpfiles');
   const form = new FormData();
   form.append('file', buffer, { filename, contentType: mimetype });
 

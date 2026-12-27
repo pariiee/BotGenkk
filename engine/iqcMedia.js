@@ -68,7 +68,7 @@ async function unggahMediaIqc(axios, FormData, media, prefix = 'iqc') {
     filename: `${prefix}_${Date.now()}.${media.contentType === 'image/png' ? 'png' : 'jpg'}`,
     contentType: media.contentType,
   });
-  const res = await axios.post(`${process.env.BASE_API}api/upload/uguu`, form, {
+  const res = await axios.post(`${process.env.BASE_API}api/upload/tmpfiles`, form, {
     headers: { ...form.getHeaders(), 'X-API-Key': process.env.KEY_API },
     timeout: 30000,
   });
