@@ -16,6 +16,7 @@
  */
 
 const { db } = require('../../engine/store');
+const { applyXpGain } = require('./03-fun-rpg');
 
 const SESI = global.__arenaSESI || (global.__arenaSESI = new Map()); // jid -> sesi grup (sambung/kuis/suit/ttt)
 const SUIT_TUNGGU = new Map(); // `${botId}:${jidPemain}` -> { sesi, giliran }
@@ -37,6 +38,7 @@ const HADIAH_TTT_SERI = { money: 100 };
 const HADIAH_KUIS = 250;
 const HADIAH_KUIS_SERI = 100;
 const HADIAH_ANTONIM = { poin: 40, juara: 200, xp: 25 };
+const HADIAH_SUIT_XP = 25;
 
 const CMD_SAMBUNG = new Set(['sambung', 'sk', 'sambungkata']);
 const CMD_KUIS = new Set(['kuis', 'kuis1v1']);
@@ -748,6 +750,19 @@ async function selesaikanSuit(ctx, kunci, sesi, alasan) {
     }
   }
 
+  let catatanXp = '';
+  if (juara) {
+    try {
+      const hadiahXp = await applyXpGain(ctx.botData.id, juara, HADIAH_SUIT_XP);
+      if (hadiahXp) {
+        catatanXp = `\n✨ +${HADIAH_SUIT_XP} XP`;
+        if (hadiahXp.leveledUp) catatanXp += ` — naik ke level *${hadiahXp.newLevel}*!`;
+      }
+    } catch (e) {
+      console.warn('[suit] XP gagal diberikan:', e.message);
+    }
+  }
+
   const barisPilihan =
     `@${nomor(a)}: ${pa ? `${PILIHAN[pa]} ${pa}` : T('arena.no_pick')}\n` +
     `@${nomor(b)}: ${pb ? `${PILIHAN[pb]} ${pb}` : T('arena.no_pick')}`;
@@ -757,7 +772,7 @@ async function selesaikanSuit(ctx, kunci, sesi, alasan) {
     ctx,
     tujuan,
     `⚔️ *SUIT*${alasan ? ` (${alasan})` : ''}\n\n${barisPilihan}\n\n` +
-    T('arena.winner_mention_catatan', { mention: nomor(juara), catatan: catatan, }),
+    T('arena.winner_mention_catatan', { mention: nomor(juara), catatan: catatan + catatanXp, }),
     [a, b, juara],
   );
 }
@@ -772,8 +787,6 @@ const GARIS_MENANG = [
 ];
 
 const TAMPIL = { X: '❌', O: '⭕' };
-const { applyXpGain } = require('./03-fun-rpg');
-
 async function kasihHadiah(ctx, jid, hadiah) {
   let okMoney = false;
   let okXp = false;
@@ -1367,10 +1380,55 @@ module.exports = async function arenaHandler(ctx) {
     }
     if (sesi) { await ctx.reply(T('arena.game_x_still_running4', { x: sesi.game, })); return true; }
 
+    // .suit bot — lawan komputer, pilihan bot acak, hasil langsung di grup.
+    if (String(ctx.args[0] || '').toLowerCase() === 'bot') {
+      const pilihanUser = bacaPilihan(ctx.args[1]);
+      if (!pilihanUser) {
+        await ctx.reply(`Gunakan *${ctx.botData.prefix}suit bot batu|gunting|kertas*.\nContoh: *${ctx.botData.prefix}suit bot batu*`);
+        return true;
+      }
+      const opsi = ['batu', 'gunting', 'kertas'];
+      const pilihanBot = opsi[Math.floor(Math.random() * opsi.length)];
+      const hasil = hasilSuit(pilihanUser, pilihanBot);
+      const baruBot = { game: 'suit', botId: ctx.botData.id, jid: ctx.jid, host: sender, pemain: [sender], pilih: {}, taruhan: 0, timer: null };
+      SESI.set(kunci, baruBot);
+
+      let hasilTeks;
+      let juaraBot = null;
+      if (hasil === 0) {
+        hasilTeks = `🤝 *SERI!* Sama-sama memilih *${pilihanBot}*. Tidak ada XP.`;
+      } else if (hasil > 0) {
+        juaraBot = sender;
+        hasilTeks = `🏆 *KAMU MENANG!* ${PILIHAN[pilihanUser]} mengalahkan ${PILIHAN[pilihanBot]}.`;
+      } else {
+        hasilTeks = `🤖 *BOT MENANG!* ${PILIHAN[pilihanBot]} mengalahkan ${PILIHAN[pilihanUser]}. Tidak ada XP.`;
+      }
+
+      let xpTeks = '';
+      if (juaraBot) {
+        try {
+          const hadiah = await applyXpGain(ctx.botData.id, sender, HADIAH_SUIT_XP);
+          if (hadiah) {
+            xpTeks = `\n✨ +${HADIAH_SUIT_XP} XP`;
+            if (hadiah.leveledUp) xpTeks += ` — naik ke level *${hadiah.newLevel}*!`;
+          }
+        } catch (e) { console.warn('[suit bot] XP gagal:', e.message); }
+      }
+      bubar(kunci, baruBot);
+      await kirim(ctx,
+        `⚔️ *SUIT vs BOT*\n\n` +
+        `Kamu: ${PILIHAN[pilihanUser]} *${pilihanUser}*\n` +
+        `Bot: ${PILIHAN[pilihanBot]} *${pilihanBot}*\n\n` +
+        `${hasilTeks}${xpTeks}`,
+        [sender]
+      );
+      return true;
+    }
+
     const lawan = ctx.mentioned[0];
     if (!lawan) {
       await ctx.reply(
-        T('arena.usage_p_suit_opponent', { p: ctx.prefix, p2: ctx.prefix, }) +
+        T('arena.usage_p_suit_opponent', { p: ctx.prefix, p2: ctx.prefix, }) + `\nMain lawan bot: *${ctx.botData.prefix}suit bot batu|gunting|kertas*\n` +
         T('arena.default_bet_taruhan_de', { taruhan_de: TARUHAN_DEFAULT, }),
       );
       return true;

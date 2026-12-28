@@ -946,12 +946,25 @@ module.exports = async function funRpgHandler(ctx) {
           resultTxt += `@${m1} ${EMOJI_MAP[room.pilih]} ${room.pilih}\n`;
           resultTxt += `@${m2} ${EMOJI_MAP[room.pilih2]} ${room.pilih2}\n\n`;
 
+          let pemenangSuit = null;
           if (room.pilih === room.pilih2) {
             resultTxt += T('rpg.seri_tidak_ada_yang');
           } else if (SUIT_WIN_MAP2[room.pilih] === room.pilih2) {
+            pemenangSuit = room.p;
             resultTxt += T('rpg.menang', { v1: (m1) });
           } else {
+            pemenangSuit = room.p2;
             resultTxt += T('rpg.menang', { v1: (m2) });
+          }
+
+          if (pemenangSuit) {
+            try {
+              const hadiahSuit = await applyXpGain(botData.id, pemenangSuit, 25);
+              if (hadiahSuit) {
+                resultTxt += `\n✨ Pemenang mendapat *+25 XP*`;
+                if (hadiahSuit.leveledUp) resultTxt += ` dan naik ke level *${hadiahSuit.newLevel}*!`;
+              }
+            } catch (e) { console.warn('[suitpvp] XP gagal:', e.message); }
           }
 
           await client.message.send(jid, resultTxt,
