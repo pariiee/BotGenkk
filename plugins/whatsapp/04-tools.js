@@ -6,6 +6,7 @@
  */
 
 const { rapikanError } = require('../../engine/pesanError');
+const { db } = require('../../engine/store');
 const mess           = require('../../config/mess');
 const { genThumbnail, jpegkan } = require('../../engine/thumbnail');
 const { addStickerExif, videoKeStickerWebp } = require('../../engine/sticker');
@@ -2881,6 +2882,108 @@ ${rapikanError(e)}`); }
         await react(mess.reactSuccess);
       } catch (e) { await react(mess.reactError); await reply(`${mess.error}
 ${rapikanError(e)}`); }
+      return true;
+    }
+
+    // ── editimg / editimage — AI image edit khusus premium ───────────────
+    // Reply/kirim gambar dengan caption: .editimg ubah handphone jadi iPhone
+    // Premium: 10 edit/hari. Owner/developer bebas.
+    case 'editimg':
+    case 'editimage': {
+      if (!ctx.isPremium && !ctx.isOwner && !ctx.isDev) {
+        await reply(mess.onlyPremium);
+        return true;
+      }
+
+      const promptEdit = args.join(' ').trim();
+      if (!promptEdit) {
+        await reply(`Reply/kirim gambar dengan caption: *${p}editimg <prompt>*\nContoh: *${p}editimg ubah handphone jadi iPhone*`);
+        return true;
+      }
+      if (promptEdit.length > 500) {
+        await reply('❌ Prompt maksimal 500 karakter.');
+        return true;
+      }
+
+      let mediaEdit;
+      try {
+        mediaEdit = await extractMedia(ctx, ['imageMessage']);
+      } catch (eMediaEdit) {
+        await reply(`❌ Gambar tidak dapat diunduh: ${rapikanError(eMediaEdit)}`);
+        return true;
+      }
+      if (!mediaEdit) {
+        await reply(`❌ Reply atau kirim gambar terlebih dahulu.\nContoh: *${p}editimg ubah background jadi pantai*`);
+        return true;
+      }
+      if (mediaEdit.buffer.length > 10 * 1024 * 1024) {
+        await reply('❌ Ukuran gambar maksimal 10 MB.');
+        return true;
+      }
+
+      const bebasEdit = ctx.isOwner || ctx.isDev;
+      const LIMIT_EDIT = 10;
+      let kuotaEdit = null;
+      if (!bebasEdit) {
+        kuotaEdit = await db.usage.klaim(botData.id, sender, 'editimage', LIMIT_EDIT);
+        if (!kuotaEdit.ok) {
+          await reply(`⏳ Kuota *editimage* hari ini habis (*${kuotaEdit.jumlah}/${LIMIT_EDIT}*).\nKuota direset pukul 00.00 WIB.`);
+          return true;
+        }
+      }
+
+      try {
+        await react(mess.reactLoading);
+        const axios = require('axios');
+        const FormData = require('form-data');
+        const formEdit = new FormData();
+        formEdit.append('file', mediaEdit.buffer, {
+          filename: namaFileAman(null, mediaEdit.mime), contentType: mediaEdit.mime,
+        });
+        const uploadEdit = await axios.post(`${process.env.BASE_API}api/upload/tmpfiles`, formEdit, {
+          headers: { ...formEdit.getHeaders(), 'X-API-Key': process.env.KEY_API },
+          timeout: 45000, maxBodyLength: Infinity,
+          httpsAgent: new (require('https').Agent)({ family: 4 }),
+        });
+        const imageUrlEdit = await urlGambar(uploadEdit);
+        if (!imageUrlEdit) throw new Error('Upload gambar gagal: URL tidak ditemukan');
+
+        const resEdit = await axios.get(`${process.env.BASE_API}api/tools/image/imageedit`, {
+          params: { image: imageUrlEdit, prompt: promptEdit },
+          headers: { 'X-API-Key': process.env.KEY_API },
+          responseType: 'arraybuffer', timeout: 180000,
+          maxContentLength: 30 * 1024 * 1024, maxBodyLength: 30 * 1024 * 1024,
+          validateStatus: () => true,
+          httpsAgent: new (require('https').Agent)({ family: 4 }),
+        });
+        const ctEdit = String(resEdit.headers['content-type'] || '');
+        const hasilEdit = Buffer.from(resEdit.data || []);
+        if (resEdit.status !== 200 || /json/i.test(ctEdit) || !/^image\//i.test(ctEdit) || hasilEdit.length < 500) {
+          const detail = /json/i.test(ctEdit) || /text/i.test(ctEdit)
+            ? hasilEdit.toString('utf8').slice(0, 300)
+            : `HTTP ${resEdit.status}`;
+          throw new Error(detail || 'API edit gambar gagal');
+        }
+
+        const { buf: mediaHasilEdit, ct: ctHasilEdit } = await jpegkan(hasilEdit, ctEdit);
+        const thumbEdit = await genThumbnail(mediaHasilEdit, ctHasilEdit);
+        const sisaTeks = bebasEdit ? '' : `\n\n🎟️ Sisa kuota hari ini: *${Math.max(0, LIMIT_EDIT - kuotaEdit.jumlah)}/${LIMIT_EDIT}*`;
+        await client.message.send(jid, {
+          type: 'image', media: mediaHasilEdit, mimetype: ctHasilEdit,
+          caption: `✨ *EDIT IMAGE*\n📝 ${promptEdit.slice(0, 200)}${sisaTeks}`,
+          ...(thumbEdit ? { jpegThumbnail: thumbEdit } : {}),
+        });
+        await react(mess.reactSuccess);
+      } catch (e) {
+        // Request gagal sebelum menghasilkan gambar: kembalikan satu kuota premium.
+        if (kuotaEdit) {
+          try { await db.usage.batal(botData.id, sender, 'editimage'); } catch (eRollback) {
+            console.warn('[editimage] rollback kuota gagal:', eRollback.message);
+          }
+        }
+        await react(mess.reactError);
+        await reply(`${mess.error}\n${rapikanError(e)}`);
+      }
       return true;
     }
 
