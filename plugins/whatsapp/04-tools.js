@@ -4519,7 +4519,25 @@ ${rapikanError(e)}`);
         const loadingId   = loadingSent?.key?.id || loadingSent?.id || null;
 
         // v2 = URL PERMANEN (URL-nya ditampilkan ke user & mungkin disimpan)
-        const info = await uploadInfo(buffer, filename, mime, { v2: true });
+        let info;
+        let fallbackTourl2 = false;
+        try {
+          info = await uploadInfo(buffer, filename, mime, { v2: true });
+        } catch (eUpload2) {
+          // Provider permanen kadang menolak file/500 secara intermiten.
+          // Coba tmpfiles sekali; jangan menampilkan error sebelum cadangan dicoba.
+          console.warn('[tourl2] provider permanen gagal, coba tmpfiles:', eUpload2?.response?.status || eUpload2?.message || eUpload2);
+          try {
+            info = await uploadInfo(buffer, filename, mime, {
+              endpoint: 'api/upload/tmpfiles', timeout: 45000,
+            });
+            fallbackTourl2 = true;
+          } catch (eFallback2) {
+            console.error('[tourl2] semua provider upload gagal:', eFallback2?.response?.status || '', eFallback2?.message || eFallback2);
+            await reply(T('tools.tourl2.gagal', { err: rapikanError(eFallback2) }));
+            return true;
+          }
+        }
 
         const sendResult = async (text) => {
           if (loadingId) {
@@ -4536,11 +4554,15 @@ ${rapikanError(e)}`);
 
         const sizeKb = info.size ? `${(info.size / 1024).toFixed(1)} KB` : `${(buffer.length / 1024).toFixed(1)} KB`;
         const providerText = info.provider ? T('tools.tourl2.provider', { isi: info.provider }) : '';
-        const expiredText = info.expires || T('tools.tourl2.permanen');
+        const expiredText = info.expires || (fallbackTourl2 ? 'Sementara' : T('tools.tourl2.permanen'));
+        const catatanFallback = fallbackTourl2
+          ? '\n\nℹ️ _Provider permanen sedang gangguan, file diupload ke provider sementara._'
+          : '';
 
-        await sendResult(T('tools.tourl2.hasil', { url: info.url, ukuran: sizeKb, expired: expiredText, provider: providerText }));
+        await sendResult(T('tools.tourl2.hasil', { url: info.url, ukuran: sizeKb, expired: expiredText, provider: providerText }) + catatanFallback);
       } catch (e) {
-        await reply(T('tools.tourl2.gagal', { err: rapikanError(e) }));
+        console.error('[tourl2] pemrosesan hasil gagal:', e?.message || e);
+        await reply(`${mess.error}\n${rapikanError(e)}`);
       }
       return true;
     }

@@ -2566,7 +2566,7 @@ module.exports = {
   "tools.tourl.terlalu_besar": "Ukuran media tidak boleh melebihi {mb}MB",
   "tools.tourl.video": "🎬 Video",
   "tools.tourl2.gagal": "❌ Gagal upload: {err}",
-  "tools.tourl2.hasil": "🔗 *URL Media (Permanen)*\n\n{url}\n\n📦 Ukuran: {ukuran}\n⏳ Expired: {expired}{provider}",
+  "tools.tourl2.hasil": "🔗 *URL Media*\n\n{url}\n\n📦 Ukuran: {ukuran}\n⏳ Expired: {expired}{provider}",
   "tools.tourl2.instruksi": "Reply atau kirim media dengan {p}tourl2 untuk mendapatkan URL (Permanen)",
   "tools.tourl2.permanen": "Permanen",
   "tools.tourl2.provider": "\n🏢 Provider: {isi}",
