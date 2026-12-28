@@ -422,7 +422,7 @@ module.exports = async function toolsHandler(ctx) {
     // unduh audionya (base64 di dalam JSON)
     let hasil = null;
     let errorDownloadSpotify = null;
-    for (let coba = 0; coba < 2 && !hasil; coba++) {
+    for (let coba = 0; coba < 1 && !hasil; coba++) {
       try {
         const res = await axios.get(`${base}api/download/spotify`, {
           params: { url: `https://open.spotify.com/track/${meta.tid}` },
@@ -476,32 +476,47 @@ module.exports = async function toolsHandler(ctx) {
 
     const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
 
-    // 1) Cari kandidat lewat API yts; yt-dlp tetap jalan sebagai cadangan.
-    // API mengembalikan hasil dalam urutan relevansi, jadi jangan lagi memilih
-    // video terpendek saat skornya seri (itu bisa memilih remix, bukan aslinya).
+    // 1) Prioritaskan yt-dlp lokal: pada VPS ini search ±3 detik, sedangkan
+    // API yts dapat memakan ±12 detik. API hanya fallback jika lokal gagal.
     let pick = null;
     let kandidat = [];
-    const srchLokal = runYtDlp(['--flat-playlist', '--no-warnings', '-J', `ytsearch10:${kueri}`], 90000);
-    try {
-      const axios = require('axios');
-      const res = await axios.get(`${process.env.BASE_API}api/search/yts`, {
-        params: { q: kueri },
-        headers: { 'X-API-Key': process.env.KEY_API },
-        timeout: 15000,
-        validateStatus: () => true,
-      });
-      const items = res.status === 200 && Array.isArray((res.data?.result ?? res.data?.results)?.items)
-        ? (res.data.result ?? res.data.results).items
-        : [];
-      const keDetik = (value) => {
-        const parts = String(value || '').split(':').map(Number);
-        return parts.length && parts.every(Number.isFinite)
-          ? parts.reduce((total, n) => total * 60 + n, 0)
-          : NaN;
-      };
-      const tokens = norm(kueri).split(' ').filter(t => t.length > 1);
-      kandidat = items
-        .map((e, index) => ({
+    const normTokens = norm(kueri).split(' ').filter(t => t.length > 1);
+    const srch = await runYtDlp(['--flat-playlist', '--no-warnings', '-J', `ytsearch10:${kueri}`], 30000);
+    if (srch.ok) {
+      let list = [];
+      try { list = JSON.parse(srch.out)?.entries || []; } catch {}
+      const scored = list
+        .filter(e => e && e.id && !e.is_live && Number.isFinite(e.duration))
+        .filter(e => e.duration >= 30 && e.duration <= 600)
+        .map(e => {
+          const t = norm(e.title);
+          const hit = normTokens.filter(tk => t.includes(tk)).length;
+          const off = /official|lyric|audio|music video|topic/.test(t) ? 1 : 0;
+          return { ...e, _ratio: normTokens.length ? hit / normTokens.length : 0, _off: off };
+        })
+        .sort((a, b) => (b._ratio - a._ratio) || (b._off - a._off) || (a.duration - b.duration));
+      kandidat = scored;
+      pick = kandidat[0]
+        || list.find(e => e && e.id && Number.isFinite(e.duration) && e.duration <= 3600)
+        || null;
+      if (pick && !kandidat.some(e => e.id === pick.id)) kandidat = [pick];
+    }
+
+    if (!pick) {
+      try {
+        const axios = require('axios');
+        const res = await axios.get(`${process.env.BASE_API}api/search/yts`, {
+          params: { q: kueri }, headers: { 'X-API-Key': process.env.KEY_API },
+          timeout: 15000, validateStatus: () => true,
+        });
+        const items = res.status === 200 && Array.isArray((res.data?.result ?? res.data?.results)?.items)
+          ? (res.data.result ?? res.data.results).items : [];
+        const keDetik = (value) => {
+          const parts = String(value || '').split(':').map(Number);
+          return parts.length && parts.every(Number.isFinite)
+            ? parts.reduce((total, n) => total * 60 + n, 0) : NaN;
+        };
+        kandidat = items.map((e, index) => ({
           id: e.videoId || e.id,
           title: e.judul || e.title,
           uploader: e.channel || e.uploader,
@@ -510,40 +525,16 @@ module.exports = async function toolsHandler(ctx) {
           duration_string: e.durasi || e.duration_str,
           is_live: e.isLive ?? e.is_live,
           _index: index,
-        }))
-        .filter(e => e.id && !e.is_live && e.duration >= 30 && e.duration <= 600)
-        .map(e => {
-          const title = norm(e.title);
-          const hit = tokens.filter(token => title.includes(token)).length;
-          return { ...e, _ratio: tokens.length ? hit / tokens.length : 0 };
-        })
-        .sort((a, b) => (b._ratio - a._ratio) || (a._index - b._index));
-      pick = kandidat[0] || null;
-    } catch (e) {
-      console.error('[PLAY] pencarian API yts gagal:', e.message);
-    }
-
-    if (!pick) {
-      const srch = await srchLokal;
-      if (srch.ok) {
-        let list = [];
-        try { list = JSON.parse(srch.out)?.entries || []; } catch {}
-        const tokens = norm(kueri).split(' ').filter(t => t.length > 1);
-        const scored = list
-          .filter(e => e && e.id && !e.is_live && Number.isFinite(e.duration))
-          .filter(e => e.duration >= 30 && e.duration <= 600)
+        })).filter(e => e.id && !e.is_live && e.duration >= 30 && e.duration <= 600)
           .map(e => {
-            const t = norm(e.title);
-            const hit = tokens.filter(tk => t.includes(tk)).length;
-            const off = /official|lyric|audio|music video|topic/.test(t) ? 1 : 0;
-            return { ...e, _ratio: tokens.length ? hit / tokens.length : 0, _off: off };
+            const title = norm(e.title);
+            const hit = normTokens.filter(token => title.includes(token)).length;
+            return { ...e, _ratio: normTokens.length ? hit / normTokens.length : 0 };
           })
-          .sort((a, b) => (b._ratio - a._ratio) || (b._off - a._off) || (a.duration - b.duration));
-        kandidat = scored;
-        pick = kandidat[0]
-            || list.find(e => e && e.id && Number.isFinite(e.duration) && e.duration <= 3600)
-            || null;
-        if (pick && !kandidat.some(e => e.id === pick.id)) kandidat = [pick];
+          .sort((a, b) => (b._ratio - a._ratio) || (a._index - b._index));
+        pick = kandidat[0] || null;
+      } catch (e) {
+        console.error('[PLAY] pencarian API yts gagal:', e.message);
       }
     }
 
@@ -621,21 +612,42 @@ module.exports = async function toolsHandler(ctx) {
         } catch { /* lanjut encode mp3 */ }
         bersih(tmpOgg);
       }
-      // 3) Format lain (m4a dsb) → encode MP3 128k.
-      const tmpOut = path.join(os.tmpdir(), `play_out_${Date.now()}.mp3`);
+      // 3) Format lain (M4A/AAC) → Opus 64k mono. Benchmark VPS: ±5 detik
+      // dan setengah ukuran MP3 128k (±9,6 detik), sekaligus format VN WA.
+      const tmpOut = path.join(os.tmpdir(), `play_out_${Date.now()}.ogg`);
       let finalBuf = rawBuf, ffOk = false;
       try {
         await new Promise((resolve, reject) => {
-          const ff = spawn('ffmpeg', ['-y', '-i', tmpIn, '-vn', '-codec:a', 'libmp3lame', '-b:a', '128k', tmpOut]);
+          const ff = spawn('ffmpeg', ['-y', '-i', tmpIn, '-vn', '-map_metadata', '-1',
+            '-c:a', 'libopus', '-b:a', '64k', '-ar', '48000', '-ac', '1', tmpOut]);
           ff.on('error', reject);
           ff.on('close', code => code !== 0 ? reject(new Error(`ffmpeg exit ${code}`)) : resolve());
         });
-        finalBuf = fs.readFileSync(tmpOut);
+        const opusBuf = fs.readFileSync(tmpOut);
+        if (opusBuf.length < 1000) throw new Error('Hasil Opus kosong');
+        finalBuf = opusBuf;
         ffOk = true;
-      } catch { /* kirim apa adanya */ }
+      } catch (eOpus) {
+        // Fallback kompatibilitas: kalau encoder Opus tidak tersedia, coba MP3.
+        const tmpMp3 = path.join(os.tmpdir(), `play_out_${Date.now()}.mp3`);
+        try {
+          await new Promise((resolve, reject) => {
+            const ff = spawn('ffmpeg', ['-y', '-i', tmpIn, '-vn', '-codec:a', 'libmp3lame', '-b:a', '128k', tmpMp3]);
+            ff.on('error', reject);
+            ff.on('close', code => code !== 0 ? reject(new Error(`ffmpeg exit ${code}`)) : resolve());
+          });
+          finalBuf = fs.readFileSync(tmpMp3);
+          ffOk = true;
+          bersih(tmpMp3);
+          bersih(tmpIn);
+          bersih(tmpOut);
+          return { finalBuf, mime: 'audio/mpeg' };
+        } catch { /* kirim sumber apa adanya di bawah */ }
+        bersih(tmpMp3);
+      }
       bersih(tmpIn);
       bersih(tmpOut);
-      return { finalBuf, mime: ffOk ? 'audio/mpeg' : 'audio/mp4' };
+      return { finalBuf, mime: ffOk ? 'audio/ogg; codecs=opus' : 'audio/mp4' };
     }
 
     // yt-dlp bisa diblokir YouTube walau pencarian berhasil. Endpoint youtube
@@ -706,7 +718,7 @@ module.exports = async function toolsHandler(ctx) {
 
     async function unduhKandidatViaApi() {
       let errorTerakhir = null;
-      const daftar = kandidat.length ? kandidat.slice(0, 10) : [pick].filter(Boolean);
+      const daftar = kandidat.length ? kandidat.slice(0, 3) : [pick].filter(Boolean);
       for (const target of daftar) {
         try {
           return await unduhAudioViaApi(target);
@@ -744,7 +756,7 @@ module.exports = async function toolsHandler(ctx) {
         // Simpan ke cache disk lokal untuk pemanggilan berulang
         if (pick?.id && finalBuf) {
           try {
-            const extCache = /ogg/.test(mime || '') ? 'ogg' : 'mp3';
+            const extCache = /ogg|opus/.test(mime || '') ? 'ogg' : 'mp3';
             fs.writeFileSync(path.join(CACHE_DIR, `${pick.id}.${extCache}`), finalBuf);
             fs.writeFileSync(path.join(CACHE_DIR, `${pick.id}.json`), JSON.stringify({
               title: pick.title, artist: pick.uploader, dur: durStr, ts: Date.now()
@@ -3679,12 +3691,17 @@ ${rapikanError(e)}`); }
       if (!qPlay) { await reply(T('tools.play.pakai', { p })); return true; }
       try {
         await react(mess.reactLoading);
-        // Jalur utama: Spotify (cepat). Kalau audionya gagal, yt-dlp jadi
-        // cadangan tapi judul/cover tetap dari Spotify biar captionnya rapi.
-        let lagu = await ambilAudioSpotify(qPlay);
+
+        // Metadata Spotify dan kandidat YouTube dicari paralel. Download Spotify
+        // tetap dicoba pertama; fallback YouTube sudah siap jika Spotify gagal,
+        // sehingga latency search tidak ditambahkan secara berurutan.
+        const spotifyPromise = ambilAudioSpotify(qPlay);
+        const fallbackPromise = ambilAudioLagu(qPlay).catch((e) => ({ ok: false, alasan: e.message }));
+        let lagu = await spotifyPromise;
         const meta = lagu.meta || (lagu.ok ? lagu : null);
+
         if (!lagu.ok) {
-          const cadangan = await ambilAudioLagu(meta ? `${meta.title} ${String(meta.artist).split(',')[0]}`.trim() : qPlay);
+          const cadangan = await fallbackPromise;
           if (!cadangan.ok) throw new Error(cadangan.alasan || lagu.alasan);
           lagu = {
             ok: true,
@@ -3698,10 +3715,11 @@ ${rapikanError(e)}`); }
             dur: meta?.dur || cadangan.dur || '',
             cached: cadangan.cached,
           };
+        } else {
+          // Cegah unhandled rejection jika Spotify berhasil lebih dulu.
+          fallbackPromise.catch(() => {});
         }
-        await react(mess.reactSuccess);
 
-        // Detail lagu: cover + caption dulu, baru file audionya.
         const caption =
           T('tools.play.judul', { judul: lagu.title || qPlay, dur: lagu.dur ? ` [${lagu.dur}]` : '' }) +
           `👤 ${lagu.artist || '-'}` +
@@ -3715,10 +3733,8 @@ ${rapikanError(e)}`); }
             const axios = require('axios');
             const resCover = await axios.get(lagu.cover, { responseType: 'arraybuffer', timeout: 15000 });
             await client.message.send(jid, {
-              type: 'image',
-              media: Buffer.from(resCover.data),
-              mimetype: resCover.headers['content-type'] || 'image/jpeg',
-              caption,
+              type: 'image', media: Buffer.from(resCover.data),
+              mimetype: resCover.headers['content-type'] || 'image/jpeg', caption,
             });
             detailTerkirim = true;
           } catch { /* cover gagal → kirim teks biasa di bawah */ }
@@ -3726,6 +3742,7 @@ ${rapikanError(e)}`); }
         if (!detailTerkirim) await reply(caption);
 
         await client.message.send(jid, { type: 'audio', media: lagu.buf, mimetype: lagu.mime });
+        await react(mess.reactSuccess);
       } catch (e) {
         await react(mess.reactError);
         const msgErr = rapikanError(e);
