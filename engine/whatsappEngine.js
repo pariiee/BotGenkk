@@ -230,10 +230,10 @@ function buildStore(dbPath) {
 
 // ─── Load plugins ─────────────────────────────────────────────────────────────
 // ─── Cadangan kredensial sesi ────────────────────────────────────────────────
-// zapo mengosongkan auth_credentials setiap logout, termasuk logout paksa saat
-// WA melaporkan stream_error_device_removed. Akibatnya sesi yang sebenarnya
-// masih sah ikut hilang dan bot minta pairing ulang. Simpan salinan DB terakhir
-// yang masih punya me_jid, lalu pulihkan otomatis saat start bila sesi kosong.
+// Backup hanya untuk crash/restart proses biasa. JANGAN pulihkan backup setelah
+// device_removed, failure_not_authorized, atau logout: WhatsApp sudah mencabut
+// device tersebut, sehingga kredensial lama akan ditolak dan menyebabkan loop
+// connect -> not_authorized -> restore -> connect. Kondisi ini dicatat per bot.
 function sesiPunyaCreds(fileDb) {
   try {
     const Database = require('better-sqlite3');
@@ -266,6 +266,39 @@ async function cadangkanSesi(dbPath) {
     db.close();
     return true;
   } catch (_) { return false; }
+}
+
+// Session yang dicabut WhatsApp tidak boleh dipulihkan dari backup lama.
+const sesiDicabut = new Set();
+const fileSesiDicabut = (dbPath) => dbPath + '.revoked';
+
+function tandaiFileSesiDicabut(dbPath) {
+  try { fs.writeFileSync(fileSesiDicabut(dbPath), new Date().toISOString()); } catch (_) {}
+}
+
+function sesiFileDicabut(dbPath) {
+  try { return fs.existsSync(fileSesiDicabut(dbPath)); } catch (_) { return false; }
+}
+
+const ALASAN_CABUT_SESI = new Set([
+  'stream_error_device_removed',
+  'failure_not_authorized',
+  'stream_error_force_logout',
+  'stream_error_replaced',
+]);
+
+function tandaiSesiDicabut(botId, reason) {
+  const alasan = String(reason || '');
+  if (!ALASAN_CABUT_SESI.has(alasan) && !/logout/i.test(alasan)) return false;
+  sesiDicabut.add(Number(botId));
+  return true;
+}
+
+function hapusBackupSesi(dbPath) {
+  tandaiFileSesiDicabut(dbPath);
+  for (const suffix of ['.bak', '.bak-wal', '.bak-shm']) {
+    try { fs.rmSync(dbPath + suffix, { force: true }); } catch (_) {}
+  }
 }
 
 function loadPlugins(platform = 'whatsapp') {
@@ -458,7 +491,13 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
 
   const dbPath = path.join(botDir, 'session.db');
 
-  if (pulihkanSesi(dbPath)) {
+  if (sesiDicabut.has(Number(botId)) || sesiFileDicabut(dbPath)) {
+    // Kredensial lama sudah dicabut WhatsApp. Hapus backup agar supervisor tidak
+    // memulihkannya berulang dan meminta pairing ulang yang bersih.
+    sesiDicabut.add(Number(botId));
+    hapusBackupSesi(dbPath);
+    await logBot(botId, 'warn', 'Sesi sebelumnya dicabut WhatsApp; backup lama tidak dipulihkan. Pairing ulang diperlukan.');
+  } else if (pulihkanSesi(dbPath)) {
     console.log(`[Bot ${botId}] ♻️ Sesi dipulihkan dari cadangan`);
     await logBot(botId, 'warn', 'Sesi dipulihkan dari cadangan (pairing tidak perlu diulang).');
   }
@@ -555,6 +594,8 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
       await logBot(botId, 'info', 'Bot terhubung ke WhatsApp');
       botConnectedAt.set(botId, Date.now());
       sesiTerhubung.add(botId);
+      sesiDicabut.delete(Number(botId));
+      try { fs.rmSync(fileSesiDicabut(dbPath), { force: true }); } catch (_) {}
       await db.bot.setStatus(botId, 'connected', { isRunning: 1 });
       cadangkanSesi(dbPath).catch(() => {}); // simpan sesi yang sudah pasti valid
       require('./watchdog').batalkanNotifMati(botId); // nyambung lagi -> kabar matinya dibatalkan
@@ -587,6 +628,11 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
     }
 
     if (status === 'close') {
+      const dicabut = tandaiSesiDicabut(botId, reason) || Boolean(isLogout);
+      if (dicabut) {
+        sesiDicabut.add(Number(botId));
+        hapusBackupSesi(dbPath);
+      }
       console.log(`[Bot ${botId}] ❌ Koneksi terputus: ${reason}`);
       await logBot(botId, 'warn', `Koneksi terputus: ${reason}`);
       // is_running = NIAT user, bukan keadaan koneksi. Putus mendadak (termasuk
@@ -1428,6 +1474,7 @@ function isWhatsAppAlive(botId) {
 }
 
 module.exports = {
+  _sessionBackupTest: { tandaiSesiDicabut, hapusBackupSesi, sesiDicabut, sesiFileDicabut, fileSesiDicabut, ALASAN_CABUT_SESI },
   startWhatsAppBot, stopWhatsAppBot,
   restartWhatsAppBot, restartWhatsAppBotInBackground, getBotConnectedAt, botNyangkut,
   isWhatsAppAlive,
