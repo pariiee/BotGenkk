@@ -762,8 +762,14 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
       const isi = proto.Message.decode(p.plaintext);
       const dalam = sekaliLihat.buka(isi) || {};
       const adaMedia = sekaliLihat.TIPE_MEDIA.some((t) => dalam?.[t]);
-      if (DUMP_RVO) {
+      // Diagnostik ringan: selalu catat kalau ada media, supaya kelihatan
+      // apakah payload sampai dan apakah bentuknya dikenali.
+      if (adaMedia || DUMP_RVO) {
         console.log(`[rvo:plain] id=${p.stanzaId} enc=${p.encType} keys=${Object.keys(isi || {}).join(',')} media=${adaMedia}`);
+      }
+      if (!adaMedia && DUMP_RVO) {
+        const mentah = Object.keys(p || {}).join(',');
+        console.log(`[rvo:plain] payload keys=${mentah} plaintextLen=${Buffer.isBuffer(p?.plaintext) ? p.plaintext.length : typeof p?.plaintext}`);
       }
       // tangkapMentah sudah menolak pesan yang bukan sekali-lihat.
       if (adaMedia) sekaliLihat.tangkapMentah(api, isi, p.stanzaId).catch(() => {});
