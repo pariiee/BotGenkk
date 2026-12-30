@@ -27,6 +27,7 @@ const hadiahStore    = new Map(); // `${botId}:${sender}` -> sesi 3 kotak
 
 const DAILY_COOLDOWN  = 86400 * 1000;
 const DAILY_REWARD    = 500;
+const HEALTH_MAKS     = 100;
 const KERJA_COOLDOWN  = 3600 * 1000;       // 1 jam
 const MANCING_COOLDOWN = 30 * 60 * 1000;  // 30 menit
 const HADIAH_COOLDOWN = 60 * 60 * 1000;   // 1 jam
@@ -1564,7 +1565,7 @@ module.exports = async function funRpgHandler(ctx) {
             money: m.money,
             bank: m.bank_money,
             limit: labelLimit,
-            health: Number(m.healt) || 0,
+            health: Math.min(HEALTH_MAKS, Math.max(0, Number(m.healt) || 0)),
             energy: Number(energiSekarang(m)) || 0,
             weapon: statGear(m, 'weapon', T),
             armor: statGear(m, 'armor', T),
@@ -3793,7 +3794,11 @@ module.exports = async function funRpgHandler(ctx) {
       const sk = bacaSkill(member);
       const playerAtk = 10 + (level * 3) + (sword * 5) + sk.atk;
       const playerDef = 5  + (level * 2) + (armor * 4) + sk.def;
-      const playerHp  = (Number(member.healt) || (50 + level * 10)) + (sk.hp * 5);
+      // HP dasar WAJIB dibatasi 100. Dulu nilai healt dipakai apa adanya lalu
+      // hasil sisa pertarungan ditulis kembali ke kolom yang sama, sehingga
+      // HP menumpuk tiap ronde dan membengkak sampai ratusan ribu.
+      const hpDasar   = Math.min(HEALTH_MAKS, Math.max(1, Number(member.healt) || HEALTH_MAKS));
+      const playerHp  = hpDasar + (sk.hp * 5);
 
       // Simulasi pertarungan (max 10 ronde)
       let pHp = playerHp;
@@ -3820,7 +3825,7 @@ module.exports = async function funRpgHandler(ctx) {
         const xpGet   = monster.xp + (ctx.isPremium ? 10 : 0);
         const { xp: newXp, level: newLevel } = calcXpLevel(member.xp, level, xpGet);
         const newMoney = (Number(member.money) || 0) + koinGet;
-        const newHp    = Math.max(10, Math.floor(pHp)); // HP sisa
+        const newHp    = Math.min(HEALTH_MAKS, Math.max(10, Math.floor(pHp))); // HP sisa, maks 100
 
         // Gear aus dipakai: -3 durability (menang), -5 kalau kalah
         kurangiDur(data, 'weapon', 3);
@@ -3852,7 +3857,7 @@ module.exports = async function funRpgHandler(ctx) {
         await reply(txt);
       } else {
         // Kalah — HP turun drastis, tidak dapat reward, gear lebih aus
-        const newHp = Math.max(5, Math.floor(playerHp * 0.2));
+        const newHp = Math.min(HEALTH_MAKS, Math.max(5, Math.floor(hpDasar * 0.2)));
         kurangiDur(data, 'weapon', 5);
         kurangiDur(data, 'armor',  5);
         await updateMember(botId, sender, {
