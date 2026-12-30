@@ -1439,6 +1439,7 @@ module.exports = {
   "rpg.dikalahkan_dalam_ronde": "\n✅ *{v1} dikalahkan dalam {v2} ronde!*\n\n",
   "rpg.dikurung_10_menit_oleh": "@{v1} dikurung *10 menit* oleh Polisi *{v2}*.\n\n",
   "rpg.diminum_energi": "🥤 *{v1}* diminum!\n⚡ Energi: *{v2}* (+{v3})",
+  "rpg.health_kamu_masih_penuh": "⚡ Health kamu masih *penuh* ({v1}/{v2}).\n\nSimpan *{v3}*-nya dulu, minum kalau health sudah berkurang.",
   "rpg.diminum_health_100": "🧪 *{v1}* diminum!\n❤️ Health: *{v2}/100*",
   "rpg.dipasang_lv_dur": "{v1} *{v2}* dipasang — Lv.{v3}, dur *{v4}%*",
   "rpg.disimpan_di_inventory_gear": "\n\n📦 Disimpan di inventory — gear Lv.{v1} nggak lebih bagus dari Lv.{v2} yang kamu pakai.",

@@ -2022,7 +2022,15 @@ module.exports = async function funRpgHandler(ctx) {
           fields.last_energi = new Date().toISOString().slice(0, 19).replace('T', ' ');
           txt = T('rpg.diminum_energi', { v1: (item.name), v2: (barEnergi(energiBaru)), v3: (energiBaru - energi) });
         } else {
-          const hpBaru = Math.min(100, (Number(m.healt) || 0) + 50);
+          // Pengaman sama seperti minuman energi: jangan bakar potion saat
+          // health sudah penuh. Dulu potion tetap dikonsumsi dan nilainya
+          // terpotong ke 100, jadi user merasa itemnya hilang percuma.
+          const hpSekarang = Math.min(HEALTH_MAKS, Math.max(0, Number(m.healt) || 0));
+          if (hpSekarang >= HEALTH_MAKS) {
+            await reply(T('rpg.health_kamu_masih_penuh', { v1: (hpSekarang), v2: (HEALTH_MAKS), v3: (item.name) }));
+            return true;                                // item tidak dikonsumsi
+          }
+          const hpBaru = Math.min(HEALTH_MAKS, hpSekarang + 50);
           fields.healt = hpBaru;
           txt = T('rpg.diminum_health_100', { v1: (item.name), v2: (hpBaru) });
         }
