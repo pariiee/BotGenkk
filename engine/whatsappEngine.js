@@ -764,6 +764,7 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
       const adaMedia = sekaliLihat.TIPE_MEDIA.some((t) => dalam?.[t]);
       // Diagnostik ringan: selalu catat kalau ada media, supaya kelihatan
       // apakah payload sampai dan apakah bentuknya dikenali.
+      if (adaMedia) { console.log(`[rvo:simpan] coba simpan id=${p.stanzaId} tipe=${sekaliLihat.TIPE_MEDIA.find(t => (sekaliLihat.buka(isi)||{})[t])}`); }
       if (adaMedia || DUMP_RVO) {
         console.log(`[rvo:plain] id=${p.stanzaId} enc=${p.encType} keys=${Object.keys(isi || {}).join(',')} media=${adaMedia}`);
       }

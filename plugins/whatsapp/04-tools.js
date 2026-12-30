@@ -4766,7 +4766,32 @@ ${rapikanError(e)}`);
 
       // Media yang sudah diselamatkan saat pesannya masuk — jalur paling andal,
       // tidak bergantung pada salinan quote yang sudah dikosongkan WhatsApp.
-      const tersimpan = sekaliLihat.ambil(ci?.stanzaId);
+      //
+      // Pencocokan id dibuat toleran: `contextInfo.stanzaId` kadang tidak sama
+      // dengan `key.id` pesan asli (beda perangkat/penyimpanan), sehingga cache
+      // yang sudah berisi pun bisa terlihat "meleset".
+      const idCari = new Set(
+        [ci?.stanzaId, ci?.remoteJid, ci?.participant]
+          .filter((v) => typeof v === 'string' && v)
+      );
+      const normalId = (v) => String(v || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+      const cariCache = () => {
+        for (const id of idCari) {
+          const langsung = sekaliLihat.ambil(id);
+          if (langsung) return langsung;
+        }
+        // Cadangan: bandingkan bentuk ternormalisasi, lalu pakai entri terakhir
+        // yang masih segar bila hanya ada satu kandidat.
+        const target = [...idCari].map(normalId).filter(Boolean);
+        if (!target.length) return null;
+        const daftar = sekaliLihat.daftarId();
+        const cocok = daftar.find((id) => {
+          const n = normalId(id);
+          return target.some((t) => n.includes(t) || t.includes(n));
+        });
+        return cocok ? sekaliLihat.ambil(cocok) : null;
+      };
+      const tersimpan = cariCache();
       if (tersimpan) {
         const tipeKirim = { imageMessage: 'image', videoMessage: 'video',
           audioMessage: 'audio', documentMessage: 'document',
@@ -4781,7 +4806,8 @@ ${rapikanError(e)}`);
 
       // Cache meleset: catat id yang tersimpan biar bedanya kelihatan
       // (paling sering stanzaId di quote tidak sama dengan key.id pesan aslinya).
-      console.warn(`[rvo] cache meleset | stanzaId=${ci?.stanzaId || '-'} | tersimpan=${sekaliLihat.daftarId().slice(-5).join('|') || 'kosong'}`);
+      const idTersedia = sekaliLihat.daftarId();
+      console.warn(`[rvo] cache meleset | stanzaId=${ci?.stanzaId || '-'} | tersimpan=${idTersedia.slice(-5).join('|') || 'kosong'}`);
 
       // Buka bungkus view-once/ephemeral dulu: salinan di quote sering masih
       // terbungkus, jadi media-nya tidak ketemu.
