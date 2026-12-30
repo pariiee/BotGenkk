@@ -115,27 +115,77 @@ const payloadTema = (mode) => {
 };
 
 // ── Wallpaper foto ───────────────────────────────────────────────────────────
-// zapo 1.12.1 belum punya tipe unggah `chat-wallpaper-image`, padahal foto
-// wallpaper harus diunggah dulu baru direferensikan di ChatThemeSetting.
-// Tambal tabelnya lewat require path absolut (lewati exports map paket).
-let TABEL_WALLPAPER = null;
-function tambalTabelUploadWallpaper() {
-  if (TABEL_WALLPAPER !== null) return TABEL_WALLPAPER;
-  try {
-    const path = require('path');
-    const akar = path.dirname(require.resolve('zapo-js'));      // .../zapo-js/dist
-    const konst = require(path.join(akar, 'media', 'constants.js'));
-    if (!konst.MEDIA_UPLOAD_PATHS['chat-wallpaper-image']) {
-      konst.MEDIA_UPLOAD_PATHS = Object.assign({}, konst.MEDIA_UPLOAD_PATHS, {
-        'chat-wallpaper-image': '/mms/chat-wallpaper-image',
-      });
-    }
-    TABEL_WALLPAPER = true;
-  } catch (e) {
-    console.warn('[TEMA] tabel upload wallpaper tidak bisa ditambal:', e?.message || e);
-    TABEL_WALLPAPER = false;
+// zapo 1.12.1 belum punya tipe unggah `chat-wallpaper-image`, dan menambal
+// MEDIA_UPLOAD_PATHS saja TIDAK cukup: prepareMedia tetap memakai jalur
+// /mms/image, sehingga WhatsApp tidak mengenali file sebagai wallpaper dan
+// tema foto gagal diterapkan. Jalur yang benar: enkripsi sendiri (AES-256-CBC
+// + HMAC sesuai spesifikasi wallpaper), lalu unggah ke /mms/chat-wallpaper-image.
+const cryptoWp = require('crypto');
+
+/** Enkripsi media wallpaper sesuai spesifikasi WhatsApp chat wallpaper. */
+function enkripsiWallpaper(buffer) {
+  const mediaKey = cryptoWp.randomBytes(32);
+  const expanded = Buffer.from(cryptoWp.hkdfSync(
+    'sha256', mediaKey, Buffer.alloc(32), Buffer.from('WhatsApp Chat Wallpaper Keys'), 112
+  ));
+  const iv = expanded.subarray(0, 16);
+  const cipherKey = expanded.subarray(16, 48);
+  const macKey = expanded.subarray(48, 80);
+  const cipher = cryptoWp.createCipheriv('aes-256-cbc', cipherKey, iv);
+  const enc = Buffer.concat([cipher.update(buffer), cipher.final()]);
+  const mac = cryptoWp.createHmac('sha256', macKey).update(Buffer.concat([iv, enc])).digest().subarray(0, 10);
+  const encFile = Buffer.concat([enc, mac]);
+  return {
+    encFile,
+    mediaKey,
+    fileSha256: cryptoWp.createHash('sha256').update(buffer).digest(),
+    fileEncSha256: cryptoWp.createHash('sha256').update(encFile).digest(),
+  };
+}
+
+/** Ambil auth + daftar host unggah media dari server WhatsApp. */
+async function koneksiMedia(client) {
+  const mentah = client.raw || client;
+  const cache = mentah?.message?.mediaUploadOptions?.getMediaConnCache?.();
+  if (cache?.auth && cache?.hosts?.length) return cache;
+
+  const iq = await mentah.queryWithContext('media_conn', {
+    tag: 'iq',
+    attrs: { to: 's.whatsapp.net', type: 'set', xmlns: 'w:m' },
+    content: [{ tag: 'media_conn', attrs: {} }],
+  });
+  const path = require('path');
+  const akar = path.dirname(require.resolve('zapo-js'));
+  const { parseMediaConnResponse } = require(path.join(akar, 'media', 'index.js'));
+  return parseMediaConnResponse(iq, Date.now());
+}
+
+/** Unggah wallpaper terenkripsi ke host media WhatsApp. */
+async function unggahWallpaper(client, buffer) {
+  const { encFile, mediaKey, fileSha256, fileEncSha256 } = enkripsiWallpaper(buffer);
+  const conn = await koneksiMedia(client);
+  const token = fileEncSha256.toString('base64url');
+  const auth = encodeURIComponent(conn.auth);
+  const hosts = (conn.hosts || [])
+    .map((h) => (typeof h === 'string' ? h : h?.hostname))
+    .filter(Boolean);
+  if (!hosts.length) throw new Error('host unggah media tidak tersedia');
+
+  const galat = [];
+  for (const host of hosts) {
+    const url = `https://${host}/mms/chat-wallpaper-image/${encodeURIComponent(token)}?auth=${auth}&token=${encodeURIComponent(token)}`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream', Origin: 'https://web.whatsapp.com' },
+      body: encFile,
+    }).catch((e) => ({ ok: false, statusText: e.message }));
+    if (!res?.ok) { galat.push(`${host}: ${res?.status || res?.statusText || 'gagal'}`); continue; }
+    const json = await res.json().catch(() => null);
+    const directPath = json?.direct_path || json?.directPath;
+    if (!directPath) { galat.push(`${host}: direct_path kosong`); continue; }
+    return { directPath, mediaKey, fileEncSha256, fileSha256 };
   }
-  return TABEL_WALLPAPER;
+  throw new Error(`unggah wallpaper ditolak semua host (${galat.join('; ')})`);
 }
 
 /** Isi media dari hasil `prepareMedia` (key-nya ikut jenis upload). */
@@ -299,19 +349,10 @@ module.exports = async function (ctx) {
       }
       const jpeg = await jadikanJpeg(mentah);
 
-      let media = null;
-      let jalur = 'chat-wallpaper-image';
-      if (tambalTabelUploadWallpaper()) {
-        try {
-          media = ambilMedia(await client.message.prepareMedia(jpeg, { type: jalur, mimetype: 'image/jpeg' }));
-        } catch (e) {
-          console.warn('[TEMA] unggah ke jalur wallpaper gagal, coba /mms/image:', e?.message || e);
-        }
-      }
-      if (!media) {
-        jalur = 'image';
-        media = ambilMedia(await client.message.prepareMedia(jpeg, { type: 'image', mimetype: 'image/jpeg' }));
-      }
+      // Jalur benar: enkripsi + unggah manual ke tipe `chat-wallpaper-image`.
+      // prepareMedia tidak dipakai karena selalu memakai /mms/image.
+      const media = await unggahWallpaper(client, jpeg);
+      const jalur = 'chat-wallpaper-image';
       if (!media?.directPath) throw new Error('unggah wallpaper gagal (directPath kosong)');
 
       await client.message.kirimPesanGrupMentah(jid, bungkusTema(payloadWallpaper(media)), { mediatype: 'chat_theme' });

@@ -517,13 +517,21 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
   // Versi hardcode di dalam zapo-js cepat basi, jadi ambil versi live dari
   // server WA tiap connect. Kalau fetch gagal, zapo pakai default-nya sendiri.
   const versionResolver = async () => {
-    if (typeof fetchLatestWaWebVersion !== 'function') return undefined;
-    try {
-      const v = await fetchLatestWaWebVersion();
-      return v?.version;
-    } catch {
-      return undefined;
+    // zapo resolveVersion() mengharapkan STRING, bukan objek { version, parts }.
+    // Kesalahan bentuk ini membuat pairing gagal dengan
+    // 'version resolver returned a non-string value'.
+    if (typeof fetchLatestWaWebVersion === 'function') {
+      try {
+        const latest = await fetchLatestWaWebVersion();
+        if (typeof latest?.version === 'string' && latest.version) return latest.version;
+      } catch (e) {
+        // WhatsApp dapat membatasi sw.js (HTTP 429). Gunakan versi bawaan zapo
+        // daripada membiarkan pairing gagal karena resolver mengembalikan objek.
+        console.warn(`[Bot ${botId}] Fetch versi WA dibatasi, pakai default zapo: ${e.message}`);
+      }
     }
+    const { WA_VERSION } = require('zapo-js');
+    return typeof WA_VERSION === 'string' ? WA_VERSION : undefined;
   };
 
   const client = new WaClient(
@@ -743,23 +751,30 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
   // Jalur cadangan pesan sekali-lihat: sebagian kiriman tidak pernah dipancarkan
   // zapo sebagai event `message` (hanya lewat di level dekripsi), jadi media
   // diselamatkan langsung dari plaintext yang baru didekripsi.
-  if (process.env.RVO_NODE_DUMP === '1') {
-    client.on('debug_decrypted_payload', (p) => {
-      try {
-        const { proto } = require('zapo-js');
-        const isi = proto.Message.decode(p.plaintext);
-        const dalam = sekaliLihat.buka(isi) || {};
-        const adaMedia = sekaliLihat.TIPE_MEDIA.some((t) => dalam?.[t]);
+  // Jalur ini HARUS selalu aktif, bukan cuma saat debug: sebagian kiriman
+  // sekali-lihat tidak pernah dipancarkan zapo sebagai event `message`
+  // (hanya lewat di level dekripsi). Kalau listener tidak terpasang, zapo
+  // bahkan tidak mengirim payload-nya, sehingga cache `.rvo` selalu kosong.
+  const DUMP_RVO = process.env.RVO_NODE_DUMP === '1';
+  client.on('debug_decrypted_payload', (p) => {
+    try {
+      const { proto } = require('zapo-js');
+      const isi = proto.Message.decode(p.plaintext);
+      const dalam = sekaliLihat.buka(isi) || {};
+      const adaMedia = sekaliLihat.TIPE_MEDIA.some((t) => dalam?.[t]);
+      if (DUMP_RVO) {
         console.log(`[rvo:plain] id=${p.stanzaId} enc=${p.encType} keys=${Object.keys(isi || {}).join(',')} media=${adaMedia}`);
-        if (adaMedia) sekaliLihat.tangkapMentah(api, isi, p.stanzaId).catch(() => {});
-      } catch (e) {
-        console.log(`[rvo:plain] id=${p?.stanzaId} gagal-decode ${e?.message || e}`);
       }
-    });
-    client.on('message_unavailable', (e) => {
-      console.log(`[rvo:unavail] id=${e?.stanzaId} type=${e?.stanzaType || ''} alasan=${e?.reason || ''}`);
-    });
-  }
+      // tangkapMentah sudah menolak pesan yang bukan sekali-lihat.
+      if (adaMedia) sekaliLihat.tangkapMentah(api, isi, p.stanzaId).catch(() => {});
+    } catch (e) {
+      if (DUMP_RVO) console.log(`[rvo:plain] id=${p?.stanzaId} gagal-decode ${e?.message || e}`);
+    }
+  });
+  client.on('message_unavailable', (e) => {
+    if (!DUMP_RVO) return;
+    console.log(`[rvo:unavail] id=${e?.stanzaId} type=${e?.stanzaType || ''} alasan=${e?.reason || ''}`);
+  });
 
   client.on('message', async (event) => {
     try {
