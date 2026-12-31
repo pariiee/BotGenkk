@@ -1459,7 +1459,7 @@ module.exports = async function ownerHandler(ctx) {
       const jumlah = parseInt(String(ctx.args?.[1] || '').replace(/[.,]/g, ''), 10);
 
       if (!jenis || !Number.isFinite(jumlah) || jumlah <= 0 || jumlah > 1e12) {
-        await reply(T('owner.pakai_bansos', { p, daftar: 'money, xp, energi, limit, health' }));
+        await reply(T('owner.pakai_bansos', { p }));
         return true;
       }
 
