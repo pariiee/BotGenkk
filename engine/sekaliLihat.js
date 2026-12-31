@@ -287,4 +287,4 @@ function daftarId() {
 }
 
 module.exports = { tangkap, tangkapMentah, ambil, daftarId, buka, nodeMedia, CACHE, TIPE_MEDIA,
-  dekripsiMediaLangsung, dekripsiPayload };
+  adaTandaSekaliLihat, dekripsiMediaLangsung, dekripsiPayload };

@@ -762,25 +762,27 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
       const isi = proto.Message.decode(p.plaintext);
       const dalam = sekaliLihat.buka(isi) || {};
       const adaMedia = sekaliLihat.TIPE_MEDIA.some((t) => dalam?.[t]);
-      // Diagnostik ringan: selalu catat kalau ada media, supaya kelihatan
-      // apakah payload sampai dan apakah bentuknya dikenali.
-      if (adaMedia) { console.log(`[rvo:simpan] coba simpan id=${p.stanzaId} tipe=${sekaliLihat.TIPE_MEDIA.find(t => (sekaliLihat.buka(isi)||{})[t])}`); }
-      if (adaMedia || DUMP_RVO) {
+      const tandaVo = sekaliLihat.adaTandaSekaliLihat(isi);
+      // Log hanya untuk pesan yang benar-benar bertanda sekali-lihat supaya
+      // tidak membanjiri log dengan gambar/stiker grup biasa.
+      if (tandaVo) {
+        const tipe = sekaliLihat.TIPE_MEDIA.find((t) => dalam?.[t]);
+        console.log(`[rvo:payload] id=${p.stanzaId} enc=${p.encType} keys=${Object.keys(isi || {}).join(',')} tipe=${tipe || '-'} media=${adaMedia}`);
+      }
+      if (DUMP_RVO && adaMedia) {
         console.log(`[rvo:plain] id=${p.stanzaId} enc=${p.encType} keys=${Object.keys(isi || {}).join(',')} media=${adaMedia}`);
       }
-      if (!adaMedia && DUMP_RVO) {
-        const mentah = Object.keys(p || {}).join(',');
-        console.log(`[rvo:plain] payload keys=${mentah} plaintextLen=${Buffer.isBuffer(p?.plaintext) ? p.plaintext.length : typeof p?.plaintext}`);
-      }
-      // tangkapMentah sudah menolak pesan yang bukan sekali-lihat.
-      if (adaMedia) sekaliLihat.tangkapMentah(api, isi, p.stanzaId).catch(() => {});
+      if (tandaVo && adaMedia) sekaliLihat.tangkapMentah(api, isi, p.stanzaId).catch(() => {});
     } catch (e) {
       if (DUMP_RVO) console.log(`[rvo:plain] id=${p?.stanzaId} gagal-decode ${e?.message || e}`);
     }
   });
+  // WhatsApp mengirim <unavailable type="view_once"/> ke perangkat tertaut saat
+  // media sekali-lihat tidak disertakan. Catat selalu (bukan hanya mode debug)
+  // supaya jelas kalau .rvo gagal karena medianya memang tidak dikirim server.
   client.on('message_unavailable', (e) => {
-    if (!DUMP_RVO) return;
-    console.log(`[rvo:unavail] id=${e?.stanzaId} type=${e?.stanzaType || ''} alasan=${e?.reason || ''}`);
+    const id = e?.key?.id || e?.stanzaId || '-';
+    console.log(`[rvo:unavail] id=${id} kind=${e?.kind || '-'} resend=${e?.resendRequested === true} type=${e?.stanzaType || ''}`);
   });
 
   client.on('message', async (event) => {
