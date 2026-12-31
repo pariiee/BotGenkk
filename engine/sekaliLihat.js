@@ -13,6 +13,8 @@
  * Batasnya sengaja ketat: RAM bot tidak boleh digemukkan video besar.
  */
 
+const crypto = require('crypto');
+
 const CACHE = new Map();             // <id pesan> -> { buffer, mimetype, tipe, pada }
 const MAKS_ENTRI = 10;
 const MAKS_BYTE = 6 * 1024 * 1024;
@@ -21,10 +23,26 @@ const DBG = process.env.RVO_DEBUG === '1';
 const TIPE_MEDIA = ['imageMessage', 'videoMessage', 'audioMessage', 'documentMessage',
   'stickerMessage', 'ptvMessage'];
 const BUNGKUS = ['viewOnceMessage', 'viewOnceMessageV2', 'viewOnceMessageV2Extension',
-  'ephemeralMessage', 'documentWithCaptionMessage'];
+  'ephemeralMessage', 'documentWithCaptionMessage', 'spoilerMessage',
+  'associatedChildMessage', 'deviceSentMessage', 'editedMessage',
+  'groupMentionedMessage', 'limitSharingMessage', 'botInvokeMessage',
+  'botForwardedMessage', 'groupStatusMessage', 'groupStatusMessageV2',
+  'groupStatusMentionMessage'];
 // Bungkus yang menandakan pesan sekali-lihat: sebagian kiriman tidak menyetel
 // `viewOnce` di node medianya, jadi bungkusnya juga dipakai sebagai penanda.
 const BUNGKUS_SEKALI_LIHAT = ['viewOnceMessage', 'viewOnceMessageV2', 'viewOnceMessageV2Extension'];
+
+/** Ada bungkus sekali-lihat di lapisan mana pun (bisa tersarang di wrapper lain). */
+function adaBungkusSekaliLihat(konten) {
+  let isi = konten;
+  for (let i = 0; i < 10 && isi && typeof isi === 'object'; i++) {
+    if (BUNGKUS_SEKALI_LIHAT.some((b) => isi?.[b]?.message || isi?.[b])) return true;
+    const k = Object.keys(isi).find((x) => BUNGKUS.includes(x));
+    if (!k || !isi[k]?.message) break;
+    isi = isi[k].message;
+  }
+  return false;
+}
 
 /** Buka bungkus view-once/ephemeral berlapis pada konten pesan. */
 function buka(c) {
@@ -42,7 +60,7 @@ function buka(c) {
  * @returns {{tipe: string, node: object, adaBungkus: boolean}|null}
  */
 function nodeMedia(konten) {
-  const adaBungkus = BUNGKUS_SEKALI_LIHAT.some((b) => konten?.[b]?.message);
+  const adaBungkus = adaBungkusSekaliLihat(konten);
   const isi = buka(konten);
   const tipe = TIPE_MEDIA.find((t) => isi?.[t]);
   return tipe ? { tipe, node: isi[tipe], adaBungkus } : null;
@@ -51,7 +69,7 @@ function nodeMedia(konten) {
 /** True kalau ada tanda sekali-lihat di mana pun (bungkus atau flag `viewOnce`). */
 function adaTandaSekaliLihat(konten) {
   if (!konten) return false;
-  if (BUNGKUS_SEKALI_LIHAT.some((b) => konten?.[b])) return true;
+  if (adaBungkusSekaliLihat(konten)) return true;
   const isi = buka(konten) || {};
   return TIPE_MEDIA.some((t) => isi?.[t]?.viewOnce);
 }
@@ -77,6 +95,94 @@ function ringkas(media) {
     `mediaKey=${node?.mediaKey?.constructor?.name || typeof node?.mediaKey}:${panjangMediaKey(node)}`,
     `fileLength=${node?.fileLength ?? '-'}`,
   ].join(' ');
+}
+
+// ─── Dekripsi media langsung (port dari plugin RVO Baileys) ──────────────────
+// Sebagian pesan sekali-lihat ditolak jalur unduh zapo (mis. bungkus view-once
+// ber-caption), padahal node medianya masih membawa mediaKey + directPath.
+// Jalur ini mengunduh sendiri dari CDN WhatsApp lalu mendekripsi tanpa bantuan
+// zapo, jadi tidak tergantung bentuk bungkus pesan.
+const MEDIA_CDN_ORIGIN = 'https://mmg.whatsapp.net';
+const HKDF_INFO_MEDIA = {
+  imageMessage: 'WhatsApp Image Keys',
+  videoMessage: 'WhatsApp Video Keys',
+  audioMessage: 'WhatsApp Audio Keys',
+  ptvMessage: 'WhatsApp Video Keys',
+  documentMessage: 'WhatsApp Document Keys',
+  stickerMessage: 'WhatsApp Image Keys',
+};
+
+function keBuffer(nilai) {
+  if (!nilai) return null;
+  if (Buffer.isBuffer(nilai)) return nilai;
+  if (nilai instanceof Uint8Array) return Buffer.from(nilai);
+  if (Array.isArray(nilai)) return Buffer.from(nilai);
+  if (typeof nilai === 'string') {
+    try { return Buffer.from(nilai, 'base64'); } catch (_) { return null; }
+  }
+  if (nilai?.type === 'Buffer') {
+    if (typeof nilai.data === 'string') return Buffer.from(nilai.data, 'base64');
+    if (Array.isArray(nilai.data)) return Buffer.from(nilai.data);
+  }
+  if (typeof nilai === 'object') {
+    const kunci = Object.keys(nilai);
+    if (kunci.length > 0 && kunci.every((k) => /^\d+$/.test(k))) {
+      return Buffer.from(kunci.sort((a, b) => Number(a) - Number(b)).map((k) => Number(nilai[k])));
+    }
+  }
+  return null;
+}
+
+/** Dekripsi payload terenkripsi WhatsApp: 10 byte terakhir = HMAC-SHA256. */
+function dekripsiPayload(encPayload, mediaKey, tipe) {
+  const info = HKDF_INFO_MEDIA[tipe] || HKDF_INFO_MEDIA.imageMessage;
+  const expanded = Buffer.from(crypto.hkdfSync(
+    'sha256', mediaKey, Buffer.alloc(0), Buffer.from(info, 'utf8'), 112
+  ));
+  const iv = expanded.subarray(0, 16);
+  const cipherKey = expanded.subarray(16, 48);
+  const macKey = expanded.subarray(48, 80);
+
+  if (!encPayload || encPayload.length <= 10) throw new Error('payload terenkripsi kosong');
+  const body = encPayload.subarray(0, encPayload.length - 10);
+  const mac = encPayload.subarray(encPayload.length - 10);
+  const expected = crypto.createHmac('sha256', macKey).update(iv).update(body).digest().subarray(0, 10);
+  if (mac.length !== 10 || !crypto.timingSafeEqual(mac, expected)) throw new Error('MAC tidak cocok');
+
+  const d = crypto.createDecipheriv('aes-256-cbc', cipherKey, iv);
+  return Buffer.concat([d.update(body), d.final()]);
+}
+
+/** Unduh media dari CDN WhatsApp lalu dekripsi langsung ke Buffer. */
+async function dekripsiMediaLangsung(node, tipe) {
+  const mediaKey = keBuffer(node?.mediaKey);
+  if (!mediaKey || mediaKey.length === 0) throw new Error('mediaKey tidak tersedia');
+
+  const urls = [];
+  if (typeof node?.url === 'string' && /^https?:\/\//i.test(node.url)) urls.push(node.url);
+  if (typeof node?.directPath === 'string' && node.directPath.trim()) {
+    const dp = node.directPath.trim();
+    const u = dp.startsWith('http') ? dp : `${MEDIA_CDN_ORIGIN}${dp.startsWith('/') ? '' : '/'}${dp}`;
+    if (!urls.includes(u)) urls.push(u);
+  }
+  if (!urls.length) throw new Error('directPath/url kosong');
+
+  const galat = [];
+  for (const u of urls) {
+    try {
+      const res = await fetch(u, {
+        signal: AbortSignal.timeout(30000),
+        headers: { Origin: 'https://web.whatsapp.com' },
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const enc = Buffer.from(await res.arrayBuffer());
+      if (enc.length > MAKS_BYTE + 64) throw new Error('melebihi batas ukuran');
+      return dekripsiPayload(enc, mediaKey, tipe);
+    } catch (e) {
+      galat.push(`${String(u).slice(0, 60)}: ${e?.message || e}`);
+    }
+  }
+  throw new Error(galat.join(' | ') || 'gagal unduh langsung');
 }
 
 /**
@@ -119,7 +225,24 @@ async function tangkap(adapter, pesan, log = console) {
     // situ dan zapo melempar "message has no downloadable media". Bentuk ini juga
     // tidak membawa `rawNode`, jadi jalur unduh zapo memakai `message` apa adanya.
     const permintaan = { message: { [media.tipe]: media.node } };
-    const buf = await adapter.message.downloadBytes(permintaan);
+    let buf = null;
+    try {
+      buf = await adapter?.message?.downloadBytes?.(permintaan);
+    } catch (e) {
+      if (DBG) log.warn?.(`[rvo] downloadBytes gagal: ${e?.message || e}`);
+    }
+    if (!buf?.length) {
+      // Fallback: unduh + dekripsi langsung dari directPath/url tanpa jalur
+      // media zapo. Menutup kasus zapo menolak bentuk node (bungkus view-once
+      // ber-caption) saat node masih membawa mediaKey & directPath.
+      try {
+        buf = await dekripsiMediaLangsung(media.node, media.tipe);
+        if (buf?.length) log.log?.(`[rvo] media diselamatkan via dekripsi langsung (${media.tipe})`);
+      } catch (e) {
+        log.warn?.(`[rvo] gagal menyelamatkan id=${id}: unduh & dekripsi langsung gagal: ${e?.message || e} | ${ringkas(media)}`);
+        return false;
+      }
+    }
     if (!buf?.length) {
       log.warn?.(`[rvo] gagal menyelamatkan id=${id}: hasil unduh kosong | ${ringkas(media)}`);
       return false;
@@ -163,4 +286,5 @@ function daftarId() {
   return Array.from(CACHE.keys());
 }
 
-module.exports = { tangkap, tangkapMentah, ambil, daftarId, buka, nodeMedia, CACHE, TIPE_MEDIA };
+module.exports = { tangkap, tangkapMentah, ambil, daftarId, buka, nodeMedia, CACHE, TIPE_MEDIA,
+  dekripsiMediaLangsung, dekripsiPayload };
