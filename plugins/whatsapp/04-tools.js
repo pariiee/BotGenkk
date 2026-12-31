@@ -4846,32 +4846,6 @@ ${rapikanError(e)}`);
         return true;
       }
 
-      // Placeholder view-once: WhatsApp cuma mengirim <unavailable type="view_once"/>
-      // ke perangkat tertaut, dan zapo default-nya melewati resend subtype ini.
-      // Coba minta ulang manual lewat PDO sebelum menyerah.
-      if (!siapUnduh(mediaMsg)) {
-        try {
-          const hasilPdo = await ctx.sock?.message?.mintaUlangPlaceholder?.(
-            { remoteJid: ci?.remoteJid || ctx.jid, id: ci?.stanzaId, participant: ci?.participant },
-            12000
-          );
-          const infoPdo = (hasilPdo || []).find((x) => {
-            const isiX = bukaBungkus(x?.message);
-            return TIPE_MEDIA_RVO.some((t) => isiX?.[t]);
-          });
-          if (infoPdo) {
-            const isiX = bukaBungkus(infoPdo.message);
-            const tX = TIPE_MEDIA_RVO.find((t) => isiX?.[t]);
-            if (tX && siapUnduh(isiX[tX])) {
-              mediaType = tX; mediaMsg = isiX[tX]; sumber = 'pdo';
-              console.log('[rvo] placeholder dipulihkan via PDO:', ci?.stanzaId, tX);
-            }
-          }
-        } catch (e) {
-          console.warn('[rvo] minta ulang placeholder gagal:', e?.message || e);
-        }
-      }
-
       // Masih belum punya jalur unduh? Minta pengirim unggah ulang (blob bisa
       // kedaluwarsa, atau media sekali lihat sudah dibersihkan server).
       if (!siapUnduh(mediaMsg)) {

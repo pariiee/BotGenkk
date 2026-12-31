@@ -473,50 +473,6 @@ function createClient({ client, botJid = null, logger = console } = {}) {
     },
 
     /**
-     * Minta perangkat utama mengirim ulang placeholder lewat Peer Data Operation
-     * (PLACEHOLDER_MESSAGE_RESEND). Zapо sengaja melewati subtype view_once, jadi
-     * dipanggil manual oleh `.rvo` sebagai jalur terakhir.
-     * Return array WebMessageInfo hasil decode (kosong kalau tidak ada).
-     */
-    async mintaUlangPlaceholder(key, timeoutMs = 12000) {
-      const pdo = client.deps?.peerDataOperation;
-      const { proto } = require('zapo-js');
-      if (!pdo?.request) throw new Error('zapo tidak membuka peerDataOperation');
-      if (!key?.id || !key?.remoteJid) throw new Error('key placeholder tidak lengkap');
-
-      let cred = {};
-      try { cred = client.getCredentials?.() || {}; } catch { /* abaikan */ }
-      const angkaJ = (j) => String(j || '').split('@')[0].split(':')[0].replace(/\D/g, '');
-      const peserta = angkaJ(key.participant);
-      const aku = [angkaJ(cred.meJid), angkaJ(cred.meLid)].filter(Boolean);
-      const fromMe = key.fromMe === true || Boolean(peserta && aku.includes(peserta));
-      const grup = String(key.remoteJid).endsWith('@g.us');
-      const messageKey = {
-        remoteJid: bareJid(key.remoteJid),
-        id: key.id,
-        fromMe,
-        ...(grup && !fromMe && key.participant ? { participant: bareJid(key.participant) } : {}),
-      };
-
-      const tipe = proto.Message.PeerDataOperationRequestType.PLACEHOLDER_MESSAGE_RESEND;
-      const hasil = await pdo.request(
-        tipe,
-        { placeholderMessageResendRequest: [{ messageKey }] },
-        { timeoutMs }
-      );
-      const pesan = [];
-      for (const r of hasil || []) {
-        const bytes = r?.placeholderMessageResendResponse?.webMessageInfoBytes;
-        if (!bytes) continue;
-        try {
-          const info = proto.WebMessageInfo.decode(bytes);
-          if (info?.message || info?.key) pesan.push(info);
-        } catch { /* abaikan */ }
-      }
-      return pesan;
-    },
-
-    /**
      * Buang bungkus view-once/ephemeral/documentWithCaption (plugin nggak
      * pernah liat bungkusnya). zapo udah unwrap, tapi pesan lama/quoted bisa
      * masih kebungkus -> tetap dirapikan.
