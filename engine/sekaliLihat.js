@@ -276,6 +276,18 @@ async function tangkapMentah(adapter, konten, id, log = console) {
   return tangkap(adapter, { key: { id }, message: konten }, log);
 }
 
+/** Simpan manual hasil ekstraksi (mis. hasil minta ulang placeholder dari WhatsApp). */
+function simpan(id, data) {
+  if (!id || !data?.buffer?.length) return;
+  CACHE.set(id, {
+    buffer: data.buffer,
+    mimetype: data.mimetype || '',
+    tipe: data.tipe || 'imageMessage',
+    pada: Date.now(),
+  });
+  while (CACHE.size > MAKS_ENTRI) CACHE.delete(CACHE.keys().next().value);
+}
+
 /** Media tersimpan untuk id pesan tertentu, atau null. */
 function ambil(id) {
   return (id && CACHE.get(id)) || null;
@@ -286,5 +298,5 @@ function daftarId() {
   return Array.from(CACHE.keys());
 }
 
-module.exports = { tangkap, tangkapMentah, ambil, daftarId, buka, nodeMedia, CACHE, TIPE_MEDIA,
+module.exports = { tangkap, tangkapMentah, simpan, ambil, daftarId, buka, nodeMedia, CACHE, TIPE_MEDIA,
   adaTandaSekaliLihat, dekripsiMediaLangsung, dekripsiPayload };
