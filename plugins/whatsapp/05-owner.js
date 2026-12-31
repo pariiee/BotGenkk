@@ -1443,6 +1443,40 @@ module.exports = async function ownerHandler(ctx) {
       return true;
     }
 
+    // ── bansos (owner/dev): bagikan ke SEMUA member terdaftar di bot ini ──────
+    case 'bansos': {
+      if (!ctx.isOwner && !ctx.isDev) { await reply(mess.ownerOnly); return true; }
+      const botId = ctx.botData.id;
+      const ALIAS = {
+        money: 'money', uang: 'money', duit: 'money',
+        xp: 'xp', exp: 'xp',
+        energi: 'energi', energy: 'energi',
+        limit: 'lim', lim: 'lim',
+        health: 'healt', healt: 'healt', hp: 'healt',
+      };
+      const LABEL = { money: 'Money', xp: 'XP', energi: 'Energi', lim: 'Limit', healt: 'Health' };
+      const jenis = ALIAS[String(ctx.args?.[0] || '').toLowerCase()];
+      const jumlah = parseInt(String(ctx.args?.[1] || '').replace(/[.,]/g, ''), 10);
+
+      if (!jenis || !Number.isFinite(jumlah) || jumlah <= 0 || jumlah > 1e12) {
+        await reply(T('owner.pakai_bansos', { p, daftar: 'money, xp, energi, limit, health' }));
+        return true;
+      }
+
+      try {
+        const hasil = await db.rpg.bansos(botId, jenis, jumlah);
+        await reply(T('owner.bansos_berhasil', {
+          item: LABEL[jenis] || jenis,
+          jumlah: Number(jumlah).toLocaleString('id-ID'),
+          penerima: Number(hasil?.penerima || 0).toLocaleString('id-ID'),
+        }));
+      } catch (e) {
+        console.error('[Owner] bansos gagal:', e?.message || e);
+        await reply(T('owner.gagal_simpan', { apa: 'bansos' }));
+      }
+      return true;
+    }
+
     // ── addxp ─────────────────────────────────────────────────────────────────
     case 'addxp': {
       if (!await isOwner(ctx)) { await reply(mess.ownerOnly); return true; }

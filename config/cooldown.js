@@ -90,7 +90,7 @@ const TABEL = {
       'restart','leaveall','clearsession','cleartmp',
       'broadcast','bc','bcgc','bcgcht',
       'addprem','delprem','addsewa','delsewa','setsewa',
-      'addlimit','dellimit','addmoney','delmoney','addxp','delxp',
+      'addlimit','dellimit','addmoney','delmoney','addxp','delxp','bansos',
       'addlevel','dellevel','setbio','setpp','setqris',
       'addrespon','delrespon','addlist','reset',
       'gcutama','setlimitgc','get',

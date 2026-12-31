@@ -27,6 +27,7 @@ const DESKRIPSI = {
   "addrespon": "Tambah auto-respon",
   "addsewa": "Tambah masa sewa bot",
   "addxp": "Tambah XP user",
+  "bansos": "Bagikan money/XP/energi/limit/health ke semua member RPG",
   "adventure": "Petualangan cari hadiah",
   "afk": "Pasang status AFK beserta alasannya",
   "aio": "Download dari hampir semua jenis link",

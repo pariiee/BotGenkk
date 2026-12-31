@@ -1032,6 +1032,8 @@ module.exports = {
   "owner.pakai_addpremgrup": "Penggunaan: {p}addpremgrup <durasi>\n\nContoh: {p}addpremgrup 30d",
   "owner.pakai_addrespon": "Penggunaan: {p}addrespon key|respon\n\nContoh: {p}addrespon halo|Halo juga kak! 👋",
   "owner.pakai_addsewa": "Penggunaan: {p}addsewa <durasi>\nContoh: {p}addsewa 7d",
+  "owner.pakai_bansos": "🎁 *BANSOS*\\n\\nPenggunaan: {p}bansos <item> <jumlah>\\n\\nItem: {daftar}\\nContoh: {p}bansos money 100000",
+  "owner.bansos_berhasil": "🎁 *BANSOS DIBAGIKAN*\\n\\nItem: *{item}*\\nJumlah: *+{jumlah}*\\nPenerima: *{penerima} member*",
   "owner.pakai_addxp": "Penggunaan: {p}addxp @user <jumlah>\n\nContoh: {p}addxp @John 500",
   "owner.pakai_ban": "Penggunaan: {p}ban @target [alasan]",
   "owner.pakai_bc": "Penggunaan: {p}bc <pesan> — atau kirim/reply gambar dengan caption {p}bc",

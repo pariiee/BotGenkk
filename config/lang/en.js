@@ -1032,6 +1032,8 @@ module.exports = {
   "owner.pakai_addpremgrup": "Usage: {p}addpremgrup <duration>\n\nExample: {p}addpremgrup 30d",
   "owner.pakai_addrespon": "Usage: {p}addrespon key|response\n\nExample: {p}addrespon hello|Hello there! 👋",
   "owner.pakai_addsewa": "Usage: {p}addsewa <duration>\nExample: {p}addsewa 7d",
+  "owner.pakai_bansos": "🎁 *BANSOS*\\n\\nUsage: {p}bansos <item> <amount>\\n\\nItems: {daftar}\\nExample: {p}bansos money 100000",
+  "owner.bansos_berhasil": "🎁 *BANSOS DISTRIBUTED*\\n\\nItem: *{item}*\\nAmount: *+{jumlah}*\\nRecipients: *{penerima} members*",
   "owner.pakai_addxp": "Usage: {p}addxp @user <amount>\n\nExample: {p}addxp @John 500",
   "owner.pakai_ban": "Usage: {p}ban @target [reason]",
   "owner.pakai_bc": "Usage: {p}bc <message> — or send/reply to an image with the caption {p}bc",

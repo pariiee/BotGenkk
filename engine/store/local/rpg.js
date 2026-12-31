@@ -617,6 +617,57 @@ const rpg = {
    * Tambah/kurangi nilai kolom angka secara atomik (`field = field + delta`).
    * `terdaftarSaja` meniru kondisi `AND registered = 1` di kode lama.
    */
+  /**
+   * Bansos owner/dev: tambah money/lim/healt/energi atau xp ke SEMUA member
+   * terdaftar satu bot. XP dihitung ulang levelnya seperti calcXpLevel supaya
+   * level-up berantai tetap konsisten. Return { penerima }.
+   */
+  async bansos(botId, jenis, jumlah) {
+    const n = Math.trunc(Number(jumlah) || 0);
+    if (n <= 0) throw new Error('jumlah bansos harus positif');
+
+    if (jenis === 'xp') {
+      const conn = await pool.getConnection();
+      try {
+        await conn.beginTransaction();
+        const [rows] = await conn.execute(
+          'SELECT jid, xp, level FROM rpg_members WHERE bot_id = ? AND registered = 1 FOR UPDATE',
+          [botId]
+        );
+        const xpForLevel = (lv) => (lv <= 0 ? 1 : lv * 100);
+        for (const row of rows) {
+          let xp = (Number(row.xp) || 0) + n;
+          let level = Number(row.level) || 1;
+          while (xp >= xpForLevel(level)) {
+            xp -= xpForLevel(level);
+            level++;
+          }
+          await conn.execute(
+            'UPDATE rpg_members SET xp = ?, level = ? WHERE bot_id = ? AND jid = ?',
+            [xp, level, botId, row.jid]
+          );
+        }
+        await conn.commit();
+        return { penerima: rows.length };
+      } catch (e) {
+        try { await conn.rollback(); } catch { /* abaikan */ }
+        throw e;
+      } finally {
+        conn.release();
+      }
+    }
+
+    const kolom = { money: 'money', lim: 'lim', healt: 'healt', energi: 'energi' }[jenis];
+    if (!kolom) throw new Error(`item bansos tidak dikenal: ${jenis}`);
+    const maks = (jenis === 'healt' || jenis === 'energi') ? 100 : null;
+    const sql = maks === null
+      ? `UPDATE rpg_members SET ${kolom} = COALESCE(${kolom}, 0) + ? WHERE bot_id = ? AND registered = 1`
+      : `UPDATE rpg_members SET ${kolom} = LEAST(?, COALESCE(${kolom}, 0) + ?) WHERE bot_id = ? AND registered = 1`;
+    const params = maks === null ? [n, botId] : [maks, n, botId];
+    const [res] = await pool.execute(sql, params);
+    return { penerima: Number(res?.affectedRows) || 0 };
+  },
+
   async tambah(botId, jid, tambah, opsi = {}) {
     const keys = Object.keys(tambah);
     if (!keys.length) return;
